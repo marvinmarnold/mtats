@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Reads what menubar.swift and screencapture saved, for look.sh. No third-party modules.
+
+  look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
+  look.py panel <windows.json> <ax.json> <pid>            the app's open panel, or "none"
+  look.py drawn <items.tsv> <bar w> <bar h> <before.bmp> <after.bmp>   markdown table and one verdict line
+
+"Drawn" is decided from the picture alone: the app's own word, and the window list's, only say where to look.
+An item counts when the pixels at its place show marks on a background and the picture taken before the app
+started did not have those marks there.
+"""
+import json, struct, sys
+
+STATUS_LAYER = 25   # kCGStatusWindowLevel
+STEP = 40           # luma steps (of 255) that make a pixel a mark rather than background
+MIN_INK = 0.015     # share of an item's pixels that must be new marks; its thinnest item, the gear, has about 0.05
+
+
+def texts(node):
+    """Every text in an accessibility tree, in reading order."""
+    out = [node[k] for k in ("title", "value", "description") if node.get(k)]
+    for child in node.get("children", []):
+        out += texts(child)
+    return out
+
+
+def items(windows, ax, pid):
+    """From the window list where the system gives each item a window; else from accessibility."""
+    found = []
+    for w in windows:
+        f = w["frame"]
+        if w["layer"] == STATUS_LAYER and w["onScreen"] and f["y"] < 5 and f["h"] < 60 and (
+                w["name"].startswith("mtats.") or w["pid"] == pid):
+            found.append((w["name"] or "(no name)", f, "window of %s" % w["owner"]))
+    if not found:
+        for i, item in enumerate(ax.get("items", [])):
+            if "frame" in item:
+                label = item.get("identifier") or item.get("title") or item.get("description") or "item %d" % (i + 1)
+                found.append((label, item["frame"], "accessibility"))
+    return sorted(found, key=lambda x: x[1]["x"])
+
+
+def panel(windows, ax, pid):
+    open_windows = [w for w in windows if w["pid"] == pid and w["onScreen"] and w["layer"] != STATUS_LAYER
+                    and w["frame"]["w"] > 80 and w["frame"]["h"] > 50]
+    if not open_windows:
+        return "none"
+    f = open_windows[0]["frame"]
+    seen = []
+    for item in ax.get("items", []) + ax.get("windows", []):
+        for child in item.get("children", []) if item.get("role") != "AXWindow" else [item]:
+            seen += texts(child)
+    return "%s (%d x %d at %d, %d)" % (" / ".join(seen[:3]) or open_windows[0]["name"] or "no text",
+                                       f["w"], f["h"], f["x"], f["y"])
+
+
+def bitmap(path):
+    """(width, height, luma(x, y)) of an uncompressed 24 or 32 bit BMP, as sips writes it."""
+    data = open(path, "rb").read()
+    offset = struct.unpack_from("<I", data, 10)[0]
+    width, height, _, bits = struct.unpack_from("<iiHH", data, 18)
+    if data[:2] != b"BM" or bits not in (24, 32):
+        sys.exit("look: %s is not a 24 or 32 bit BMP" % path)
+    step, rows = bits // 8, abs(height)
+    stride = (width * step + 3) // 4 * 4
+
+    def luma(x, y):
+        at = offset + (y if height < 0 else rows - 1 - y) * stride + x * step
+        return (data[at] + 6 * data[at + 1] + 3 * data[at + 2]) // 10
+    return width, rows, luma
+
+
+def new_ink(before, after, rect):
+    """Share of the rectangle's pixels that are marks now and were not the same marks before."""
+    (width, height, was), (_, _, now) = before, after
+    x0, y0, x1, y1 = rect
+    if x0 < 0 or y0 < 0 or x1 > width or y1 > height or x1 - x0 < 6 or y1 - y0 < 6:
+        return None
+    points = [(x, y) for y in range(y0, y1) for x in range(x0, x1)]
+    values = [now(x, y) for x, y in points]
+    background = sorted(values)[len(values) // 2]
+    marks = [p for p, v in zip(points, values) if abs(v - background) > STEP and abs(v - was(*p)) > STEP]
+    return len(marks) / len(points)
+
+
+def drawn(found, bar_w, bar_h, before_path, after_path):
+    before, after = bitmap(before_path), bitmap(after_path)
+    if before[:2] != after[:2]:
+        sys.exit("look: the two pictures differ in size")
+    scale = after[0] / bar_w
+    lines, count = ["| Item | Place (points) | Found by | New marks in the picture | Drawn |", "|---|---|---|---|---|"], 0
+    for label, x, y, w, h, source in found:
+        rect = [round(v * scale) for v in (x, max(y, 0), x + w, min(y + h, bar_h))]
+        ink = new_ink(before, after, rect)
+        ok = ink is not None and ink >= MIN_INK
+        count += ok
+        lines.append("| %s | x %.0f, y %.0f, %.0f x %.0f | %s | %s | %s |" % (
+            label, x, y, w, h, source, "outside the menu bar" if ink is None else "%.1f%%" % (100 * ink), "yes" if ok else "no"))
+    verdict = "no item found" if not found else "%d of %d items drawn" % (count, len(found))
+    return "\n".join(lines) + "\n\nDrawn: " + verdict
+
+
+def read_items(path):
+    rows = [line.rstrip("\n").split("\t") for line in open(path) if line.strip()]
+    return [(r[0], *map(float, r[1:5]), r[5]) for r in rows]
+
+
+def main(argv):
+    if len(argv) == 4 and argv[0] in ("items", "panel"):
+        windows, ax, pid = json.load(open(argv[1])), json.load(open(argv[2])), int(argv[3])
+        if argv[0] == "panel":
+            print(panel(windows, ax, pid))
+        for label, f, source in items(windows, ax, pid) if argv[0] == "items" else []:
+            print("\t".join([label] + ["%g" % f[k] for k in "xywh"] + [source]))
+    elif len(argv) == 6 and argv[0] == "drawn":
+        print(drawn(read_items(argv[1]), float(argv[2]), float(argv[3]), argv[4], argv[5]))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
