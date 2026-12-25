@@ -40,3 +40,7 @@ CPU is ms a second. The two system processes are `WindowServer` and the process 
 
 | Date | Version or commit | Image | Layout | Speed | Interrupt wakeups/s | CPU ms/s | Footprint MB | Threads | WindowServer with the app | WindowServer after quit | Menu bar process with the app | Menu bar process after quit |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 | 0.1.3 | `macos-26` (26.7.3) | normal | 1 s | 10.07 | 8.78 | 18.28 | 3 | 9.57 (10.61) | 0.64 (0.68) | 1.16 (1.52) | 0.01 (0.57) |
+| 2026-12-25 | 0.1.3 | **`xcode-27` (27.0.1), counts** | normal | 1 s | **10.46** | **8.93** | **19.44** | 4 | 6.71 (6.87) | 0.80 (8.32) | 0.49 (1.08) | 0.00 (2.02) |
+
+The figure that counts for 0.1.3 is the higher image's, macOS 27: 10.46 interrupt wakeups a second, 8.93 ms of CPU a second, 19.44 MB. The three runs read 9.95, 10.07 and 11.23 on macOS 26 and 9.73, 10.46 and 12.02 on macOS 27.
