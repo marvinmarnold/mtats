@@ -4,13 +4,15 @@
 # The caller sets: APP and EXE (the bundle and its executable), HERE (this folder), T (a temporary folder with
 # menubar.swift compiled to $T/menubar), OUT (holds probe/), WINDOW (seconds in a probe window), PY (python3),
 # and say, a function that prints one line of the results.
-# launch sets PID, and T0, the time it began. It starts the app the way a user does and returns 1 if none appears.
-# shellcheck disable=SC2034,SC2153  # T0 is for the caller; the capitals above are set there
+# launch [<app argument>...] sets PID, and T0, the time it began. It starts the app the way a user does and returns 1
+# if none appears. A caller may set the array OPEN_OPTIONS: what `open` gets before the app.
+# shellcheck disable=SC2034,SC2153,SC2120  # T0 is for the caller; the capitals are set there; look.sh gives no argument
 
 launch() {
   T0=$(date '+%Y-%m-%d %H:%M:%S')
+  local line=(${OPEN_OPTIONS[@]+"${OPEN_OPTIONS[@]}"} "$APP" --args -SUEnableAutomaticChecks '<false/>' "$@")
   # Right after a quit the system can still answer "no such process" (-600): once more after a pause.
-  open "$APP" --args -SUEnableAutomaticChecks '<false/>' || { sleep 5; open "$APP" --args -SUEnableAutomaticChecks '<false/>' || true; }
+  open "${line[@]}" || { sleep 5; open "${line[@]}" || true; }
   PID=""
   for _ in $(seq 20); do PID=$(pgrep -f "^$EXE" | head -1 || true); [[ -n "$PID" ]] && return; sleep 0.5; done
   return 1
@@ -33,8 +35,13 @@ probe() {
   sudo "$PY" "$HERE/probe.py" record "$WINDOW" "$OUT/probe/$1.csv" "${args[@]}"
 }
 
-# sockets <pid> <samples> <file>: once a second the time, then what lsof finds. A socket that lives between two
-# samples, or in a helper process, is not seen.
+# network_lines: of an `lsof -nP -p` listing on stdin, the lines that say the process has opened the network. The
+# system's network code holds an NPOLICY and a CHAN file instead of a socket that `lsof -i` would list, and they stay
+# open after the request. The same rule stands in Scripts/smoke-test.sh.
+network_lines() { awk '$5 ~ /^(IPv4|IPv6|NPOLICY|CHAN)$/'; }
+
+# sockets <pid> <samples> <file>: once a second the time, then what lsof finds, with the process's whole name (lsof
+# cuts it to nine characters by itself). A socket that lives between two samples, or in a helper process, is not seen.
 sockets() {
-  for _ in $(seq "$2"); do date '+%H:%M:%S'; lsof -nP -a -p "$1" -i || true; sleep 1; done >"$3" 2>&1
+  for _ in $(seq "$2"); do date '+%H:%M:%S'; lsof +c 0 -nP -a -p "$1" -i || true; sleep 1; done >"$3" 2>&1
 }

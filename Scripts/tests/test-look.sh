@@ -129,8 +129,9 @@ look() { env PATH="$T/bin:$PATH" "$@" Scripts/ci/look.sh "$T/Fake.app" "$T/look"
 [[ $(look CI=true RUNNING=com.mtats.look-test) == *"com.mtats.look-test is already running"* ]]
 [[ $(look CI=true RUNNING=none) == "got to the compiler" ]]
 
-# The hosted look is started by hand only, sees no secret and may only read.
+# The hosted look is started by hand only (the file's other triggers are the probe's), sees no secret and may only read.
 W=.github/workflows/hosted-look.yml
-[[ $(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]') == "  workflow_dispatch:" ]]
+[[ $(grep -A1 '^  look:$' "$W" | tail -1) == "    if: github.event_name == 'workflow_dispatch' && inputs.run == 'look'" ]] ||
+  { echo "  the look job must run by hand only" >&2; exit 1; }
 [[ $(grep -ciE 'secrets|environment:' "$W") -eq 0 ]]
 [[ $(grep -c 'permissions:' "$W") -eq 1 && $(grep -A2 '^permissions:$' "$W") == $'permissions:\n  contents: read\njobs:' ]]

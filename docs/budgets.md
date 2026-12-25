@@ -1,0 +1,42 @@
+# Budgets
+
+What the app may cost. Each proposal names the row it spends from, and rows 3 to 19 come on top of row 1. All figures are kernel counters read for the app's own process and averaged over at least 30 s after a 10 s warm-up, on Apple silicon. Wakeups are interrupt wakeups a second.
+
+CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measured on the build that completes phase 2, set after that build has merged and been measured, by a pull request that changes only this file.
+
+## Rows
+
+| # | What | It may cost at most | Why this number |
+|---|---|---|---|
+| 1 | The whole app, panels closed, default widgets, at a speed of 1, 2 or 5 s | 2.5 interrupt wakeups a second at 2 s and 4 at 1 s; the CI ceiling above. CPU 2.5 ms/s at 1 s and 1.5 at 2 s. Footprint 25 MB. Threads 6. Disk writes 0. Open sockets 0. Child processes 0. CPU, footprint and threads are recorded for the first ten hosted runs and gated only after that, by a later pull request | 0.1.3 reads about 10 interrupt wakeups a second. More than 1 a second at idle is worth investigating |
+| 2 | Unseen or short of power | Display asleep or session switched out: 0 interrupt wakeups a second from app timers. Low Power Mode: fixed 5 s, 1.5 interrupt wakeups a second, no network | Nobody is looking |
+| 3 | Any panel or window open: dropdown, Settings, first run, guidance | CPU 10 ms/s, 8 interrupt wakeups a second, plus 15 MB; back within 2 MB of the baseline 10 s after closing; no timer of its own | Opening Settings adds 15 MB in 0.1.3 and keeps it |
+| 4 | One more fast widget, for example disk activity | Plus 0.4 ms/s, plus 0 interrupt wakeups a second (it rides the shared tick), plus 3 MB | A widget with its own timer and drawing costs about twice as much |
+| 5 | Slow or event widgets: battery, disk space, memory pressure, network path | A system event, or 60 s or slower with 10% tolerance; each at most 0.05 ms/s and 0.05 interrupt wakeups a second over 10 minutes | These values change over minutes, and all four have event sources |
+| 6 | History | Memory only, one ring buffer, 64 KB for all series; appended every tick without publishing; the chart draws only while its panel is open, once per tick; no disk in the first 90 days | Six series for 30 minutes at 1 s take 43 KB. The cost of history is drawing, not storage |
+| 7 | A graph in the menu bar | Not in version 1. Later: off by default, plus 1 ms/s per graph, no extra interrupt wakeups, and only after the system's menu bar process has been measured | It redraws every tick by definition |
+| 8 | Process list and agent process tree | In-process `libproc` only; only while its panel is open; one scan per 2 s or slower; 2 ms per scan. Never `top`; `ps` only if the system's own rows are needed, then only while open and 3 s or slower | A scan in the process takes about a millisecond; a command takes many times that |
+| 9 | The agent usage reading | No repeating timer while no countdown shows; one folder watcher with 5 s or more of latency; read changed files only, 64 KB per event; publish only when a shown whole percent or reset minute changes; one 60 s timer with 6 s tolerance only while a countdown is in the bar. With ten active writers over 10 minutes: 0.1 ms/s and 0.2 interrupt wakeups a second. Idle: rounds to 0 | Limits move a point at a time; a 5 s delay is invisible |
+| 10 | A helper process for the agent usage reading | None is started in 1.0. Later: on a user action, or by itself at most once per provider per 15 minutes and 4 an hour in total; never a long-lived child; 2 s of CPU and 20 s of wall time per call, then killed; none in Low Power Mode; the probe reads child CPU | A helper process costs far more than the app itself |
+| 11 | Companion writers for the agent usage reading | They start no process of their own and write 1 KB per session, only when a shown value changed, by rename. At most one child process per call where the user's tool calls them. Neither changes how often that tool calls them | A write on every call would cost more than the reading saves |
+| 12 | Update checks | One scheduled check per 24 h on the updater's own scheduler; none added on wake or on opening a panel; at most one stable release a day | It is already so. Candidates are where a fix is proved |
+| 13 | Analytics | In the app: 0 requests, 0 bytes, 0 lines. Server logs only | The app collects nothing |
+| 14 | Licence check | Free users: 0 requests, nothing on a timer; a locked widget samples nothing. Paying users: 1 request per 24 h through the system's background scheduler with an hour of tolerance, off the main thread; after a failure, the next try 6 h later | One a day is enough; the rest stops retry storms |
+| 15 | Public IP | Panels closed: 0 requests. Network panel open: 1 per 5 minutes. Path change: 1 after 5 s of quiet | The value shows only in a dropdown |
+| 16 | Desktop widget and Shortcuts actions | Not in the first 90 days. Later: 48 timeline reloads a day, writes to the shared container only on change and 1 per 5 minutes | The system's own budget is 40 to 70 refreshes a day |
+| 17 | Sensors and Bluetooth, later | 5 s or slower; only while its panel is open unless pinned; plus 1 ms/s when pinned | |
+| 18 | Third-party plugins | The same cadence classes; the app times each sample: over 5 ms is logged, over 50 ms three times running suspends the widget | A plugin runs in the app's process and spends its budget |
+| 19 | The local gate | A full local gate holds the build machine for under 180 s; the probe runs in CI | The machine is used for other work too |
+
+## The probe
+
+The workflow `hosted-look.yml` measures every pull request and every push to `main`. The job `probe-build` packages the app once on the macOS 27 image, and `probe-macos-26` and `probe-macos-27` start that one build and record it for 60 s. A job fails when the app is above the ceiling, samples less than 80% of its expected ticks, opens the network, or has other plugin bundles loaded than its four. A change that costs wakeups names its row. The launch is `Scripts/ci/probe-app.sh`, the rules are `Scripts/ci/probe-check.py`.
+
+A reading is the median of three runs of one commit on each image at a stated speed, and the higher image counts. To take one of `main`: start three runs with `gh workflow run hosted-look.yml --ref main -f run=probe -f speed=1`, fetch each with `gh run download <run id> --dir <new folder>`, and take the median per image of the `result` lines in the `facts.txt` files (`-f app=v0.1.3` measures a release instead). A run whose `menubar_items` does not fit its layout is not used.
+
+## Measured
+
+CPU is ms a second. The two system processes are `WindowServer` and the process that hosts the menu bar (`ControlCenter` on macOS 26, `MenuBarAgent` on macOS 27), each while the app ran and in 20 s after it quit; their cells are the median and, in brackets, the highest of the three runs. They are observed, not budgeted.
+
+| Date | Version or commit | Image | Layout | Speed | Interrupt wakeups/s | CPU ms/s | Footprint MB | Threads | WindowServer with the app | WindowServer after quit | Menu bar process with the app | Menu bar process after quit |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
