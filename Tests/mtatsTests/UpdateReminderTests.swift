@@ -6,14 +6,6 @@ final class UpdateReminderTests: XCTestCase {
     private var activations = 0
     private func reminder() -> UpdateReminder { UpdateReminder { self.activations += 1 } }
 
-    func test_scheduledUpdateNotInImmediateFocus_isDeclined() {
-        XCTAssertFalse(UpdateReminder.updaterShows(inImmediateFocus: false))
-    }
-
-    func test_scheduledUpdateInImmediateFocus_isLeftToTheUpdater() {
-        XCTAssertTrue(UpdateReminder.updaterShows(inImmediateFocus: true))
-    }
-
     func test_declinedUpdate_setsTheRowAndDoesNotActivate() {
         let r = reminder()
         r.willShow(updaterShowsIt: false)
@@ -30,14 +22,23 @@ final class UpdateReminderTests: XCTestCase {
     }
 
     // The delegate methods are reached as the updater reaches them, with stand-ins for its own objects, which
-    // they never look at. Only values that activate nothing are passed.
+    // they never look at. Only values that activate nothing are passed to the one that may activate.
+    private typealias Should = @convention(c) (AnyObject, Selector, AnyObject, Bool) -> Bool
+
+    private func updaterShows(_ delegate: UserDriverDelegate, inImmediateFocus: Bool) -> Bool {
+        let should = NSSelectorFromString("standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:")
+        return unsafeBitCast(delegate.method(for: should), to: Should.self)(delegate, should, NSObject(), inImmediateFocus)
+    }
+
+    func test_delegate_leavesAScheduledUpdateInImmediateFocusToTheUpdater() {
+        XCTAssertTrue(updaterShows(UserDriverDelegate(), inImmediateFocus: true))
+    }
+
     func test_delegate_declinesOutOfFocus_setsTheRow_andAttentionClearsIt() {
-        typealias Should = @convention(c) (AnyObject, Selector, AnyObject, Bool) -> Bool
         typealias Will = @convention(c) (AnyObject, Selector, Bool, AnyObject, AnyObject) -> Void
         let delegate = UserDriverDelegate()
-        let should = NSSelectorFromString("standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:")
         let will = NSSelectorFromString("standardUserDriverWillHandleShowingUpdate:forUpdate:state:")
-        XCTAssertFalse(unsafeBitCast(delegate.method(for: should), to: Should.self)(delegate, should, NSObject(), false))
+        XCTAssertFalse(updaterShows(delegate, inImmediateFocus: false))
         unsafeBitCast(delegate.method(for: will), to: Will.self)(delegate, will, false, NSObject(), NSObject())
         XCTAssertTrue(delegate.reminder.updateAvailable)
         delegate.perform(NSSelectorFromString("standardUserDriverDidReceiveUserAttentionForUpdate:"), with: NSObject())

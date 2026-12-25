@@ -103,6 +103,7 @@ struct UpdateRow: View {
 
 private struct UpdatesSection: View {
     @ObservedObject var controls: UpdateControls
+    @AppStorage(UpdateChannel.key) private var receivesBeta = UpdateChannel.receivesBeta(defaults: .standard)
     var body: some View {
         Button("Check for Updates…") { controls.checkForUpdates() }
             .disabled(!controls.canCheckForUpdates)
@@ -110,10 +111,7 @@ private struct UpdatesSection: View {
             get: { controls.automaticallyChecks },
             set: { controls.automaticallyChecks = $0 }
         ))
-        Toggle("Receive beta updates", isOn: Binding(
-            get: { controls.receivesBeta },
-            set: { controls.receivesBeta = $0 }
-        ))
+        Toggle("Receive beta updates", isOn: $receivesBeta)
         let info = Bundle.main.infoDictionary
         Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")
             .foregroundStyle(.secondary)

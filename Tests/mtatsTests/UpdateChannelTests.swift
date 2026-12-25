@@ -28,17 +28,10 @@ final class UpdateChannelTests: XCTestCase {
 
     func test_unticking_holdsOnAnInstallWithTheOldSetting_whichStaysAsItWas() {
         let d = temporaryDefaults(); d.set("beta", forKey: "updateChannel")
-        UpdateChannel.setReceivesBeta(false, defaults: d)
+        d.set(false, forKey: "receiveBetaUpdates") // what unticking the box writes
         XCTAssertFalse(UpdateChannel.receivesBeta(defaults: d))
         XCTAssertEqual(UpdateChannel.allowedChannels(defaults: d), [])
         XCTAssertEqual(d.string(forKey: "updateChannel"), "beta")
-    }
-
-    func test_ticking_writesOnlyTheNewKey() {
-        let d = temporaryDefaults()
-        UpdateChannel.setReceivesBeta(true, defaults: d)
-        XCTAssertEqual(d.object(forKey: "receiveBetaUpdates") as? Bool, true)
-        XCTAssertNil(d.object(forKey: "updateChannel"))
     }
 
     // A misspelt Swift signature of an optional delegate method is silently never called.
