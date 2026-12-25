@@ -35,7 +35,7 @@ jobs:
         run: Scripts/ci/look.sh "$RUNNER_TEMP/Applications/mtats.app" "$RUNNER_TEMP/look"
       - name: Summary
         if: always()
-        run: cat "$RUNNER_TEMP/look/results.md" >>"$GITHUB_STEP_SUMMARY"
+        run: cat "$RUNNER_TEMP/look/results.md" >>"$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

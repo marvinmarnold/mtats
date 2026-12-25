@@ -43,15 +43,16 @@ snapshot() {
 
 launch() {
   T0=$(date '+%Y-%m-%d %H:%M:%S')
-  open "$APP" --args -SUEnableAutomaticChecks '<false/>'
+  # Right after a quit the system can still answer "no such process" (-600): once more after a pause.
+  open "$APP" --args -SUEnableAutomaticChecks '<false/>' || { sleep 5; open "$APP" --args -SUEnableAutomaticChecks '<false/>' || true; }
   PID=""
   for _ in $(seq 20); do PID=$(pgrep -f "^$EXE" | head -1 || true); [[ -n "$PID" ]] && return; sleep 0.5; done
   say "The app did not start."; shot no-start; host_log no-start; exit 1
 }
 
 quit_app() {
-  "$T/menubar" quit "$PID" 2>"$T/quit-error" && return
-  say "Polite quit failed: $(cat "$T/quit-error")"; kill "$PID" 2>/dev/null || true; sleep 2
+  "$T/menubar" quit "$PID" 2>"$T/quit-error" || { say "Polite quit failed: $(cat "$T/quit-error")"; kill "$PID" 2>/dev/null || true; }
+  sleep 3
 }
 
 probe() {
@@ -65,11 +66,15 @@ probe() {
   sudo $PY "$HERE/probe.py" record "$WINDOW" "$OUT/probe/$1.csv" "${args[@]}"
 }
 
-# Drawn or not, from pixels: compares the menu bar now with the picture taken before the app ever ran.
+# Where the items are, and a picture. The verdict waits until the app has quit and the bar is empty again.
 look_at() {
   snapshot "$1"; shot "$1"
   $PY "$HERE/look.py" items "$OUT/data/$1-windows.json" "$OUT/data/$1-ax.json" "$PID" >"$T/$1.tsv"
-  say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$BAR_W" "$BAR_H" "$T/0-not-running.bmp" "$T/$1.bmp")"
+}
+verdict() {
+  shot "$1-after-quit"
+  section "Drawn or not, $2"
+  say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" "$T/$1-after-quit.bmp")"
 }
 
 # press <name> <x> <y>: one click, 2 s, a picture; prints what the app has open afterwards.
@@ -90,8 +95,8 @@ host_log() {
     [[ -f "$file" ]] || continue
     name=$(basename "$file" .plist)
     limited 10 plutil -p "$file" >"$OUT/data/$1-list-$name.txt" 2>&1 || true
-    limited 10 plutil -extract trackedApplications raw -o - "$file" 2>/dev/null | base64 -D |
-      plutil -p - >"$OUT/data/$1-allowed-$name.txt" 2>&1 || true
+    limited 10 plutil -extract trackedApplications raw -o "$T/tracked" "$file" >/dev/null 2>&1 || continue
+    base64 -D <"$T/tracked" | plutil -p - >"$OUT/data/$1-allowed-$name.txt" 2>&1 || true
   done
   local ours="eventMessage CONTAINS[c] \"$ID\" OR process == \"${EXE##*/}\""
   local host='process IN {"ControlCenter", "MenuBarAgent", "SystemUIServer"}'
@@ -123,7 +128,7 @@ sleep 20 # the compiler and the download are still settling
 shot 0-not-running
 probe 1-not-running
 
-section "First launch, normal layout"
+section "First launch"
 launch
 (for _ in $(seq 60); do lsof -nP -a -p "$PID" -i || true; sleep 1; done >"$OUT/data/sockets.txt" 2>&1) &
 SOCKETS=$!
@@ -131,8 +136,7 @@ sleep 20
 look_at 1-normal
 wait "$SOCKETS"
 host_log 1-first-launch
-say ""
-say "Sockets in 60 s from launch: $(grep -c "^mtats" "$OUT/data/sockets.txt" || true) (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); lines in its log about a connection: $(grep -cE "com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
+say "Sockets in 60 s from launch: $(grep -c "^mtats" "$OUT/data/sockets.txt" || true) (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); its own log lines about the network: $(grep -cE " ${EXE##*/}\[[^]]*\] .*com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
 probe 2-normal "$PID"
 
 section "Clicks, normal layout"
@@ -162,8 +166,9 @@ if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a clic
 # shellcheck disable=SC2086
 if [[ -n "$GEAR" ]]; then click_twice 2-gear "the gear" $GEAR; fi
 quit_app
+verdict 1-normal "normal layout"
 
-section "Compact layout"
+section "Clicks, compact layout"
 defaults write "$ID" compactMenuBar -bool true
 launch
 sleep 20
@@ -172,7 +177,6 @@ host_log 3-compact
 probe 3-compact "$PID"
 if IFS=$'\t' read -r LABEL X Y W H _ <"$T/3-compact.tsv"; then
   CY=$(centre "$Y" "$H")
-  say ""
   say "One click near the left end of $LABEL (the CPU figure) opened: $(press 3-compact-left "$(bc <<<"$X + 16")" "$CY")"
   # shellcheck disable=SC2086
   press 3-compact-cleared $DESKTOP >/dev/null
@@ -180,8 +184,7 @@ if IFS=$'\t' read -r LABEL X Y W H _ <"$T/3-compact.tsv"; then
   say "One click near its right end (the gear) opened: $(press 3-compact-right "$(bc <<<"$X + $W - 12")" "$CY")"
 fi
 quit_app
-shot 4-after-quit
-sleep 10
+verdict 3-compact "compact layout"
 probe 4-not-running-again
 
 section "Cost"

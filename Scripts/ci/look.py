@@ -5,11 +5,11 @@
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
   look.py panel <ax.json>                                 the app's open panels, or "nothing"
   look.py answer <timeline.txt>                           what a click did to the panel that was open before it
-  look.py drawn <items.tsv> <bar w> <bar h> <before.bmp> <after.bmp>   markdown table and one verdict line
+  look.py drawn <items.tsv> <bar w> <bar h> <with.bmp> <without.bmp> ...   markdown table and one verdict line
 
-"Drawn" is decided from the picture alone: the app's own word, and the window list's, only say where to look.
-An item counts when the pixels at its place show marks on a background and the picture taken before the app
-started did not have those marks there.
+"Drawn" is decided from pictures alone: the app's own word, and the window list's, only say where to look.
+An item counts when its place shows marks on a background while the app runs, and those marks are in none of
+the pictures without the app (one from before it started, one from after it quit).
 """
 import json, struct, sys
 
@@ -52,11 +52,14 @@ def panel(ax):
 
 
 def answer(lines):
-    """From `menubar click`: "<ms>: none" or "<ms>: <window> <opacity>, ..." after each change, and the release."""
+    """From `menubar click`: "<ms>: none" or "<ms>: <window> <opacity>, ..." after each change, and the release.
+    A panel can close and open again between two looks, so "still open" does not say that it never closed."""
     states = [line.split(": ", 1)[1] for line in lines[1:] if not line.endswith("released")]
-    if not states or states[-1] == "none":
+    if not states:
+        return "not seen"
+    if states[-1] == "none":
         return "closed"
-    return "closed on the press, open again after the release" if "none" in states else "stayed open"
+    return "closed and opened again" if "none" in states else "still open"
 
 
 def bitmap(path):
@@ -75,28 +78,29 @@ def bitmap(path):
     return width, rows, luma
 
 
-def new_ink(before, after, rect):
-    """Share of the rectangle's pixels that are marks now and were not the same marks before."""
-    (width, height, was), (_, _, now) = before, after
+def new_ink(now, without, rect):
+    """Share of the rectangle's pixels that are marks now and look different in every picture without the app."""
+    width, height, luma = now
     x0, y0, x1, y1 = rect
     if x0 < 0 or y0 < 0 or x1 > width or y1 > height or x1 - x0 < 6 or y1 - y0 < 6:
         return None
     points = [(x, y) for y in range(y0, y1) for x in range(x0, x1)]
-    values = [now(x, y) for x, y in points]
+    values = [luma(x, y) for x, y in points]
     background = sorted(values)[len(values) // 2]
-    marks = [p for p, v in zip(points, values) if abs(v - background) > STEP and abs(v - was(*p)) > STEP]
+    marks = [p for p, v in zip(points, values)
+             if abs(v - background) > STEP and all(abs(v - other[2](*p)) > STEP for other in without)]
     return len(marks) / len(points)
 
 
-def drawn(found, bar_w, bar_h, before_path, after_path):
-    before, after = bitmap(before_path), bitmap(after_path)
-    if before[:2] != after[:2]:
-        sys.exit("look: the two pictures differ in size")
-    scale = after[0] / bar_w
-    lines, count = ["| Item | Place (points) | Found by | New marks in the picture | Drawn |", "|---|---|---|---|---|"], 0
+def drawn(found, bar_w, bar_h, now_path, without_paths):
+    now, without = bitmap(now_path), [bitmap(p) for p in without_paths]
+    if any(other[:2] != now[:2] for other in without):
+        sys.exit("look: the pictures differ in size")
+    scale = now[0] / bar_w
+    lines, count = ["| Item | Place (points) | Found by | The app's marks in the picture | Drawn |", "|---|---|---|---|---|"], 0
     for label, x, y, w, h, source in found:
         rect = [round(v * scale) for v in (x, max(y, 0), x + w, min(y + h, bar_h))]
-        ink = new_ink(before, after, rect)
+        ink = new_ink(now, without, rect)
         ok = ink is not None and ink >= MIN_INK
         count += ok
         lines.append("| %s | x %.0f, y %.0f, %.0f x %.0f | %s | %s | %s |" % (
@@ -118,8 +122,8 @@ def main(argv):
     elif len(argv) == 4 and argv[0] == "items":
         for label, f, source in items(json.load(open(argv[1])), json.load(open(argv[2])), int(argv[3])):
             print("\t".join([label] + ["%g" % f[k] for k in "xywh"] + [source]))
-    elif len(argv) == 6 and argv[0] == "drawn":
-        print(drawn(read_items(argv[1]), float(argv[2]), float(argv[3]), argv[4], argv[5]))
+    elif len(argv) >= 6 and argv[0] == "drawn":
+        print(drawn(read_items(argv[1]), float(argv[2]), float(argv[3]), argv[4], argv[5:]))
     else:
         sys.exit(__doc__)
 

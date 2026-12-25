@@ -38,17 +38,21 @@ open(path, "wb").write(struct.pack("<2sIHHIIiiHHIIiiII", b"BM", 54 + len(rows), 
 P
 }
 item() { printf '%s\t%s\t0\t30\t20\ttest\n' "$1" "$2"; }
-verdict() { $PY Scripts/ci/look.py drawn "$T/items.tsv" 100 20 "$T/before.bmp" "$T/after.bmp" | tail -1; }
+verdict() { $PY Scripts/ci/look.py drawn "$T/items.tsv" 100 20 "$T/with.bmp" "$T/before.bmp" "$T/quit.bmp" | tail -1; }
 bar "$T/before.bmp" 90 70
+bar "$T/quit.bmp" 90 70
 { item cpu 0; item ram 30; } >"$T/items.tsv"
-bar "$T/after.bmp" 90 10 40 70
+bar "$T/with.bmp" 90 10 40 70
 [[ $(verdict) == "Drawn: 2 of 2 items drawn" ]]
-bar "$T/after.bmp" 90 10 70 # the window list claims ram, the picture does not show it
+bar "$T/with.bmp" 90 10 70 # the window list claims ram, the picture does not show it
 [[ $(verdict) == "Drawn: 1 of 2 items drawn" ]]
-bar "$T/after.bmp" 160 70 # the whole bar changed its grey: no marks
+bar "$T/with.bmp" 160 70 # the whole bar changed its grey: no marks
 [[ $(verdict) == "Drawn: 0 of 2 items drawn" ]]
+bar "$T/with.bmp" 90 10 40 70 # something new at ram's place that is still there after the app has quit
+bar "$T/quit.bmp" 90 40 70
+[[ $(verdict) == "Drawn: 1 of 2 items drawn" ]]
 item clock 60 >"$T/items.tsv" # something else was already there before the app ran
-bar "$T/after.bmp" 90 70
+bar "$T/with.bmp" 90 70
 [[ $(verdict) == "Drawn: 0 of 1 items drawn" ]]
 item far 90 >"$T/items.tsv" # reaches past the display
 [[ $(verdict) == "Drawn: 0 of 1 items drawn" ]]
@@ -81,5 +85,6 @@ J
 answer() { printf '%s\n' "ms after the press" "$@" >"$T/timeline.txt"; $PY Scripts/ci/look.py answer "$T/timeline.txt"; }
 [[ $(answer "11: 40 1.0" "37: none" "91: button released") == closed ]]
 [[ $(answer "14: none" "89: button released") == closed ]]
-[[ $(answer "11: 40 1.0" "37: none" "91: button released" "106: 40 1.0") == "closed on the press, open again after the release" ]]
-[[ $(answer "8: 55 1.0" "114: button released") == "stayed open" ]]
+[[ $(answer "11: 40 1.0" "37: none" "91: button released" "106: 40 1.0") == "closed and opened again" ]]
+[[ $(answer "8: 55 1.0" "114: button released") == "still open" ]]
+[[ $(answer) == "not seen" ]] # the click was refused
