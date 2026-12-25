@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Goes through release.yml for a stable version, for the candidate that also writes the old beta feed
-# and for any other candidate, without a pushed tag, a secret or an upload, so that a mistake in the release steps fails on a branch and does not burn a tag.
+# and for any other candidate, without a pushed tag, a secret or an upload, so that a mistake in the
+# release steps fails on a branch and does not burn a tag.
 # Usage: rehearse-release.sh                 both halves on a Mac, in a throwaway clone of HEAD
 #        rehearse-release.sh build <dir>     the macOS job; leaves its artifacts in <dir>
 #        rehearse-release.sh publish <dir>   the Linux job, from those artifacts

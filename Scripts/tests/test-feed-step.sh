@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # The feed step of release.yml, run as it is written, release after release, with the real feed tool,
-# a key pair of this run and disk images of a dummy app. The published feeds are the ones the step made
+# a key pair of this run and archives of a dummy app. The archives are zips, which need no hdiutil: the one
+# change to the step's text is that name. The published feeds are the ones the step made
 # before, served by the fake curl. It shows what only the feed tool decides: which items it tags, and
 # that a run of candidates does not push the newest stable release out of the feed.
 set -euo pipefail
@@ -19,16 +20,16 @@ export CFFIXED_USER_HOME="$T/home"; mkdir "$CFFIXED_USER_HOME" # the feed tool k
 # A copy of what the step reads, so that it writes nothing into the checkout.
 R="$T/repo"; mkdir -p "$R/Releases" "$R/.build"
 cp -R Scripts "$R/"; ln -s "$ROOT/.build/sparkle-tools" "$R/.build/sparkle-tools"
-Scripts/rehearse-release.sh text build-sign-notarize "Appcast and latest.json" >"$T/step.sh"
+Scripts/rehearse-release.sh text build-sign-notarize "Appcast and latest.json" | sed 's/\.dmg/.zip/g' >"$T/step.sh"
 [[ -s "$T/step.sh" ]] || fail "release.yml has no feed step"
 
-keys() { swift -e 'import CryptoKit; import Foundation; let k = Curve25519.Signing.PrivateKey(); print(k.rawRepresentation.base64EncodedString(), k.publicKey.rawRepresentation.base64EncodedString())'; }
-KEY=$(keys); OTHER_KEY=$(keys)
+KEY=$(swift -e 'import CryptoKit; import Foundation; let k = Curve25519.Signing.PrivateKey(); print(k.rawRepresentation.base64EncodedString(), k.publicKey.rawRepresentation.base64EncodedString())')
+OTHER_KEY=$(head -c 32 /dev/urandom | base64) # any 32 bytes are a private key; this one is not the app's
 printf 'int main(void){return 0;}\n' >"$T/main.c"
 MIN=$(cat Scripts/min-macos.txt)
 clang -arch arm64 "-mmacosx-version-min=$MIN" -o "$T/Dummy" "$T/main.c"
 
-image() { # <version> <build>: $T/images/<version>.dmg, a signed dummy app with the public key
+image() { # <version> <build>: $T/images/<version>.zip, a signed dummy app with the public key
   local app="$T/apps/$1/Dummy.app"
   mkdir -p "$app/Contents/MacOS" "$T/images"
   cp "$T/Dummy" "$app/Contents/MacOS/Dummy" # never run
@@ -43,15 +44,15 @@ image() { # <version> <build>: $T/images/<version>.dmg, a signed dummy app with 
 </dict></plist>
 PLIST
   codesign -s - --force "$app" 2>/dev/null
-  hdiutil create -quiet -fs HFS+ -srcfolder "$T/apps/$1" "$T/images/$1.dmg"
+  ditto -c -k --keepParent "$app" "$T/images/$1.zip"
 }
 step() { # <version> <build> [<private key>]: runs the step; leaves $R/out, and its output in $T/log
   local version="$1" channel=stable
   [[ "$version" != *-rc.* ]] || channel=beta
-  [[ -f "$T/images/$version.dmg" ]] || image "$version" "$2"
+  [[ -f "$T/images/$version.zip" ]] || image "$version" "$2"
   rm -rf "$R/out" "$T/runner"; mkdir -p "$R/out" "$T/runner"
-  cp "$T/images/$version.dmg" "$R/out/mtats-$version.dmg"
-  (cd "$R/out" && shasum -a 256 "mtats-$version.dmg" >"mtats-$version.dmg.sha256")
+  cp "$T/images/$version.zip" "$R/out/mtats-$version.zip"
+  (cd "$R/out" && shasum -a 256 "mtats-$version.zip" >"mtats-$version.zip.sha256")
   printf '# mtats %s\n\n- One thing.\n' "$version" >"$R/Releases/$version.md"
   (cd "$R" && RUNNER_TEMP="$T/runner" MTATS_VERSION="$version" MTATS_BUILD="$2" MTATS_CHANNEL="$channel" \
     ED_KEY="${3:-${KEY% *}}" bash -e "$T/step.sh") >"$T/log" 2>&1
@@ -102,7 +103,7 @@ refused() { # <expected words> <step argument>...
   [[ ! -e "$R/out/appcast.xml" ]] || fail "a refused feed reached out/"
 }
 # Signed with a key that is not the app's: the feed tool only warns and writes an unsigned item.
-refused "the newest item, 9.2.0-rc.1, is not signed" 9.2.0-rc.1 16 "${OTHER_KEY% *}"
+refused "the newest item, 9.2.0-rc.1, is not signed" 9.2.0-rc.1 16 "$OTHER_KEY"
 # The published feed already lists this candidate untagged: the feed tool does not add the tag.
 release 9.2.0-rc.2 17
 sed 's|<sparkle:channel>beta</sparkle:channel>||' "$M/appcast.xml" >"$T/untagged.xml"; cp "$T/untagged.xml" "$M/appcast.xml"
