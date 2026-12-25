@@ -19,7 +19,7 @@ final class ItemReuseTests: XCTestCase {
     // changes; switching layouts must only show/hide the items that already exist.
     func test_switchingLayouts_reusesExistingStatusItems() {
         _ = NSApplication.shared
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         let settings = SettingsStore(defaults: defaults)
         let controller = StatusBarController(settings: settings, loader: PluginLoader(defaults: defaults))
         controller.present(widgets: [StubWidget("a"), StubWidget("b")])
@@ -37,7 +37,7 @@ final class ItemReuseTests: XCTestCase {
 
     func test_startingInCompact_neverCreatesSeparateItems() {
         _ = NSApplication.shared
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         let settings = SettingsStore(defaults: defaults)
         settings.compactMenuBar = true
         let controller = StatusBarController(settings: settings, loader: PluginLoader(defaults: defaults))

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# release.yml runs only on a tag. Its runner, Xcode path and smoke command (and, for the Linux half,
-# its runner and Node version) must be the ones that ci.yml tries out on every pull request. So must the
-# depth of the checkout, which the build number and the stable-tag guard need. The artifact between its
-# two jobs cannot be tried out, so its name and paths are pinned here.
+# release.yml runs only on a tag. Its runner and Xcode path (and, for the Linux half, its runner and Node
+# version) must be the ones that ci.yml tries out on every pull request. So must the depth of the
+# checkout, which the build number and the stable-tag guard need. The artifact between its two jobs
+# cannot be tried out, so its name and paths are pinned here. And everybody runs the one gate.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 CI="$ROOT/.github/workflows/ci.yml"; RELEASE="$ROOT/.github/workflows/release.yml"
@@ -22,7 +22,6 @@ same_settings() { # <ci file> <release file>
   done <<'KEYS'
 build-test build-sign-notarize runs-on
 build-test build-sign-notarize MTATS_XCODE_PATH
-build-test build-sign-notarize MTATS_CI_SMOKE_TEST
 build-test build-sign-notarize fetch-depth
 release-rehearsal publish runs-on
 release-rehearsal publish node-version
@@ -31,11 +30,21 @@ KEYS
 OUT=$(same_settings "$CI" "$RELEASE") || fail "$OUT"
 
 # The check notices a difference in each of them, also after the first word, and a value that is gone.
-for edit in 's/macos-26/macos-99/' 's/Xcode_26/Xcode_99/' 's/smoke-test\.sh/other.sh/' 's/smoke-test\.sh$/& --fast/' \
-  '/MTATS_XCODE_PATH: /d' '/fetch-depth: /d'; do
+for edit in 's/macos-26/macos-99/' 's/Xcode_26/Xcode_99/' 's/Xcode_26.*/& --beta/' '/MTATS_XCODE_PATH: /d' '/fetch-depth: /d'; do
   sed "$edit" "$CI" >"$T/ci.yml"
   same_settings "$T/ci.yml" "$RELEASE" >/dev/null && fail "a ci.yml changed with $edit should not pass"
 done
+
+# Equal is not enough: with no history there is no merge base, and check-lines.sh then has nothing to compare with.
+full_history() { [[ "$(value "$1" "$2" fetch-depth)" == 0 ]]; }
+pinned_history() { # <file> <job>
+  full_history "$1" "$2" || fail "$(basename "$1"): job $2 must check out with fetch-depth: 0"
+  sed 's/fetch-depth: 0$/fetch-depth: 1/' "$1" >"$T/depth.yml"
+  full_history "$T/depth.yml" "$2" && fail "a $(basename "$1") with fetch-depth: 1 should not pass"
+  return 0
+}
+pinned_history "$CI" build-test
+pinned_history "$RELEASE" build-sign-notarize
 
 artifact() { # <release file>: what the build job leaves in out/ is what the publish job finds in out/
   [[ "$(value "$1" build-sign-notarize name) $(value "$1" build-sign-notarize path)" == "release out/" \
@@ -47,11 +56,19 @@ for edit in 's/path: out\/$/path: .build\//' 's/path: out$/path: artifact/' 's/^
   artifact "$T/release.yml" && fail "a release.yml changed with $edit should not pass"
 done
 
-# Both files use the values, and neither reads them from a repository variable.
+# One gate, and all of it: the whole line has to be there, without a `|| true` or another target.
+gate() { [[ "$(grep -cE '^ +(- )?run: make gate$' "$1")" == 1 ]]; }
+for f in "$CI" "$RELEASE"; do
+  gate "$f" || fail "$(basename "$f") must run make gate, once"
+  for edit in 's/make gate$/& || true/' 's/make gate$/&-light/' '/run: make gate$/d'; do
+    sed "$edit" "$f" >"$T/gate.yml"; gate "$T/gate.yml" && fail "a $(basename "$f") changed with $edit should not pass"
+  done
+done
+grep -qxF '  make gate || fail "the gate failed"' "$ROOT/Scripts/release-preflight.sh" || fail "release-preflight.sh must run make gate"
+
+# Both files use the Xcode path, and neither reads a setting from a repository variable.
 for f in "$CI" "$RELEASE"; do
   grep -qF 'xcode-select -s "$MTATS_XCODE_PATH"' "$f" || fail "$(basename "$f") must select \$MTATS_XCODE_PATH"
-  # In quotes, so that a missing value is a failed command and not an empty one that passes.
-  grep -qE 'run: .*"\$MTATS_CI_SMOKE_TEST"' "$f" || fail "$(basename "$f") must run \"\$MTATS_CI_SMOKE_TEST\""
   grep -q 'vars\.MTATS' "$f" && fail "$(basename "$f") reads a setting from a repository variable"
 done
 exit 0

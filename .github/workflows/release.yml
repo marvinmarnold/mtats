@@ -12,10 +12,9 @@ jobs:
   build-sign-notarize:
     runs-on: macos-26
     environment: release
-    # The runner and these two have the same values in ci.yml (Scripts/tests/test-ci-settings.sh).
+    # The runner and the Xcode path are the same in ci.yml (Scripts/tests/test-ci-settings.sh).
     env:
       MTATS_XCODE_PATH: /Applications/Xcode_26.6.0.app
-      MTATS_CI_SMOKE_TEST: Scripts/smoke-test.sh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -32,10 +31,8 @@ jobs:
           Scripts/stable-guard.sh "$VERSION" "$GITHUB_SHA" || { echo "::error::$TAG is not its newest candidate plus notes"; exit 1; }
           CHANNEL=stable; [[ "$VERSION" == *-rc.* ]] && CHANNEL=beta
           { echo "MTATS_VERSION=$VERSION"; echo "MTATS_BUILD=$(git rev-list --count HEAD)"; echo "MTATS_CHANNEL=$CHANNEL"; } >> "$GITHUB_ENV"
-      - name: Gate — tests
-        run: Scripts/swift-test.sh && Scripts/tests/run.sh
-      - name: Gate — release package and smoke test
-        run: Scripts/package-app.sh -c release && "$MTATS_CI_SMOKE_TEST"
+      - name: Gate
+        run: make gate
       - name: Update guard
         run: Scripts/appcast-guard.sh "$MTATS_CHANNEL" "$MTATS_BUILD"
       - name: Import Developer ID
@@ -91,18 +88,32 @@ jobs:
           ED_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
         run: |
           Scripts/fetch-sparkle-tools.sh
-          PREFIX=""; [[ "$MTATS_CHANNEL" == beta ]] && PREFIX="beta/"
+          source Scripts/release-env.sh
+          # One feed holds both kinds of release; a prerelease item is tagged with the beta channel.
           W="$RUNNER_TEMP/appcast"; mkdir -p "$W"
-          # Only a 404 (first release on the channel) may start an empty feed; any other error fails
-          # here instead of publishing an appcast that has lost every earlier item.
-          rc=0; Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/${PREFIX}appcast.xml" "$W/appcast.xml" || rc=$?
-          [[ $rc == 0 || $rc == 3 ]] || { echo "::error::could not fetch the published ${PREFIX}appcast.xml"; exit 1; }
+          # Only a 404 (first release) may start an empty feed; any other error fails here instead of
+          # publishing an appcast that has lost every earlier item.
+          rc=0; Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/appcast.xml" "$W/appcast.xml" || rc=$?
+          [[ $rc == 0 || $rc == 3 ]] || { echo "::error::could not fetch the published appcast.xml"; exit 1; }
           cp "out/mtats-${MTATS_VERSION}.dmg" "$W/"
           /usr/bin/python3 Scripts/notes-to-html.py "Releases/${MTATS_VERSION}.md" "$W/mtats-${MTATS_VERSION}.html"
           printf '%s' "$ED_KEY" > "$RUNNER_TEMP/ed.key"
-          .build/sparkle-tools/bin/generate_appcast --ed-key-file "$RUNNER_TEMP/ed.key" \
-            --download-url-prefix "https://mtats.app/releases/" --link "https://mtats.app" "$W"
+          GENERATE=(.build/sparkle-tools/bin/generate_appcast --ed-key-file "$RUNNER_TEMP/ed.key"
+            --download-url-prefix "https://mtats.app/releases/" --link "https://mtats.app")
+          CHANNEL_FLAG=(); if [[ "$MTATS_CHANNEL" == beta ]]; then CHANNEL_FLAG=(--channel beta); fi
+          "${GENERATE[@]}" "${CHANNEL_FLAG[@]}" "$W"
+          Scripts/check-feed.sh "$W/appcast.xml" "$MTATS_VERSION"
           cp "$W/appcast.xml" out/appcast.xml
+          # One version is also added to the old beta feed, untagged, for installs that read only that.
+          if [[ "$MTATS_VERSION" == "$MTATS_LAST_OLD_BETA_VERSION" ]]; then
+            OLD="$RUNNER_TEMP/appcast-old-beta"; mkdir -p "$OLD" out/beta
+            rc=0; Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/beta/appcast.xml" "$OLD/appcast.xml" || rc=$?
+            [[ $rc == 0 || $rc == 3 ]] || { echo "::error::could not fetch the published beta/appcast.xml"; exit 1; }
+            cp "$W/mtats-${MTATS_VERSION}.dmg" "$W/mtats-${MTATS_VERSION}.html" "$OLD/"
+            "${GENERATE[@]}" "$OLD"
+            Scripts/check-feed.sh --old-beta "$OLD/appcast.xml" "$MTATS_VERSION"
+            cp "$OLD/appcast.xml" out/beta/appcast.xml
+          fi
           SIZE=$(stat -f %z "out/mtats-${MTATS_VERSION}.dmg")
           SHA=$(cut -d' ' -f1 "out/mtats-${MTATS_VERSION}.dmg.sha256")
           /usr/bin/python3 - <<PY > out/latest.json
@@ -148,7 +159,7 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       # Built before any GCP credential exists, so npm install scripts and the build never see one.
-      # The released channel's data comes from the artifact; the other channel from the public bucket.
+      # What this release publishes comes from the artifact; the rest from the public bucket.
       - name: Build site with published data
         run: |
           BOOT=$(Scripts/site-data.sh site out "$MTATS_CHANNEL")

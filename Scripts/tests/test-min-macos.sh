@@ -7,12 +7,14 @@ cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 PAGE=site/src/pages/index.astro; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
-FILES=(Scripts/min-macos.{txt,sh} Scripts/{render-info-plist,version,package-app,build-plugin,check-min-macos}.sh
-  Scripts/Host-Info.plist.template Package.swift README.md "$RELEASE" "$EXAMPLE" "$PAGE")
+FILES=(Scripts/min-macos.txt Scripts/Host-Info.plist.template Package.swift README.md "$RELEASE" "$EXAMPLE" "$PAGE")
+# Copied once: macOS checks a script that it has not seen before, which takes longer than running it.
+mkdir "$T/repo"
+tar -cf - Scripts/{min-macos,render-info-plist,version,package-app,build-plugin,check-min-macos}.sh | tar -xf - -C "$T/repo"
 
 copy() { # a fresh copy of the files, to run and edit
-  rm -rf "$T/repo"
-  local f; for f in "${FILES[@]}"; do mkdir -p "$T/repo/$(dirname "$f")"; cp "$f" "$T/repo/$f"; done
+  rm -rf "$T"/repo/{out,step.sh,Info.plist}
+  tar -cf - "${FILES[@]}" | tar -xf - -C "$T/repo"
 }
 agree() ( # in the copy; prints the first place that disagrees
   cd "$T/repo"

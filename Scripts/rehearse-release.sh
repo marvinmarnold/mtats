@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Goes through release.yml for a candidate and for a stable version without a pushed tag, a secret or
-# an upload, so that a mistake in the release steps fails on a branch and does not burn a tag.
+# Goes through release.yml for a stable version, for the candidate that also writes the old beta feed
+# and for any other candidate, without a pushed tag, a secret or an upload, so that a mistake in the
+# release steps fails on a branch and does not burn a tag.
 # Usage: rehearse-release.sh                 both halves on a Mac, in a throwaway clone of HEAD
 #        rehearse-release.sh build <dir>     the macOS job; leaves its artifacts in <dir>
 #        rehearse-release.sh publish <dir>   the Linux job, from those artifacts
@@ -16,7 +17,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORKFLOW="${RELEASE_WORKFLOW:-.github/workflows/release.yml}" # the variable is for tests
-CANDIDATE=0.0.0-rc.1; STABLE=0.0.0 # never published: publish.sh looks the name up in the live store
+# Never published: publish.sh looks the name up in the live store. LAST_OLD stands in for
+# MTATS_LAST_OLD_BETA_VERSION (release-env.sh), so the other two are not that version.
+LAST_OLD=0.0.0-rc.1; CANDIDATE=0.0.0-rc.2; STABLE=0.0.0
 BUILD_JOB=build-sign-notarize
 fail() { echo "rehearsal: $*" >&2; exit 1; }
 
@@ -24,8 +27,7 @@ plan() { cat <<'PLAN'
 build-sign-notarize|uses: actions/checkout|ci.yml does it itself, with the same depth
 build-sign-notarize|run: sudo xcode-select -s "$MTATS_XCODE_PATH"|ci.yml does it itself, with the same value
 build-sign-notarize|Validate tag, derive version|as is; the tag, the notes and main are local to the checkout
-build-sign-notarize|Gate — tests|as is for the candidate; for the stable version only the shell tests that build nothing
-build-sign-notarize|Gate — release package and smoke test|as is
+build-sign-notarize|Gate|as is for the first candidate; for the other two versions make gate-light, which leaves out the unit tests
 build-sign-notarize|Update guard|as is, against the live feed
 build-sign-notarize|Import Developer ID|not rehearsable: needs the signing certificate
 build-sign-notarize|Sign|stand-in: ad hoc identity
@@ -68,7 +70,7 @@ check_plan() {
   diff <(workflow_steps) <(plan | cut -d'|' -f1,2) >&2 \
     || fail "the steps of $WORKFLOW (<) and plan() (>) differ; decide here what the rehearsal does with each step"
   ignored=$(ignored_lines)
-  [[ -z "$ignored" ]] || fail "$WORKFLOW has lines that the rehearsal would ignore:"$'\n'"$ignored"
+  [[ -z "$ignored" ]] || fail "$WORKFLOW has lines that the rehearsal would ignore:"$'\n'"$ignored"$'\n'"remove it, or handle it in step() and allow it in ignored_lines()"
 }
 
 step_text() { # <job> <step name>: the shell text of the step's run: key
@@ -108,68 +110,79 @@ tag_release() {
 }
 
 build_half() {
-  local dest="$1" max_beta max_stable max prefix light sig key
-  MTATS_CI_SMOKE_TEST=$(sed -n 's/^      MTATS_CI_SMOKE_TEST: //p' "$WORKFLOW"); export MTATS_CI_SMOKE_TEST
+  local dest="$1" max sig key feed old_beta
   git config user.name "release rehearsal"; git config user.email rehearsal@localhost
   # The tag must be on origin/main: this checkout becomes its own origin, with HEAD as main. It also
   # means that no push from here can reach GitHub.
   git checkout -q -B main; git remote set-url origin "$PWD"
   # The build number is the commit count, as in a release. A checkout older than the newest release
   # gets empty commits until its number is a new one.
-  published_max() { Scripts/appcast-guard.sh "$1" 999999999 | sed -nE 's/.* > ([0-9]+) on .*/\1/p'; }
-  max_beta=$(published_max beta); max_stable=$(published_max stable)
-  max=$((max_beta > max_stable ? max_beta : max_stable)); (( max > 0 )) || fail "no build number in the live feeds"
+  max=$(Scripts/appcast-guard.sh stable 999999999 | sed -nE 's/.* > ([0-9]+) on .*/\1/p')
+  (( max > 0 )) || fail "no build number in the live feeds"
   while (( $(git rev-list --count HEAD) <= max )); do git commit -q --allow-empty -m "rehearsal: build number"; done
   # A key pair for this run only: the 32-byte seed the feed tool reads, and the public key for the app.
   key=$(swift -e 'import CryptoKit; import Foundation; let k = Curve25519.Signing.PrivateKey(); print(k.rawRepresentation.base64EncodedString(), k.publicKey.rawRepresentation.base64EncodedString())')
-  # The tests that build the app take minutes and do not depend on the channel: once is enough.
-  light=$(grep -LE 'package-app\.sh|swift ' Scripts/tests/test-*.sh)
 
-  for VERSION in "$CANDIDATE" "$STABLE"; do
+  export MTATS_LAST_OLD_BETA_VERSION="$LAST_OLD"
+  for VERSION in "$LAST_OLD" "$CANDIDATE" "$STABLE"; do
     unset MTATS_VERSION MTATS_BUILD MTATS_CHANNEL MTATS_IDENTITY; rm -rf out
     tag_release
     step $BUILD_JOB "Validate tag, derive version"
-    if [[ "$VERSION" == "$CANDIDATE" ]]; then
-      prefix=beta/; max=$max_beta
-      step $BUILD_JOB "Gate — tests"
+    if [[ "$VERSION" == "$LAST_OLD" ]]; then
+      step $BUILD_JOB "Gate"
     else
-      prefix=""; max=$max_stable
-      # shellcheck disable=SC2086  # intentional word splitting: one argument per test
-      Scripts/tests/run.sh $light || fail "$VERSION: shell tests failed"
+      # The unit tests do not depend on the version or the tag: once is enough.
+      echo "=== $VERSION: Gate, without the unit tests"
+      make gate-light || fail "$VERSION: make gate-light failed"
     fi
-    step $BUILD_JOB "Gate — release package and smoke test"
     step $BUILD_JOB "Update guard"
-    Scripts/appcast-guard.sh "$MTATS_CHANNEL" "$max" 2>/dev/null && fail "the update guard accepts build $max, which is published on $MTATS_CHANNEL"
+    Scripts/appcast-guard.sh "$MTATS_CHANNEL" "$max" 2>/dev/null && fail "the update guard accepts build $max, which is published"
     # The feed tool signs an item only if the key in the app matches; otherwise it just prints a warning.
     /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey ${key#* }" .build/mtats.app/Contents/Info.plist
     export MTATS_IDENTITY="-"
     step $BUILD_JOB "Sign"
     step $BUILD_JOB "DMG" 'security |codesign |Scripts/notarize\.sh|spctl '
-    Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/${prefix}appcast.xml" "$RUNNER_TEMP/published.xml"
+    Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/appcast.xml" "$RUNNER_TEMP/published.xml"
+    old_beta=()
+    if [[ "$VERSION" == "$LAST_OLD" ]]; then
+      Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/beta/appcast.xml" "$RUNNER_TEMP/published-beta.xml"
+      old_beta=("$RUNNER_TEMP/published-beta.xml")
+    fi
     ED_KEY="${key% *}" step $BUILD_JOB "Appcast and latest.json"
-    /usr/bin/python3 Scripts/check-rehearsed-feed.py "$RUNNER_TEMP/published.xml" out "$VERSION" "$MTATS_BUILD" "$MTATS_CHANNEL"
+    /usr/bin/python3 Scripts/check-rehearsed-feed.py "$RUNNER_TEMP/published.xml" out "$VERSION" "$MTATS_BUILD" "$MTATS_CHANNEL" \
+      ${old_beta[@]+"${old_beta[@]}"}
     sig=$(.build/sparkle-tools/bin/sign_update -p --ed-key-file "$RUNNER_TEMP/ed.key" "out/mtats-$VERSION.dmg")
-    grep -qF "sparkle:edSignature=\"$sig\"" out/appcast.xml || fail "$VERSION: the feed's signature is not the DMG's"
+    for feed in out/appcast.xml ${old_beta[@]+out/beta/appcast.xml}; do
+      grep -qF "sparkle:edSignature=\"$sig\"" "$feed" || fail "$VERSION: the signature in $feed is not the DMG's"
+    done
     mkdir -p "$dest"; cp -R out "$dest/$VERSION"
   done
 }
 
 publish_half() {
-  local src="$1" prefix f
+  local src="$1" prefix f targets
   # Nothing here may upload or publish, also not on a Mac that is signed in to the cloud project.
   export PUBLISH_DRY_RUN=1
   mkdir "$W/bin"; for f in gcloud gsutil gh firebase; do
     printf '#!/bin/sh\necho "rehearsal: %s must not run" >&2; exit 1\n' $f >"$W/bin/$f"; chmod +x "$W/bin/$f"
   done
   export PATH="$W/bin:$PATH"
-  for VERSION in "$CANDIDATE" "$STABLE"; do
+  export MTATS_LAST_OLD_BETA_VERSION="$LAST_OLD"
+  Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/beta/appcast.xml" "$W/published-beta.xml"
+  for VERSION in "$LAST_OLD" "$CANDIDATE" "$STABLE"; do
     unset MTATS_VERSION MTATS_CHANNEL; rm -rf out site/dist; cp -R "$src/$VERSION" out
     export GITHUB_REF_NAME="v$VERSION"
     step publish "Channel and version"
     step publish "Build site with published data"
-    # The feed of this channel is the new one. Only a stable version changes the page and /download.
+    # The one feed is the new one for every release. The old beta feed is new for one version and
+    # otherwise stays the published copy. Only a stable version changes the page and /download.
+    cmp out/appcast.xml site/dist/appcast.xml || fail "$VERSION: the built site does not serve the new appcast.xml"
+    if [[ "$VERSION" == "$LAST_OLD" ]]; then
+      cmp out/beta/appcast.xml site/dist/beta/appcast.xml || fail "$VERSION: the built site does not serve the new beta/appcast.xml"
+    else
+      cmp "$W/published-beta.xml" site/dist/beta/appcast.xml || fail "$VERSION: the built beta/appcast.xml is not the published one"
+    fi
     prefix=""; [[ "$VERSION" == "$STABLE" ]] || prefix=beta/
-    cmp out/appcast.xml "site/dist/${prefix}appcast.xml" || fail "$VERSION: the built site does not serve the new ${prefix}appcast.xml"
     for f in site/dist/index.html site/dist/latest.json site/firebase.json; do
       [[ -s "$f" ]] || fail "$VERSION: $f is missing"
       if [[ "$VERSION" == "$STABLE" ]]; then
@@ -179,8 +192,11 @@ publish_half() {
       fi
     done
     step publish "Upload to bucket" | tee "$W/upload.log"
-    diff <(grep -o 'gs://[^ ]*' "$W/upload.log") <(printf 'gs://mtats-releases/%s\n' "releases/mtats-$VERSION.dmg" \
-      "releases/mtats-$VERSION.dmg.sha256" "${prefix}appcast.xml" "${prefix}latest.json") || fail "$VERSION: unexpected upload targets"
+    targets=("releases/mtats-$VERSION.dmg" "releases/mtats-$VERSION.dmg.sha256" appcast.xml)
+    [[ "$VERSION" != "$LAST_OLD" ]] || targets+=(beta/appcast.xml)
+    targets+=("${prefix}latest.json")
+    diff <(grep -o 'gs://[^ ]*' "$W/upload.log") <(printf 'gs://mtats-releases/%s\n' "${targets[@]}") \
+      || fail "$VERSION: unexpected upload targets"
     for f in "mtats-$VERSION.dmg" "mtats-$VERSION.dmg.sha256" "$VERSION.md"; do
       [[ -s "out/$f" ]] || fail "$VERSION: the GitHub Release step would not find out/$f"
     done

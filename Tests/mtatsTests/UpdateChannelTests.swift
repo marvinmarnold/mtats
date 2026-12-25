@@ -3,20 +3,42 @@ import XCTest
 @testable import mtats
 
 final class UpdateChannelTests: XCTestCase {
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "mtats.tests.\(UUID())")! }
-
-    func test_noChannelSet_usesInfoPlistFeed() {
-        XCTAssertNil(UpdateChannel.feedURLOverride(defaults: defaults()))
+    func test_allowedChannels_areBetaWhenTicked() {
+        let d = temporaryDefaults(); d.set(true, forKey: "receiveBetaUpdates")
+        XCTAssertEqual(UpdateChannel.allowedChannels(defaults: d), ["beta"])
     }
 
-    func test_betaChannel_overridesToBetaFeed() {
-        let d = defaults(); d.set("beta", forKey: "updateChannel")
-        XCTAssertEqual(UpdateChannel.feedURLOverride(defaults: d), "https://mtats.app/beta/appcast.xml")
+    func test_allowedChannels_areEmptyWhenUntickedOrNeverSet() {
+        let d = temporaryDefaults()
+        XCTAssertEqual(UpdateChannel.allowedChannels(defaults: d), [])
+        d.set(false, forKey: "receiveBetaUpdates")
+        XCTAssertEqual(UpdateChannel.allowedChannels(defaults: d), [])
     }
 
-    func test_unknownChannel_isIgnored() {
-        let d = defaults(); d.set("nightly", forKey: "updateChannel")
-        XCTAssertNil(UpdateChannel.feedURLOverride(defaults: d))
+    func test_oldBetaSetting_countsAsTickedUntilTheBoxIsChanged() {
+        let d = temporaryDefaults(); d.set("beta", forKey: "updateChannel")
+        XCTAssertTrue(UpdateChannel.receivesBeta(defaults: d))
+        XCTAssertEqual(UpdateChannel.allowedChannels(defaults: d), ["beta"])
+    }
+
+    func test_otherOldChannel_countsAsUnticked() {
+        let d = temporaryDefaults(); d.set("nightly", forKey: "updateChannel")
+        XCTAssertFalse(UpdateChannel.receivesBeta(defaults: d))
+    }
+
+    func test_unticking_holdsOnAnInstallWithTheOldSetting_whichStaysAsItWas() {
+        let d = temporaryDefaults(); d.set("beta", forKey: "updateChannel")
+        d.set(false, forKey: "receiveBetaUpdates") // what unticking the box writes
+        XCTAssertFalse(UpdateChannel.receivesBeta(defaults: d))
+        XCTAssertEqual(UpdateChannel.allowedChannels(defaults: d), [])
+        XCTAssertEqual(d.string(forKey: "updateChannel"), "beta")
+    }
+
+    // A misspelt Swift signature of an optional delegate method is silently never called.
+    func test_updaterDelegate_givesChannelsAndOverridesNoFeed() {
+        let delegate = UpdaterDelegate(defaults: temporaryDefaults())
+        XCTAssertTrue(delegate.responds(to: NSSelectorFromString("allowedChannelsForUpdater:")))
+        XCTAssertFalse(delegate.responds(to: NSSelectorFromString("feedURLStringForUpdater:")))
     }
 
     // Review Focus: a debug package has no SUFeedURL and must never start the updater.
