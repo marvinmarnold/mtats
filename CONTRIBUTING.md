@@ -12,6 +12,6 @@ Start the app with `open` or `Scripts/dev.sh`, never by running its binary from 
 
 ## Pull requests
 
-- Two checks must pass, `build-test` and `release-rehearsal`. Their steps are in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- `build-test` and `release-rehearsal` must pass. Their steps are in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - Use conventional commit subjects, such as `fix: keep menu bar items across display changes`.
 - If you add a feature, say how many lines of product code it adds. Product code is the Swift under `Sources/` and `Plugins/`, `Package.swift`, and the `Info.plist` of each built-in widget.

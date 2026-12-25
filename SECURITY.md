@@ -10,6 +10,6 @@ Report it privately: open the repository's Security tab and choose "Report a vul
 
 Please include:
 
-- the mtats version (shown in Settings) and the macOS version
+- the mtats version (shown in Settings; for a build from source, the commit) and the macOS version
 - what someone could do with the problem, and what they would need to do it
 - the steps to reproduce it, or a small example

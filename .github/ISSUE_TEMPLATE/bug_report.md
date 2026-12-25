@@ -4,7 +4,7 @@ about: Something in mtats does not work as it should
 labels: bug
 ---
 
-**mtats version** (shown in Settings):
+**mtats version** (shown in Settings; for a build from source, the commit):
 **macOS version**:
 **Mac model**:
 
