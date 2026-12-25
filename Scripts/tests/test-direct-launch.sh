@@ -19,6 +19,9 @@ Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.buil
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/session.sh|APP_EXEC="$APP/@mtats"
+Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
+Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"
 Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
 LIST
 }
