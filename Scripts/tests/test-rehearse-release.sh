@@ -120,6 +120,30 @@ grep -q 'is gone from the feed' "$T/log" || fail "wrong reason: $(cat "$T/log")"
 # Three newer items are not enough when one belongs to another group: here the new one, which needs a
 # newer system, so build 7 has no reason to go.
 broken "published item 0.1.1 is gone"        appcast.xml '1,/14\.0/s/14\.0/26.0/'
+# Of a channel's items the feed tool keeps only the newest once an item without a channel, otherwise of
+# the same group, is newer: then, and only then, fewer than three newer ones are left.
+tagged() { sed "s|<title>$1</title>|&<sparkle:channel>beta</sparkle:channel>|"; }
+good; feed 0.1.1:7 0.0.9:5 0.0.8:4 | tagged 0.0.9 | tagged 0.0.8 >"$T/published.xml"
+feed 0.0.0:10 0.1.1:7 0.0.9:5 | tagged 0.0.9 >"$T/out/appcast.xml"
+check || fail "the older tagged item may go when a newer untagged one exists: $(cat "$T/log")"
+good; feed 0.1.1:3 0.0.9:5 0.0.8:4 | tagged 0.0.9 | tagged 0.0.8 >"$T/published.xml"
+feed 0.0.0:10 0.1.1:3 0.0.9:5 | tagged 0.0.9 | tagged 0.0.0 >"$T/out/appcast.xml"
+check && fail "a tagged item must not go while no untagged one is newer than the channel's newest"
+grep -q 'published item 0.0.8 is gone' "$T/log" || fail "wrong reason: $(cat "$T/log")"
+# The old beta feed: there only for the version that writes it, and held to the same comparison.
+old_check() { /usr/bin/python3 Scripts/check-rehearsed-feed.py "$T/published.xml" "$T/out" 0.0.0 10 stable "$T/published-beta.xml" >"$T/log" 2>&1; }
+both() { good; feed 0.0.5:6 >"$T/published-beta.xml"; mkdir "$T/out/beta"; feed 0.0.0:10 0.0.5:6 >"$T/out/beta/appcast.xml"; }
+both; old_check || fail "a good old beta feed should pass: $(cat "$T/log")"
+check && fail "a version that does not write the old beta feed must not have one"
+grep -q 'must not write the old beta feed' "$T/log" || fail "wrong reason: $(cat "$T/log")"
+both; feed 0.0.0:10 >"$T/out/beta/appcast.xml"
+old_check && fail "an old beta feed that lost its published items must fail"
+grep -q 'published item 0.0.5 is gone' "$T/log" || fail "wrong reason: $(cat "$T/log")"
+both; feed 0.0.5:6 >"$T/out/beta/appcast.xml"
+old_check && fail "an old beta feed without the new item must fail"
+grep -q 'expected build 10 as the only new' "$T/log" || fail "wrong reason: $(cat "$T/log")"
+good; old_check && fail "a missing old beta feed must fail"
+grep -q 'does not parse' "$T/log" || fail "wrong reason: $(cat "$T/log")"
 # A new item below the newest published build would never be offered.
 good; feed 0.1.1:7 0.1.2:8 0.1.3:11 >"$T/published.xml"; feed 0.1.3:11 0.0.0:10 0.1.2:8 >"$T/out/appcast.xml"
 check && fail "a build below the newest published one must fail"
