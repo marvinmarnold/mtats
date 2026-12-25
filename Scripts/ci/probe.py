@@ -4,11 +4,11 @@
 
   probe.py record <seconds> <out.csv> <name>=<pid> ...   one row per process per second; root for other users' processes
   probe.py summary <window.csv> ...                      markdown table: each process in each window
-  probe.py minus <base.csv> <window.csv>                 markdown table: window minus base, per process
+  probe.py compare <off.csv> <off.csv> <window.csv> ...  markdown table: each window minus the two taken without the app
 
 The CSV holds running totals, so a rate is always (last - first) / time and never an average of averages.
 """
-import csv, ctypes, os, sys, time
+import csv, ctypes, os, statistics, sys, time
 
 FIELDS = ["t", "process", "pid", "cpu_ms", "interrupt_wakeups", "idle_wakeups", "footprint_mb"]
 
@@ -68,11 +68,9 @@ def rate(rows, field):
     return (rows[-1][field] - rows[0][field]) / seconds if seconds > 0 else None
 
 
-def thirds(rows, field):
-    """The rate in each third of the window: how steady the figure is."""
-    n = len(rows) - 1
-    cuts = [rows[i * n // 3] for i in range(4)]
-    return [rate([a, b], field) for a, b in zip(cuts, cuts[1:]) if b["t"] > a["t"]]
+def median_second(rows, field):
+    """The middle one of the per-second rates: what a usual second costs, when a few busy ones lift the mean."""
+    return statistics.median([rate([a, b], field) for a, b in zip(rows, rows[1:]) if b["t"] > a["t"]] or [0])
 
 
 def title(path):
@@ -84,33 +82,34 @@ def number(value):
 
 
 def summary(paths):
-    lines = ["| Window | Process | CPU ms/s | lowest and highest third | interrupt wakeups/s | idle wakeups/s | footprint MB | seconds |",
+    lines = ["| Window | Process | CPU ms/s | median second | interrupt wakeups/s | idle wakeups/s | footprint MB | seconds |",
              "|---|---|---|---|---|---|---|---|"]
     for path in paths:
         processes = load(path)
         longest = max((rows[-1]["t"] for rows in processes.values()), default=0)
         for name, rows in processes.items():
-            parts = thirds(rows, "cpu_ms")
-            spread = "%.2f to %.2f" % (min(parts), max(parts)) if parts else "n/a"
             seconds = "%.0f" % rows[-1]["t"]
             if rows[-1]["t"] < longest - 2:
                 seconds += " (went away)"
-            lines.append("| %s | %s | %s | %s | %s | %s | %.1f | %s |" % (
-                title(path), name, number(rate(rows, "cpu_ms")), spread, number(rate(rows, "interrupt_wakeups")),
-                number(rate(rows, "idle_wakeups")), rows[-1]["footprint_mb"], seconds))
+            lines.append("| %s | %s | %s | %.2f | %s | %s | %.1f | %s |" % (
+                title(path), name, number(rate(rows, "cpu_ms")), median_second(rows, "cpu_ms"),
+                number(rate(rows, "interrupt_wakeups")), number(rate(rows, "idle_wakeups")), rows[-1]["footprint_mb"], seconds))
     return "\n".join(lines)
 
 
-def minus(base_path, path):
-    base, window = load(base_path), load(path)
-    lines = ["| %s minus %s | CPU ms/s | interrupt wakeups/s |" % (title(path), title(base_path)), "|---|---|---|"]
-    for name, rows in window.items():
-        if name not in base:
-            continue
-        cells = []
-        for field in ("cpu_ms", "interrupt_wakeups"):
-            a, b = rate(base[name], field), rate(rows, field)
-            cells.append("n/a" if a is None or b is None else "%+.2f" % (b - a))
+def compare(off_paths, paths):
+    """CPU ms/s. Two readings without the app, before and after, because a fresh machine is busy with itself."""
+    offs = [load(p) for p in off_paths]
+    lines = ["| CPU ms/s | %s |" % " | ".join([title(p) for p in off_paths] + ["%s (minus each)" % title(p) for p in paths]),
+             "|---|" + "---|" * (len(off_paths) + len(paths))]
+    windows = [load(p) for p in paths]
+    for name in offs[0]:
+        base = [rate(off[name], "cpu_ms") if name in off else None for off in offs]
+        cells = [number(b) for b in base]
+        for window in windows:
+            value = rate(window[name], "cpu_ms") if name in window else None
+            cells.append("n/a" if value is None else "%.2f (%s)" % (
+                value, ", ".join("n/a" if b is None else "%+.2f" % (value - b) for b in base)))
         lines.append("| %s | %s |" % (name, " | ".join(cells)))
     return "\n".join(lines)
 
@@ -120,8 +119,8 @@ def main(argv):
         record(int(argv[1]), argv[2], [(name, int(pid)) for name, pid in (a.rsplit("=", 1) for a in argv[3:])])
     elif len(argv) >= 2 and argv[0] == "summary":
         print(summary(argv[1:]))
-    elif len(argv) == 3 and argv[0] == "minus":
-        print(minus(argv[1], argv[2]))
+    elif len(argv) >= 4 and argv[0] == "compare":
+        print(compare(argv[1:3], argv[3:]))
     else:
         sys.exit(__doc__)
 

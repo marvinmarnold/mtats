@@ -2,8 +2,8 @@
 // Looks at the menu bar from outside the app and clicks it. Used by look.sh; prints JSON.
 //   menubar system            displays, notch, and what this process is allowed to do
 //   menubar windows           every window the window server knows, front to back
-//   menubar items <pid>       the app's status items and their panels, through accessibility
-//   menubar click <x> <y>     one left click (points, origin top left)
+//   menubar items <pid>       the app's status items and its open windows and panels, through accessibility
+//   menubar click <x> <y> <pid>   one left click (points, origin top left), then what the app's panels did for 1.5 s
 //   menubar quit <pid>        asks the app to quit, as the Dock would
 // It never asks for a permission: what is not already granted is reported and left out.
 import AppKit
@@ -71,30 +71,62 @@ func tree(_ element: AXUIElement, depth: Int = 0) -> [String: Any] {
     return node
 }
 
+/// The app's windows below the menu bar that are on screen now: panels and Settings, front to back.
+func openWindows(_ pid: pid_t) -> [(id: Int, frame: CGRect, alpha: Double)] {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return list.compactMap { info in
+        guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+              let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+              bounds.width > 80, bounds.height > 60 else { return nil }
+        return ((info[kCGWindowNumber as String] as? NSNumber)?.intValue ?? 0, bounds,
+                (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0)
+    }
+}
+
+/// A popover hangs from no attribute of the app, so ask what is at its middle and climb to the top of that.
+func panel(_ app: AXUIElement, at rect: CGRect) -> [String: Any]? {
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(app, Float(rect.midX), Float(rect.midY), &hit) == .success, var top = hit else { return nil }
+    while let role = attribute(top, kAXRoleAttribute) as? String, role != "AXPopover", role != kAXWindowRole,
+          let parent = attribute(top, kAXParentAttribute) { top = parent as! AXUIElement }
+    return tree(top)
+}
+
 func items(_ pid: pid_t) {
     guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 5)
     var bar: CFTypeRef?
     let error = AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &bar)
-    let windows = (attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).map { tree($0) }
-    guard error == .success, let bar else { printJSON(["error": Int(error.rawValue), "items": [], "windows": windows]); return }
-    let children = attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? []
-    printJSON(["error": 0, "items": children.map { tree($0) }, "windows": windows])
+    let children = error == .success ? attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? [] : []
+    let panels = openWindows(pid).map { ["frame": box($0.frame), "content": panel(app, at: $0.frame) ?? [:]] as [String: Any] }
+    printJSON(["error": Int(error.rawValue), "items": children.map { tree($0) }, "panels": panels])
 }
 
-func click(_ x: Double, _ y: Double) {
+func click(_ x: Double, _ y: Double, _ pid: pid_t) {
     guard CGPreflightPostEventAccess() else { fail("posting events is not granted to this process") }
     let point = CGPoint(x: x, y: y)
     let source = CGEventSource(stateID: .hidSystemState)
-    // Move first and pause: a press that lands before the pointer does is not what a hand produces.
-    for (type, pause) in [(CGEventType.mouseMoved, 300_000), (.leftMouseDown, 80_000), (.leftMouseUp, 0)] {
+    func post(_ type: CGEventType) {
         guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else {
             fail("could not make a mouse event")
         }
         if type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
         event.post(tap: .cghidEventTap)
-        usleep(useconds_t(pause))
+    }
+    // Move first and pause, then hold the button for 80 ms: that is what a hand does.
+    post(.mouseMoved)
+    usleep(300_000)
+    var last = "?", released = false
+    let start = DispatchTime.now().uptimeNanoseconds
+    func elapsed() -> Int { Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000) }
+    print("ms after the press: open windows of the app (id, opacity), one line per change")
+    post(.leftMouseDown)
+    while elapsed() < 1500 {
+        if !released, elapsed() >= 80 { post(.leftMouseUp); released = true; print("\(elapsed()): button released") }
+        let now = openWindows(pid).map { "\($0.id) \(String(format: "%.1f", $0.alpha))" }.joined(separator: ", ")
+        if now != last { print("\(elapsed()): \(now.isEmpty ? "none" : now)"); last = now }
+        usleep(8_000)
     }
 }
 
@@ -110,7 +142,7 @@ switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("windows", _): windows()
 case ("items", let n) where n.count == 1: items(pid_t(n[0]))
-case ("click", let n) where n.count == 2: click(n[0], n[1])
+case ("click", let n) where n.count == 3: click(n[0], n[1], pid_t(n[2]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | windows | items <pid> | click <x> <y> | quit <pid>")
+default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> | quit <pid>")
 }

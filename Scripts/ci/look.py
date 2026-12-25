@@ -3,7 +3,7 @@
 """Reads what menubar.swift and screencapture saved, for look.sh. No third-party modules.
 
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
-  look.py panel <windows.json> <ax.json> <pid>            the app's open panel, or "none"
+  look.py panel <ax.json>                                 the app's open panels, or "nothing"
   look.py drawn <items.tsv> <bar w> <bar h> <before.bmp> <after.bmp>   markdown table and one verdict line
 
 "Drawn" is decided from the picture alone: the app's own word, and the window list's, only say where to look.
@@ -41,18 +41,13 @@ def items(windows, ax, pid):
     return sorted(found, key=lambda x: x[1]["x"])
 
 
-def panel(windows, ax, pid):
-    open_windows = [w for w in windows if w["pid"] == pid and w["onScreen"] and w["layer"] != STATUS_LAYER
-                    and w["frame"]["w"] > 80 and w["frame"]["h"] > 50]
-    if not open_windows:
-        return "none"
-    f = open_windows[0]["frame"]
-    seen = []
-    for item in ax.get("items", []) + ax.get("windows", []):
-        for child in item.get("children", []) if item.get("role") != "AXWindow" else [item]:
-            seen += texts(child)
-    return "%s (%d x %d at %d, %d)" % (" / ".join(seen[:3]) or open_windows[0]["name"] or "no text",
-                                       f["w"], f["h"], f["x"], f["y"])
+def panel(ax):
+    """The app's open windows, front to back: the first texts of each, and where it is."""
+    out = []
+    for p in ax.get("panels", []):
+        f, seen = p["frame"], texts(p.get("content", {}))
+        out.append("%s (%d x %d at %d, %d)" % (" / ".join(seen[:2]) or "no text read", f["w"], f["h"], f["x"], f["y"]))
+    return "; ".join(out) or "nothing"
 
 
 def bitmap(path):
@@ -107,11 +102,10 @@ def read_items(path):
 
 
 def main(argv):
-    if len(argv) == 4 and argv[0] in ("items", "panel"):
-        windows, ax, pid = json.load(open(argv[1])), json.load(open(argv[2])), int(argv[3])
-        if argv[0] == "panel":
-            print(panel(windows, ax, pid))
-        for label, f, source in items(windows, ax, pid) if argv[0] == "items" else []:
+    if len(argv) == 2 and argv[0] == "panel":
+        print(panel(json.load(open(argv[1]))))
+    elif len(argv) == 4 and argv[0] == "items":
+        for label, f, source in items(json.load(open(argv[1])), json.load(open(argv[2])), int(argv[3])):
             print("\t".join([label] + ["%g" % f[k] for k in "xywh"] + [source]))
     elif len(argv) == 6 and argv[0] == "drawn":
         print(drawn(read_items(argv[1]), float(argv[2]), float(argv[3]), argv[4], argv[5]))

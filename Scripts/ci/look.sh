@@ -46,7 +46,7 @@ launch() {
   open "$APP" --args -SUEnableAutomaticChecks '<false/>'
   PID=""
   for _ in $(seq 20); do PID=$(pgrep -f "^$EXE" | head -1 || true); [[ -n "$PID" ]] && return; sleep 0.5; done
-  say "The app did not start."; shot "no-start"; exit 1
+  say "The app did not start."; shot no-start; host_log no-start; exit 1
 }
 
 quit_app() {
@@ -55,6 +55,7 @@ quit_app() {
 }
 
 probe() {
+  sleep 10 # a screenshot keeps the window server busy for some seconds after it is taken
   local args=() name pid
   for name in MenuBarAgent ControlCenter SystemUIServer WindowServer; do
     pid=$(pgrep -x "$name" | head -1 || true)
@@ -71,16 +72,22 @@ look_at() {
   say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$BAR_W" "$BAR_H" "$T/0-not-running.bmp" "$T/$1.bmp")"
 }
 
-# press <name> <x> <y>: one click, 2 s, a picture; prints the panel that is open afterwards.
+# press <name> <x> <y>: one click, 2 s, a picture; prints what the app has open afterwards.
 press() {
-  "$T/menubar" click "$2" "$3" 2>"$T/click-error" || { echo "click refused: $(cat "$T/click-error")"; return; }
-  sleep 2
+  "$T/menubar" click "$2" "$3" "$PID" >"$OUT/data/$1-timeline.txt" 2>"$T/click-error" || {
+    echo "click refused: $(cat "$T/click-error")"; return; }
+  sleep 1
   screencapture -x "$OUT/shots/$1.png"
-  snapshot "$1" >/dev/null
-  $PY "$HERE/look.py" panel "$OUT/data/$1-windows.json" "$OUT/data/$1-ax.json" "$PID"
+  snapshot "$1"
+  $PY "$HERE/look.py" panel "$OUT/data/$1-ax.json"
 }
 
 host_log() {
+  local file
+  for file in "$HOME/Library/Group Containers"/*controlcenter*/Library/Preferences/*.plist \
+              "$HOME/Library/Group Containers"/*[mM]enu[bB]ar*/Library/Preferences/*.plist; do
+    if [[ -f "$file" ]]; then limited 10 plutil -p "$file" >"$OUT/data/$1-list-$(basename "$file" .plist).txt" 2>&1 || true; fi
+  done
   local ours="eventMessage CONTAINS[c] \"$ID\" OR process == \"${EXE##*/}\""
   local host='process IN {"ControlCenter", "MenuBarAgent", "SystemUIServer"}'
   log show --start "$T0" --info --style compact --predicate "$ours" >"$OUT/logs/$1-mtats.txt" 2>&1 || true
@@ -124,20 +131,31 @@ say "Sockets in 60 s from launch: $(grep -c "^mtats" "$OUT/data/sockets.txt" || 
 probe 2-normal "$PID"
 
 section "Clicks, normal layout"
-say "| Item | First click opened | After a second click |"
+say "| Item | Open after the first click | Open after a second click |"
 say "|---|---|---|"
-N=0
+DESKTOP="$((BAR_W / 4)) $((SCREEN_H * 3 / 4))"
+centre() { bc <<<"$1 + $2 / 2"; }
+# click_twice <name> <label> <x> <y> [<x2> <y2>]: the second click lands on the same place unless told otherwise.
+# Whatever is still open afterwards is sent away by a click on the desktop, so each item starts from nothing.
+click_twice() {
+  local first second
+  first=$(press "$1-first" "$3" "$4"); second=$(press "$1-second" "${5:-$3}" "${6:-$4}")
+  say "| $2 | $first | $second |"
+  # shellcheck disable=SC2086  # two numbers
+  if [[ "$second" != nothing ]]; then press "$1-cleared" $DESKTOP >/dev/null; fi
+}
+N=0; GEAR=""; LAST=""
 while IFS=$'\t' read -r LABEL X Y W H _; do
-  N=$((N + 1)); CX=$(bc <<<"$X + $W / 2"); CY=$(bc <<<"$Y + $H / 2")
-  A=$(press "2-click-$N-first" "$CX" "$CY")
-  B=$(press "2-click-$N-second" "$CX" "$CY")
-  say "| $LABEL | $A | $B |"
-  if [[ "$N" == 1 ]]; then
-    A=$(press "2-outside-first" "$CX" "$CY")
-    B=$(press "2-outside-second" "$((BAR_W / 4))" "$((SCREEN_H * 3 / 4))")
-    say "| $LABEL, then a click on the desktop | $A | $B |"
-  fi
+  N=$((N + 1)); PLACE="$(centre "$X" "$W") $(centre "$Y" "$H")"
+  case "$LABEL" in *settings | ⚙) GEAR="$PLACE"; continue ;; esac # opens a window that stays: last
+  LAST="$PLACE"
+  # shellcheck disable=SC2086
+  click_twice "2-click-$N" "$LABEL" $PLACE
 done <"$T/1-normal.tsv"
+# shellcheck disable=SC2086
+if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a click on the desktop" $LAST $DESKTOP; fi
+# shellcheck disable=SC2086
+if [[ -n "$GEAR" ]]; then click_twice 2-gear "the gear" $GEAR; fi
 quit_app
 
 section "Compact layout"
@@ -148,8 +166,13 @@ look_at 3-compact
 host_log 3-compact
 probe 3-compact "$PID"
 if IFS=$'\t' read -r LABEL X Y W H _ <"$T/3-compact.tsv"; then
+  CY=$(centre "$Y" "$H")
   say ""
-  say "One click 12 points from the left end of $LABEL opened: $(press 3-compact-click "$(bc <<<"$X + 12")" "$(bc <<<"$Y + $H / 2")")"
+  say "One click near the left end of $LABEL (the CPU figure) opened: $(press 3-compact-left "$(bc <<<"$X + 16")" "$CY")"
+  # shellcheck disable=SC2086
+  press 3-compact-cleared $DESKTOP >/dev/null
+  say ""
+  say "One click near its right end (the gear) opened: $(press 3-compact-right "$(bc <<<"$X + $W - 12")" "$CY")"
 fi
 quit_app
 shot 4-after-quit
@@ -157,12 +180,18 @@ sleep 10
 probe 4-not-running-again
 
 section "Cost"
+say "$($PY "$HERE/probe.py" compare "$OUT/probe/1-not-running.csv" "$OUT/probe/4-not-running-again.csv" "$OUT/probe/2-normal.csv" "$OUT/probe/3-compact.csv")"
+say ""
 say "$($PY "$HERE/probe.py" summary "$OUT"/probe/*.csv)"
-for w in 2-normal 3-compact 4-not-running-again; do
-  say ""; say "$($PY "$HERE/probe.py" minus "$OUT/probe/1-not-running.csv" "$OUT/probe/$w.csv")"
-done
 
-section "What the menu bar host logged about $ID, first launch"
+section "What the menu bar host logged on the first launch"
+HOST="$OUT/logs/1-first-launch-host.txt"
+REFUSED='blocked|blocking|block ?list|moving |isAllowed: false|not allowed'
+say "Lines about blocking, moving or not allowing an item: $(grep -ciE "$REFUSED" "$HOST" || true)"
 say '```'
-say "$(grep -iF "$ID" "$OUT/logs/1-first-launch-host.txt" | cut -c1-400 | head -60 || true)"
+say "$(grep -iE "$REFUSED" "$HOST" | cut -c1-300 | head -20 || true)"
+say '```'
+say "Lines about taking the app and its items in:"
+say '```'
+say "$(grep -E '\[com\.apple\.(menubar:(statusItems|statusItemApplications|scenes)|controlcenter:appStatusItems|ControlCenter:SystemItemMenuBarPreferences)\]' "$HOST" | cut -c1-300 | head -40 || true)"
 say '```'
