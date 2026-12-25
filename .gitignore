@@ -2,3 +2,6 @@
 .build/
 .swiftpm/
 site/.firebase/
+.claude/
+.superpowers/
+docs/HANDOFF-*.md

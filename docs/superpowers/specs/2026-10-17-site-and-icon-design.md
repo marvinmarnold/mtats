@@ -1,6 +1,6 @@
 # mtats site and app icon — design spec
 
-Status: drafted 2026-10-17 for plan Task 18 (`docs/superpowers/plans/2026-10-12-release-pipeline.md`) against `main` at `4731a34`. The owner was away, so the design choices Task 18 Step 1 reserved for them are made here; the owner may veto any of them at Task 18 Step 5 (visual approval), which stays in the plan. Everything else in this document is implementable verbatim.
+Status: drafted 2026-10-17 for plan Task 18 (the release pipeline plan of 2026-10-12, since removed; `git show 067e140:docs/superpowers/plans/2026-10-12-release-pipeline.md`) against `main` at `4731a34`. The owner was away, so the design choices Task 18 Step 1 reserved for them are made here; the owner may veto any of them at Task 18 Step 5 (visual approval), which stays in the plan. Everything else in this document is implementable verbatim.
 
 Supersedes in Task 18: Step 1 (owner direction) is replaced by §Decisions; `site/public/menubar.svg` is replaced by an inline SVG component (§3.4); Step 4's "produce a 1024×1024 master" is replaced by §5–§7. The spec's §Website constraints (`2026-10-11-release-pipeline-design.md`) all still apply and are restated as acceptance checks in §9.
 
