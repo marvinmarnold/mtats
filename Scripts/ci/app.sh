@@ -33,8 +33,8 @@ probe() {
   sudo "$PY" "$HERE/probe.py" record "$WINDOW" "$OUT/probe/$1.csv" "${args[@]}"
 }
 
-# sockets <pid> <samples> <file>: once a second the time, then what lsof finds. A socket that lives between two
-# samples, or in a helper process, is not seen.
+# sockets <pid> <samples> <file>: once a second the time, then what lsof finds, with the process's whole name (lsof
+# cuts it to nine characters by itself). A socket that lives between two samples, or in a helper process, is not seen.
 sockets() {
-  for _ in $(seq "$2"); do date '+%H:%M:%S'; lsof -nP -a -p "$1" -i || true; sleep 1; done >"$3" 2>&1
+  for _ in $(seq "$2"); do date '+%H:%M:%S'; lsof +c 0 -nP -a -p "$1" -i || true; sleep 1; done >"$3" 2>&1
 }
