@@ -22,6 +22,8 @@ refuses 'the same commit' 1.2.3 HEAD
 commit Releases/1.2.3.md notes
 passes 1.2.3 HEAD
 refuses 'no tag v1.2.4-rc.N' 1.2.4 HEAD # another version's candidate does not count
+git tag v1.2.5-rc.2-rc.7
+refuses 'no tag v1.2.5-rc.N' 1.2.5 HEAD # a malformed tag is not a candidate
 
 # A change outside Releases/, also when a note changes with it.
 commit code two
