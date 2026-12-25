@@ -117,15 +117,20 @@ func click(_ x: Double, _ y: Double, _ pid: pid_t) {
     // Move first and pause, then hold the button for 80 ms: that is what a hand does.
     post(.mouseMoved)
     usleep(300_000)
-    var last = "?", released = false
+    func open() -> String {
+        let now = openWindows(pid).map { "\($0.id) \(String(format: "%.1f", $0.alpha))" }.joined(separator: ", ")
+        return now.isEmpty ? "none" : now
+    }
+    print(String(format: "click at x %g, y %g; below, ms after the press: open windows of the app (id, opacity), one line per change", x, y))
+    print("before the press: \(open())")
+    var last = "", released = false
     let start = DispatchTime.now().uptimeNanoseconds
     func elapsed() -> Int { Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000) }
-    print("ms after the press: open windows of the app (id, opacity), one line per change")
     post(.leftMouseDown)
     while elapsed() < 1500 {
         if !released, elapsed() >= 80 { post(.leftMouseUp); released = true; print("\(elapsed()): button released") }
-        let now = openWindows(pid).map { "\($0.id) \(String(format: "%.1f", $0.alpha))" }.joined(separator: ", ")
-        if now != last { print("\(elapsed()): \(now.isEmpty ? "none" : now)"); last = now }
+        let now = open()
+        if now != last { print("\(elapsed()): \(now)"); last = now }
         usleep(8_000)
     }
 }

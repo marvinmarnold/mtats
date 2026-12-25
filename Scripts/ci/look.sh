@@ -8,15 +8,18 @@ set -euo pipefail
 [[ "${CI:-}" == true ]] || { echo "look.sh: writes mtats' preferences and posts clicks; runs in CI only" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(cd "$1" && pwd)
+plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
+ID=$(plist CFBundleIdentifier)
+EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
+# A running copy means that this is somebody's Mac, and the preferences are theirs.
+[[ -z "$(lsappinfo find "bundleid=$ID")" ]] || { echo "look.sh: $ID is already running here; not touching its preferences" >&2; exit 1; }
 mkdir -p "$2/shots" "$2/data" "$2/logs" "$2/probe"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 WINDOW=60 # seconds in each probe window
 PY=/usr/bin/python3
-
-plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
-ID=$(plist CFBundleIdentifier)
-EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
+# shellcheck source=Scripts/ci/app.sh
+source "$HERE/app.sh" # launch, quit_app, probe, sockets
 
 say() { printf '%s\n' "$*" | tee -a "$OUT/results.md"; }
 section() { say ""; say "## $*"; say ""; }
@@ -41,30 +44,7 @@ snapshot() {
   [[ -s "$OUT/data/$1-ax-error.txt" ]] || rm -f "$OUT/data/$1-ax-error.txt"
 }
 
-launch() {
-  T0=$(date '+%Y-%m-%d %H:%M:%S')
-  # Right after a quit the system can still answer "no such process" (-600): once more after a pause.
-  open "$APP" --args -SUEnableAutomaticChecks '<false/>' || { sleep 5; open "$APP" --args -SUEnableAutomaticChecks '<false/>' || true; }
-  PID=""
-  for _ in $(seq 20); do PID=$(pgrep -f "^$EXE" | head -1 || true); [[ -n "$PID" ]] && return; sleep 0.5; done
-  say "The app did not start."; shot no-start; host_log no-start; exit 1
-}
-
-quit_app() {
-  "$T/menubar" quit "$PID" 2>"$T/quit-error" || { say "Polite quit failed: $(cat "$T/quit-error")"; kill "$PID" 2>/dev/null || true; }
-  sleep 3
-}
-
-probe() {
-  sleep 10 # a screenshot keeps the window server busy for some seconds after it is taken
-  local args=() name pid
-  for name in MenuBarAgent ControlCenter SystemUIServer WindowServer; do
-    pid=$(pgrep -x "$name" | head -1 || true)
-    if [[ -n "$pid" ]]; then args+=("$name=$pid"); fi
-  done
-  if [[ -n "${2:-}" ]]; then args+=("mtats=$2"); fi
-  sudo $PY "$HERE/probe.py" record "$WINDOW" "$OUT/probe/$1.csv" "${args[@]}"
-}
+start() { launch || { say "The app did not start."; shot no-start; host_log no-start; exit 1; }; }
 
 # Where the items are, and a picture. The verdict waits until the app has quit and the bar is empty again.
 look_at() {
@@ -74,7 +54,7 @@ look_at() {
 verdict() {
   shot "$1-after-quit"
   section "Drawn or not, $2"
-  say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" "$T/$1-after-quit.bmp")"
+  say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$OUT/data/$1-ax.json" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" "$T/$1-after-quit.bmp")"
 }
 
 # press <name> <x> <y>: one click, about 2 s, a picture; prints what the app has open afterwards.
@@ -129,14 +109,14 @@ shot 0-not-running
 probe 1-not-running
 
 section "First launch"
-launch
-(for _ in $(seq 60); do lsof -nP -a -p "$PID" -i || true; sleep 1; done >"$OUT/data/sockets.txt" 2>&1) &
+start
+sockets "$PID" 60 "$OUT/data/sockets.txt" &
 SOCKETS=$!
 sleep 20
 look_at 1-normal
 wait "$SOCKETS"
 host_log 1-first-launch
-say "Sockets in 60 s from launch: $(grep -c "^mtats" "$OUT/data/sockets.txt" || true) (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); its own log lines about the network: $(grep -cE " ${EXE##*/}\[[^]]*\] .*com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
+say "Sockets from launch on: $(grep -c "^${EXE##*/}" "$OUT/data/sockets.txt" || true) in $(grep -cE '^[0-9:]{8}$' "$OUT/data/sockets.txt" || true) looks, one a second (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); its own log lines about the network: $(grep -cE " ${EXE##*/}\[[^]]*\] .*com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
 probe 2-normal "$PID"
 
 section "Clicks, normal layout"
@@ -154,13 +134,14 @@ click_twice() {
   if [[ "$second" != nothing ]]; then press "$1-cleared" $DESKTOP >/dev/null; fi
 }
 N=0; GEAR=""; LAST=""
-while IFS=$'\t' read -r LABEL X Y W H _; do
+while IFS=$'\t' read -r -u 3 LABEL X Y W H _; do
   N=$((N + 1)); PLACE="$(centre "$X" "$W") $(centre "$Y" "$H")"
   case "$LABEL" in *settings | ⚙) GEAR="$PLACE"; continue ;; esac # opens a window that stays: last
+  if [[ $(bc <<<"$X < 0 || $X + $W > $BAR_W") == 1 ]]; then say "| $LABEL | not clicked: outside the screen | |"; continue; fi
   LAST="$PLACE"
   # shellcheck disable=SC2086
   click_twice "2-click-$N" "$LABEL" $PLACE
-done <"$T/1-normal.tsv"
+done 3<"$T/1-normal.tsv"
 # shellcheck disable=SC2086
 if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a click on the desktop" $LAST $DESKTOP; fi
 # shellcheck disable=SC2086
@@ -169,20 +150,29 @@ quit_app
 verdict 1-normal "normal layout"
 
 section "Clicks, compact layout"
+# compact_click <name> <label> <x>: one click, its place written with x and w, the item's left end and width.
+# They are the app's own on both images (the item's window on 26 is 7 points wider a side) and are read right
+# before the click, because the item moves with its figures.
+echo '[]' >"$T/no-windows.json"
+compact_click() {
+  local x y w h at
+  "$T/menubar" items "$PID" >"$T/now.json" || echo '{}' >"$T/now.json"
+  IFS=$'\t' read -r _ x y w h _ < <($PY "$HERE/look.py" items "$T/no-windows.json" "$T/now.json" "$PID") || {
+    say "No click $2: the app's own frame was not read."; return; }
+  at=$(bc <<<"x = $x; w = $w; $3")
+  say "One click $2, at x $at (the item: x $x, $w wide), opened: $(press "$1" "$at" "$(centre "$y" "$h")")"
+  say ""
+}
 defaults write "$ID" compactMenuBar -bool true
-launch
+start
 sleep 20
 look_at 3-compact
 host_log 3-compact
 probe 3-compact "$PID"
-if IFS=$'\t' read -r LABEL X Y W H _ <"$T/3-compact.tsv"; then
-  CY=$(centre "$Y" "$H")
-  say "One click near the left end of $LABEL (the CPU figure) opened: $(press 3-compact-left "$(bc <<<"$X + 16")" "$CY")"
-  # shellcheck disable=SC2086
-  press 3-compact-cleared $DESKTOP >/dev/null
-  say ""
-  say "One click near its right end (the gear) opened: $(press 3-compact-right "$(bc <<<"$X + $W - 12")" "$CY")"
-fi
+compact_click 3-compact-left "near the left end (the CPU figure)" "x + 16"
+# shellcheck disable=SC2086
+press 3-compact-cleared $DESKTOP >/dev/null
+compact_click 3-compact-right "near the right end (the middle of the gear)" "x + w - 7"
 quit_app
 verdict 3-compact "compact layout"
 probe 4-not-running-again
@@ -192,18 +182,20 @@ say "$($PY "$HERE/probe.py" compare "$OUT/probe/1-not-running.csv" "$OUT/probe/4
 say ""
 say "$($PY "$HERE/probe.py" summary "$OUT"/probe/*.csv)"
 
-section "What the menu bar host logged on the first launch"
-say "Its list of apps allowed in the menu bar, after that launch:"
+section "What the menu bar host logged"
+say "Its list of apps allowed in the menu bar, after the first launch:"
 say '```'
 say "$(cat "$OUT"/data/1-first-launch-allowed-*.txt 2>/dev/null | head -60 || true)"
 say '```'
-HOST="$OUT/logs/1-first-launch-host.txt"
-REFUSED='blocked|blocking|block ?list|moving |isAllowed: false|not allowed'
-say "Lines about blocking, moving or not allowing an item: $(grep -ciE "$REFUSED" "$HOST" || true)"
+REFUSED='blocked|blocking|block ?list|(^|[^a-z])moving |isAllowed: false|not allowed' # not "Removing"
+for LAUNCH in 1-first-launch 3-compact; do
+  HOST="$OUT/logs/$LAUNCH-host.txt"
+  say "Lines about blocking, moving or not allowing an item, $LAUNCH: $(grep -ciE "$REFUSED" "$HOST" || true)"
+  say '```'
+  say "$(grep -iE "$REFUSED" "$HOST" | cut -c1-300 | head -20 || true)"
+  say '```'
+done
+say "Lines about taking the app and its items in, first launch:"
 say '```'
-say "$(grep -iE "$REFUSED" "$HOST" | cut -c1-300 | head -20 || true)"
-say '```'
-say "Lines about taking the app and its items in:"
-say '```'
-say "$(grep -E '\[com\.apple\.(menubar:(statusItems|statusItemApplications|scenes)|controlcenter:appStatusItems|ControlCenter:SystemItemMenuBarPreferences)\]' "$HOST" | cut -c1-300 | head -40 || true)"
+say "$(grep -E '\[com\.apple\.(menubar:(statusItems|statusItemApplications|scenes)|controlcenter:appStatusItems|ControlCenter:SystemItemMenuBarPreferences)\]' "$OUT/logs/1-first-launch-host.txt" | cut -c1-300 | head -40 || true)"
 say '```'
