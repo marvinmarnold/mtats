@@ -37,7 +37,7 @@ Copy about what the app does changes in a site-only pull request (the site, the 
 `utm_medium` is only `paid`, `organic` or `email`.
 
 ## The check
-After a site build, `node site/scripts/lint-claims.mjs` reads the built HTML pages and the README, and names the file, the element and the rule. Of any other file it sees only the name, and it skips comments and scripts. It checks:
+After a site build, `node site/scripts/lint-claims.mjs` reads the built HTML pages and the README, and names the file, the element and the rule. Of any other file it sees only the name, and it skips comments, style sheets, class names and scripts (structured data aside). It checks:
 
 - the listed words;
 - the listed names, where each may stand, and the independence sentence;
