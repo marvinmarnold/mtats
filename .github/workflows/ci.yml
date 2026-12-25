@@ -13,22 +13,17 @@ permissions:
   contents: read
 jobs:
   build-test:
-    # The runner and these two have the same values in release.yml, where they run only on a tag
+    # The runner and the Xcode path are the same in release.yml, which runs only on a tag
     # (Scripts/tests/test-ci-settings.sh).
     runs-on: macos-26
     env:
       MTATS_XCODE_PATH: /Applications/Xcode_26.6.0.app
-      MTATS_CI_SMOKE_TEST: Scripts/smoke-test.sh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - run: sudo xcode-select -s "$MTATS_XCODE_PATH"
-      - run: swift build --build-system swiftbuild
-      - run: Scripts/swift-test.sh
-      - run: Scripts/tests/run.sh
-      - run: Scripts/package-app.sh -c release && Scripts/check-bundle.sh .build/mtats.app --release --signed --sparkle
-      - run: '"$MTATS_CI_SMOKE_TEST"'
+      - run: make gate
       # The release steps that need no secret: see Scripts/rehearse-release.sh. The macOS half of
       # release.yml runs here and its Linux half in the next job, from the artifact of this one.
       - name: Rehearse the release (macOS half)

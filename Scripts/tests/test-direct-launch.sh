@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# No script runs the binary of an mtats with the production identifier: macOS can file the app under the
+# program that started it, and hide its menu bar items. Every line that names the folder of a bundle's
+# executable is listed here with what it is for; a line that is not listed fails.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+fail() { echo "  $*" >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+EXE=Contents/MacOS # with the slash after it, this is what the test looks for
+
+# <file>|<the whole line, without its indentation>; @ stands for the folder and its slash.
+allowed() { sed "s|@|$EXE/|" <<'LIST'
+Scripts/package-app.sh|swiftc -target "arm64-apple-macosx$MIN_MACOS" -o "$APP/@mtats" \
+Scripts/check-bundle.sh|HOST="$APP/@mtats"
+Scripts/check-bundle.sh|bin="$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")"
+Scripts/check-package.sh|for w in CPU RAM GPU Network; do OURS+=("Resources/Plugins/${w}Widget.bundle/@${w}Widget"); done
+Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.build/mtats\.app/@mtats"
+Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
+Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
+Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+LIST
+}
+named() ( # <repo>: "<file>|<line>" for every line that names the folder
+  cd "$1" && grep -rIF -- "$EXE/" Scripts .github Makefile | sed -E 's/:[[:space:]]*/|/'
+)
+unlisted() { grep -vxF -f <(allowed) <(named "$1") || true; }
+
+OUT=$(unlisted "$ROOT")
+[[ -z "$OUT" ]] || fail "lines that this test does not list (start the app with open, or a smoke-copy.sh copy):"$'\n'"$OUT"
+(( $(named "$ROOT" | wc -l) >= 7 )) || fail "the search does not find the lines that are there"
+# The two lines that run something run a copy, in smoke-test.sh's temporary folder.
+grep -qF 'T=$(mktemp -d); LOG="$T/log"; COPY="$T/mtats.app"; PID=""' "$ROOT/Scripts/smoke-test.sh" || fail "smoke-test.sh must run its copy in \$T"
+
+# A new line fails wherever it is: in a script, in a file of its own, in the Makefile, in a workflow.
+i=0
+while IFS='|' read -r file line; do
+  i=$((i + 1)); mkdir "$T/$i"; cp -R "$ROOT/Scripts" "$ROOT/Makefile" "$ROOT/.github" "$T/$i/"
+  mkdir -p "$(dirname "$T/$i/$file")"; printf '%s\n' "${line/@/$EXE/}" >>"$T/$i/$file"
+  [[ -n "$(unlisted "$T/$i")" ]] || fail "should not pass: $line in $file"
+done <<'LINES'
+Scripts/dev.sh|  .build/mtats.app/@mtats &
+Scripts/smoke-test.sh|"$APP/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
+Scripts/ci/new/start.py|subprocess.run(["/Applications/mtats.app/@mtats"])
+Scripts/tests/test-new.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
+Makefile|	$(APP)/@mtats --version
+.github/workflows/ci.yml|      - run: .build/mtats.app/@mtats
+LINES
+exit 0
