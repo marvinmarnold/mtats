@@ -240,15 +240,13 @@ public final class StatusBarController: NSObject {
         }
     }
 
-    /// Click on the combined item: work out which indicator was hit and open its popover.
+    /// Click on the combined item: open what is under the pointer. (On macOS 27 the event seems to give the button's centre.)
     @objc private func combinedClicked(_ sender: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent else { return }
-        let point = sender.convert(event.locationInWindow, from: nil)
-        if let gear = gearHosting, gear.frame.contains(point) { openSettings(); return }
+        guard let point = sender.window?.convertPoint(fromScreen: NSEvent.mouseLocation) else { return }
         let enabled = enabledSlots()
-        let hit = enabled.first { $0.hosting.frame.insetBy(dx: -MenuBarFit.slotGap / 2, dy: 0).contains(point) } ?? enabled.last
-        guard let slot = hit else { return }
-        PopoverShower.shared.toggle(popover: slot.popover, relativeTo: slot.hosting)
+        let hit = PanelClicks.slot(at: sender.convert(point, from: nil).x, slots: enabled.map(\.hosting.frame), gear: gearHosting?.frame)
+        if hit == .settings { openSettings() }
+        if case .indicator(let i) = hit { PopoverShower.shared.toggle(popover: enabled[i].popover, relativeTo: enabled[i].hosting) }
     }
 
     // MARK: - Noticing that macOS hid us
@@ -381,6 +379,12 @@ enum PanelClicks {
     /// No for the click whose own press has just closed this panel: showing it again would undo that.
     static func mayShow(_ panel: ObjectIdentifier, lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?, now: TimeInterval) -> Bool {
         lastClosed.map { $0.panel != panel || now - $0.at >= reopenGuard } ?? true
+    }
+    enum Hit: Equatable { case settings, indicator(Int) }
+    static func slot(at x: CGFloat, slots: [CGRect], gear: CGRect?) -> Hit? {
+        if let gear, gear.contains(CGPoint(x: x, y: gear.midY)) { return .settings }
+        let hit = slots.firstIndex { $0.insetBy(dx: -MenuBarFit.slotGap / 2, dy: 0).contains(CGPoint(x: x, y: $0.midY)) }
+        return (hit ?? slots.indices.last).map(Hit.indicator)
     }
 }
 
