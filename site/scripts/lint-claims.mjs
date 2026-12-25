@@ -57,7 +57,7 @@ function readHTML(html) {
       code.push(name);
       const where = meta ? `<meta ${meta}>` : `<${tag} ${name}>`;
       if (ADDRESS.test(name) || (name === 'content' && /^(https?:\/)?\//.test(value)))
-        for (const address of name === 'srcset' ? value.split(/,\s+/) : [value]) segments.push({ where, kind: 'address', text: address, image });
+        for (const address of name === 'srcset' ? value.split(/,\s+|(?<=\s[\d.]+[wx]),/) : [value]) segments.push({ where, kind: 'address', text: address, image });
       else if (SPOKEN.test(name)) segments.push({ where, kind: 'spoken', text: value, title: name === 'content' && /^(og|twitter):title$/.test(meta) });
       else code.push(value);
     }
@@ -96,6 +96,7 @@ function readMarkdown(markdown) {
     const where = `line ${next - block.length + 1}`;
     const title = /^ {0,3}#\s/.test(source) || /^[^\n]+\n=+\s*$/.test(source);
     for (const [, mark, address] of source.matchAll(/(!?)\[[^\]]*\]\(([^)]*)\)/g)) segments.push({ where, kind: 'address', text: decode(address), image: mark === '!' });
+    for (const [, address] of source.matchAll(/^ {0,3}\[[^\]]+\]:\s*(\S+)/gm)) segments.push({ where, kind: 'address', text: decode(address), image: /\.(png|jpe?g|gif|svg|webp)$/i.test(address) });
     for (const [address] of source.matchAll(/https?:\/\/[^\s)>"'`]+/g)) segments.push({ where, kind: 'address', text: decode(address) });
     const text = source.replace(/\]\([^)]*\)/g, ']').replace(/[*`~[\]]|\\(?=\W)|(?<!\w)_+|_+(?!\w)/g, '');
     for (const s of readHTML(text)) segments.push({ ...s, where, title: s.title || (title && s.kind === 'text') });
@@ -202,7 +203,8 @@ function lint(root) {
         else report('download-size', where, match, `is not the size of the published download (${size ?? 'none was published for this build'}); ${memory}`);
       }
     }
-    if (named && !segments.some((s) => s.kind === 'text' && s.text.includes(claims.independence_sentence)))
+    const isPage = file === 'README.md' || file.endsWith('.html'); // and not a picture or a style sheet
+    if (named && isPage && !segments.some((s) => s.kind === 'text' && s.text.includes(claims.independence_sentence)))
       report('independence-sentence', 'the page', named, `is named, so the page must say: ${claims.independence_sentence}`);
   }
 

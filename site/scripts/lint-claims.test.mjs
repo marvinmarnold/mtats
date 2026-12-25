@@ -111,16 +111,19 @@ test('a tool whose reading has not shipped: nowhere', () => {
 test('a shipped tool: not in a title, a main heading, a share title, one of our addresses or a file name', () => {
   for (const html of ['<h1>Limits for <b>Shipped</b>tool</h1>', '<h1><button>Shippedtool</button></h1>', '<img src="/screens/shippedtool-panel.png" alt="">', '<a href="/for/shipvendor">x</a>',
     '<a href="https://mtats.app/shippedtool">x</a>', '<img src="https://cdn.example/shippedtool.png" alt="">', '<svg><title>Shippedtool</title></svg>',
-    '<img srcset="/a.png 1x, /shippedtool.png 2x" alt="">', '<svg><image xlink:href="/shippedtool.png"/></svg>'])
+    '<img srcset="/a.png 1x, /shippedtool.png 2x" alt="">', '<img srcset="/a.png 1.5x,/shippedtool.png 2x" alt="">',
+    '<svg><image xlink:href="/shippedtool.png"/></svg>'])
     breaks('tool-in-title', body(html), html);
   for (const html of ['<meta property="og:title" content="mtats and Shippedtool">', '<meta name="twitter:title" content="mtats and Shipvendor">',
     '<meta property="og:image" content="https://mtats.app/shippedtool.png">', '<link rel="icon" href="/shipvendor.svg">'])
     breaks('tool-in-title', head(html), html);
   breaks('tool-in-title', { 'site/dist/shippedtool.html': PASS });
+  breaks('tool-in-title', { 'site/dist/screens/shippedtool.png': 'x' });
   passes(readme(`Shows the limits that Shippedtool reports.\n\n${SENTENCE}`));
   breaks('tool-in-title', { 'README.md': `# mtats for Shippedtool\n\n${SENTENCE}\n` });
   breaks('tool-in-title', { 'README.md': `mtats for Shippedtool\n===\n\n${SENTENCE}\n` });
-  for (const line of ['![The panel](docs/shippedtool.png)', '[x](https://mtats.app/shippedtool)', '<https://mtats.app/shippedtool>'])
+  for (const line of ['![The panel](docs/shippedtool.png)', '[x](https://mtats.app/shippedtool)', '<https://mtats.app/shippedtool>',
+    '![The panel][p]\n\n[p]: https://cdn.example/shippedtool.png'])
     breaks('tool-in-title', readme(`${line}\n\n${SENTENCE}`), line);
 });
 
