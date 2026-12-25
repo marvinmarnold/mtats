@@ -52,3 +52,10 @@ jobs:
           cache-dependency-path: site/package-lock.json
       - name: Rehearse the release (Linux half)
         run: Scripts/rehearse-release.sh publish "$RUNNER_TEMP/rehearsal"
+      # The rules of docs/CHARTER.md, on README.md and on the pages that the step above built last, from
+      # the data of a stable version. Not a part of `npm run build`, which the release and the site deploy
+      # run too: a rule about wording must never be able to stop those.
+      - name: Claims lint
+        run: |
+          npm --prefix site test
+          node site/scripts/lint-claims.mjs
