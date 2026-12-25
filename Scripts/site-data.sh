@@ -6,7 +6,8 @@
 # public bucket; no credentials needed (run it before any auth step). With an artifact dir (release
 # job), what is being released comes from the artifact instead of the bucket: appcast.xml (the one
 # feed, for both kinds of release), latest.json for a stable release, and beta/appcast.xml when the
-# artifact has one.
+# artifact has one. It refuses an artifact older than what is published (appcast-guard.sh): the release
+# job runs this before it builds the site and before it uploads anything, also when only it is re-run.
 # Prints "bootstrap" when no stable release exists yet (latest.json is a 404). Only a 404 counts as
 # "not published yet"; any other fetch failure exits non-zero so a transient error never deploys an
 # empty feed or removes the download button (committed placeholders are kept only on a 404).
@@ -17,6 +18,8 @@ SITE="$1"; ART="${2:-}"; CHANNEL="${3:-}"
 if [[ -n "$ART" ]]; then
   case "$CHANNEL" in stable|beta) ;; *) echo "channel must be stable or beta" >&2; exit 2 ;; esac
 fi
+# Its words go to stderr: the caller reads "bootstrap" from this script's output.
+[[ -z "$ART" ]] || "$ROOT/Scripts/appcast-guard.sh" --artifact "$ART" >&2
 B="https://storage.googleapis.com/$MTATS_BUCKET"
 mkdir -p "$SITE/src/data" "$SITE/public/beta"
 

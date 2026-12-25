@@ -33,4 +33,26 @@ for p in appcast.xml beta/appcast.xml; do
       && fail "HTTP $code on $p must fail"
   done
 done
+echo '<html>sorry</html>' >"$M/beta/appcast.xml"
+Scripts/appcast-guard.sh stable 99 >/dev/null 2>&1 && fail "a body that is no feed must fail"
+
+# --artifact: a release about to be published must not be older than what is published.
+A="$T/art"; mkdir "$A"; feed 80 >"$A/appcast.xml"
+publish_guard() { Scripts/appcast-guard.sh --artifact "$A" 2>&1; }
+for pair in "90 20" "20 90"; do
+  feed "${pair% *}" >"$M/appcast.xml"; feed "${pair#* }" >"$M/beta/appcast.xml"
+  OUT=$(publish_guard) && fail "build 80 over a published 90 ($pair) must be refused"
+  grep -q 'build 90 is published, above 80' <<<"$OUT" || fail "refused for another reason: $OUT"
+done
+feed 80 >"$M/appcast.xml"; feed 70 >"$M/beta/appcast.xml"
+publish_guard >/dev/null || fail "an equal build must pass: a publish that broke half way is run again"
+feed 79 >"$M/appcast.xml"; publish_guard >/dev/null || fail "a newer build must pass"
+# Not published yet (404) is not a failure; anything else that keeps a feed from being read is.
+FAKE_CURL_ROOT="$T/empty" publish_guard >/dev/null || fail "feeds that never existed must pass"
+for p in appcast.xml beta/appcast.xml; do
+  for code in 403 503 000; do
+    FAKE_CURL_CODES="mtats-releases/$p=$code" publish_guard >/dev/null && fail "HTTP $code on $p must fail"
+  done
+done
+rm "$A/appcast.xml"; publish_guard >/dev/null && fail "an artifact without a feed must fail"
 exit 0

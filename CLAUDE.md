@@ -22,7 +22,8 @@ Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and 
 - Never move or delete a `v*` tag. A failed candidate takes the next rc number; a failed stable release takes the next patch number. A run that failed for a cause outside the repo is re-run on the same tag and is not a failed candidate.
 - A stable release is cut from the newest candidate, one that an installed copy took: the stable tag sits on a later commit and differs from that candidate only by notes under `Releases/` (`git diff --quiet <rc> <stable> -- . ':(exclude)Releases'`; the preflight and the tag run both check it with `Scripts/stable-guard.sh`). Anything else that merges after a candidate means a new candidate comes first. At most one stable release a day.
 - There is one feed, `/appcast.xml`. A candidate's item carries the `beta` channel tag and a stable item carries none; `Scripts/check-feed.sh` fails the release otherwise.
-- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer is the version in `MTATS_LAST_OLD_BETA_VERSION` (`Scripts/release-env.sh`), and it is never written again. No other candidate is released before that version has its tag.
+- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer is the version in `MTATS_LAST_OLD_BETA_VERSION` (`Scripts/release-env.sh`), and it is never written again. No other candidate is released before that version is in `/beta/appcast.xml`.
+- Never re-run a release older than the newest one: a tag from before the publish job checked this carries its own workflow, and no code can protect the feeds from it.
 - The house install keeps "Receive beta updates" ticked and takes stable releases with it ticked.
 - After every candidate, check the live feed and see one real update arrive on the house install.
 - The minimum macOS is 26.0, and every place that states it must say the same. Old notes under `Releases/` keep what they said.
