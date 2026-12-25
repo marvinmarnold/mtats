@@ -17,6 +17,8 @@ GOOD="file://$T/feed.xml"
 # The update guard (M-1) reads the channel appcast; tests feed it a local file instead of the bucket.
 export APPCAST_FILE="$T/feed.xml"
 run() { PREFLIGHT_SKIP_BUILD=1 "$@" ; }
+# Fixture versions are never tagged: this one stands in for the candidate that closed the old beta feed.
+export MTATS_LAST_OLD_BETA_VERSION=9.9.8-rc.1
 
 # Positive: valid version, notes exist, feed serves an appcast.
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 9.9.8) || fail "valid case should pass"
@@ -41,11 +43,24 @@ PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" APPCAST_FILE="$T/lower.xml" Sc
 echo notes >Releases/9.9.7.md
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 9.9.7 2>&1) && fail "a stable version without a candidate must fail"
 grep -q 'no tag v9.9.7-rc.N' <<<"$OUT" || fail "9.9.7 should fail in the stable-tag guard: $OUT"
-# The channel comes from the version: an rc is guarded against the beta feed.
+# An rc is a beta release: it goes into the one feed, tagged, and is guarded against both published feeds.
 echo notes >Releases/9.9.9-rc.1.md
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" APPCAST_FILE="$T/lower.xml" Scripts/release-preflight.sh 9.9.9-rc.1 2>&1) \
   || fail "rc case should pass: $OUT"
-grep -q 'on beta' <<<"$OUT" || fail "an rc must be guarded against the beta channel: $OUT"
+grep -q 'on the published feeds' <<<"$OUT" || fail "an rc must be guarded against the published feeds: $OUT"
+grep -qF '9.9.9-rc.1 will be written to appcast.xml (tagged beta) only' <<<"$OUT" || fail "it must say where an rc goes: $OUT"
+# Until the candidate that closes the old beta feed has its tag, no other candidate may be released.
+preflight() { PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" MTATS_LAST_OLD_BETA_VERSION="$1" Scripts/release-preflight.sh "$2" 2>&1; }
+OUT=$(preflight 9.9.9-rc.7 9.9.9-rc.1) && fail "another candidate before the last old-beta one must fail"
+grep -qF 'the candidate that closes the old beta feed is not released yet: no tag v9.9.9-rc.7' <<<"$OUT" \
+  || fail "it failed for another reason: $OUT"
+# That version itself passes while its tag does not exist, and writes both feeds.
+OUT=$(preflight 9.9.9-rc.1 9.9.9-rc.1) || fail "the last old-beta candidate itself should pass: $OUT"
+grep -qF '9.9.9-rc.1 will be written to appcast.xml (tagged beta) and, for the last time, to beta/appcast.xml' <<<"$OUT" \
+  || fail "it must name both feeds: $OUT"
+# A stable version is never refused by this rule.
+OUT=$(preflight 9.9.9-rc.7 9.9.8) || fail "a stable version must not need that tag: $OUT"
+grep -qF '9.9.8 will be written to appcast.xml (no channel) only' <<<"$OUT" || fail "it must say where a stable version goes: $OUT"
 # The rung of the version: 2000 lines are too many for a stable 0.2, and a candidate only hears it.
 echo notes >Releases/0.2.999-rc.1.md; git add -A; git commit -q -m "0.2 candidate"
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 0.2.999-rc.1 2>&1) || fail "a candidate over its rung should pass: $OUT"

@@ -4,7 +4,9 @@
 # Fills the website's published data before `npm run build`: src/data/latest.json and
 # public/latest.json (stable), public/appcast.xml, public/beta/appcast.xml. Anonymous reads from the
 # public bucket; no credentials needed (run it before any auth step). With an artifact dir (release
-# job), the channel being released comes from the artifact instead of the bucket.
+# job), what is being released comes from the artifact instead of the bucket: appcast.xml (the one
+# feed, for both kinds of release), latest.json for a stable release, and beta/appcast.xml when the
+# artifact has one.
 # Prints "bootstrap" when no stable release exists yet (latest.json is a 404). Only a 404 counts as
 # "not published yet"; any other fetch failure exits non-zero so a transient error never deploys an
 # empty feed or removes the download button (committed placeholders are kept only on a 404).
@@ -25,15 +27,18 @@ fetch() { # <object> <dest>: 0 fetched, 3 not published (dest untouched), else e
 
 if [[ "$CHANNEL" == stable ]]; then
   cp "$ART/latest.json" "$SITE/src/data/latest.json"
-  cp "$ART/appcast.xml" "$SITE/public/appcast.xml"
 else
   rc=0; fetch latest.json "$SITE/src/data/latest.json" || rc=$?
   if [[ $rc == 3 ]]; then rm -f "$SITE/src/data/latest.json" "$SITE/public/latest.json"; echo bootstrap; fi
+fi
+if [[ -n "$ART" ]]; then
+  cp "$ART/appcast.xml" "$SITE/public/appcast.xml"
+else
   fetch appcast.xml "$SITE/public/appcast.xml" || true # 3: keep the committed placeholder
 fi
 [[ -f "$SITE/src/data/latest.json" ]] && cp "$SITE/src/data/latest.json" "$SITE/public/latest.json"
-if [[ "$CHANNEL" == beta ]]; then
-  cp "$ART/appcast.xml" "$SITE/public/beta/appcast.xml"
+if [[ -n "$ART" && -f "$ART/beta/appcast.xml" ]]; then
+  cp "$ART/beta/appcast.xml" "$SITE/public/beta/appcast.xml"
 else
   fetch beta/appcast.xml "$SITE/public/beta/appcast.xml" || true # 3: keep the committed placeholder
 fi

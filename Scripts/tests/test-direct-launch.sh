@@ -19,6 +19,7 @@ Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.buil
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
 LIST
 }
 named() ( # <repo>: "<file>|<line>" for every line that names the folder

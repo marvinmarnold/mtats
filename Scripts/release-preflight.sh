@@ -3,17 +3,25 @@
 # Usage: release-preflight.sh <version>   e.g. 0.1.0 or 0.1.0-rc.1
 # Run locally before pushing a release tag (spec §Testing). Prints the tag command on success.
 # PREFLIGHT_SKIP_BUILD=1, PREFLIGHT_FEED_URL (and appcast-guard.sh's APPCAST_FILE) exist for tests.
-# PREFLIGHT_SKIP_BUILD=1 skips everything that needs the real repo: the gate, the checks of main and,
-# for a stable version, fetching the tags. No test runs those.
+# PREFLIGHT_SKIP_BUILD=1 skips everything that needs the real repo: the gate, the checks of main and
+# fetching the tags. No test runs those.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source Scripts/release-env.sh
 VERSION="${1:-}"
 fail() { echo "preflight: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || fail "version must look like 1.2.3 or 1.2.3-rc.1"
 [[ -s "Releases/${VERSION}.md" ]] || fail "Releases/${VERSION}.md is missing or empty"
-# A stable version is compared with its newest candidate below, which another machine may have tagged.
-[[ "$VERSION" == *-rc.* || "${PREFLIGHT_SKIP_BUILD:-0}" == 1 ]] || git fetch -q --tags origin || fail "could not fetch the tags"
+# The checks below ask for tags that another machine may have pushed.
+[[ "${PREFLIGHT_SKIP_BUILD:-0}" == 1 ]] || git fetch -q --tags origin || fail "could not fetch the tags"
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "tag v$VERSION already exists"
+# Old beta installs read only the old beta feed, and the one version that closes it moves them on. A
+# candidate released before it would never reach them.
+LAST_OLD="$MTATS_LAST_OLD_BETA_VERSION"
+if [[ "$VERSION" == *-rc.* && "$VERSION" != "$LAST_OLD" ]]; then
+  git rev-parse -q --verify "refs/tags/v$LAST_OLD" >/dev/null \
+    || fail "the candidate that closes the old beta feed is not released yet: no tag v$LAST_OLD"
+fi
 Scripts/stable-guard.sh "$VERSION" HEAD || fail "stable-tag guard failed for $VERSION"
 Scripts/check-lines.sh --release "$VERSION" || fail "too much product code for $VERSION"
 FEED_URL="${PREFLIGHT_FEED_URL:-https://mtats.app/appcast.xml}"
@@ -28,6 +36,13 @@ if [[ "${PREFLIGHT_SKIP_BUILD:-0}" != 1 ]]; then
   [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "main is not up to date with origin/main"
   [[ -z "$(git status --porcelain)" ]] || fail "working tree is not clean"
   make gate || fail "the gate failed"
+fi
+if [[ "$VERSION" == "$LAST_OLD" ]]; then
+  echo "preflight: $VERSION will be written to appcast.xml (tagged beta) and, for the last time, to beta/appcast.xml (untagged)"
+elif [[ "$VERSION" == *-rc.* ]]; then
+  echo "preflight: $VERSION will be written to appcast.xml (tagged beta) only"
+else
+  echo "preflight: $VERSION will be written to appcast.xml (no channel) only"
 fi
 echo "preflight OK. Tag with:"
 echo "  git tag -a v$VERSION -m \"mtats $VERSION\" && git push origin v$VERSION"

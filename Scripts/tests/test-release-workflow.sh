@@ -32,6 +32,12 @@ grep -q 'Scripts/site-data.sh site out' "$T/publish.yml" || fail "release.yml pu
 grep -q 'Scripts/site-data.sh site' "$S" || fail "site.yml must build site data with Scripts/site-data.sh"
 grep -q 'Scripts/fetch-published.sh .*appcast.xml" "$W/appcast.xml"' "$R" || fail "release.yml appcast step must use fetch-published.sh"
 
+# The feeds are checked inside the step that makes them, before each is copied into the artifact.
+o=$(line "$R" 'Scripts/check-feed.sh "$W/appcast.xml" "$MTATS_VERSION"'); c=$(line "$R" 'cp "$W/appcast.xml" out/appcast.xml')
+[[ -n "$o" && -n "$c" ]] && (( o < c )) || fail "release.yml must run Scripts/check-feed.sh before the feed reaches out/"
+o=$(line "$R" 'Scripts/check-feed.sh --old-beta "$OLD/appcast.xml"'); c=$(line "$R" 'cp "$OLD/appcast.xml" out/beta/appcast.xml')
+[[ -n "$o" && -n "$c" ]] && (( o < c )) || fail "release.yml must check the old beta feed before it reaches out/"
+
 # A stable tag is its newest candidate plus notes; checked before the tag run builds anything.
 g=$(line "$R" 'Scripts/stable-guard.sh "$VERSION" "$GITHUB_SHA"'); b=$(line "$R" '- name: Gate')
 [[ -n "$g" && -n "$b" ]] && (( g < b )) || fail "release.yml must run Scripts/stable-guard.sh in its tag validation"

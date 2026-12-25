@@ -37,23 +37,37 @@ for p in latest.json appcast.xml beta/appcast.xml; do
   done
 done
 
-# Release job, stable: the artifact is the source for the stable data; only the beta feed is fetched.
-A="$T/art"; mkdir -p "$A"; echo '{"version":"2.0.0"}' >"$A/latest.json"; echo new-stable-feed >"$A/appcast.xml"
+# Release job. appcast.xml is the one feed and comes from the artifact for both kinds of release, so it
+# is never fetched; latest.json comes from it for a stable release only.
+A="$T/art"; mkdir -p "$A"; echo '{"version":"2.0.0"}' >"$A/latest.json"; echo new-feed >"$A/appcast.xml"
+
+# 1. Stable: the artifact is the source for the stable data; only the old beta feed is fetched.
 site; : >"$FAKE_CURL_LOG"
 OUT=$(FAKE_CURL_CODES="mtats-releases/latest.json=503 mtats-releases/appcast.xml=503" Scripts/site-data.sh "$S" "$A" stable) \
   || fail "stable release must not fetch the stable objects it is about to publish"
 [[ -z "$OUT" ]] || fail "stable release is never bootstrap"
 [[ "$(cat "$S/src/data/latest.json")" == '{"version":"2.0.0"}' ]] || fail "stable: src/data/latest.json from artifact"
 [[ "$(cat "$S/public/latest.json")" == '{"version":"2.0.0"}' ]] || fail "stable: public/latest.json from artifact"
-[[ "$(cat "$S/public/appcast.xml")" == new-stable-feed ]] || fail "stable: appcast from artifact"
-[[ "$(cat "$S/public/beta/appcast.xml")" == beta-feed ]] || fail "stable: beta feed fetched"
+[[ "$(cat "$S/public/appcast.xml")" == new-feed ]] || fail "stable: appcast from artifact"
+[[ "$(cat "$S/public/beta/appcast.xml")" == beta-feed ]] || fail "stable: old beta feed fetched"
 
-# Release job, beta: beta feed from the artifact; stable page data and feed fetched (unchanged by an rc).
-echo new-beta-feed >"$A/appcast.xml"
-site; OUT=$(FAKE_CURL_CODES="mtats-releases/beta/appcast.xml=503" Scripts/site-data.sh "$S" "$A" beta) || fail "beta release"
-[[ "$(cat "$S/public/beta/appcast.xml")" == new-beta-feed ]] || fail "beta: beta feed from artifact"
+# 2. A candidate: the one feed from the artifact, the stable page data and the old beta feed from the store.
+site; OUT=$(FAKE_CURL_CODES="mtats-releases/appcast.xml=503" Scripts/site-data.sh "$S" "$A" beta) || fail "beta release"
+[[ "$(cat "$S/public/appcast.xml")" == new-feed ]] || fail "beta: the one feed from the artifact"
+[[ "$(cat "$S/public/beta/appcast.xml")" == beta-feed ]] || fail "beta: old beta feed stays the published one"
 [[ "$(cat "$S/src/data/latest.json")" == '{"version":"1.0.0"}' ]] || fail "beta: stable latest.json fetched, not the rc's"
-[[ "$(cat "$S/public/appcast.xml")" == stable-feed ]] || fail "beta: stable feed fetched"
+[[ "$(cat "$S/public/latest.json")" == '{"version":"1.0.0"}' ]] || fail "beta: public/latest.json"
+site; FAKE_CURL_CODES="mtats-releases/beta/appcast.xml=503" Scripts/site-data.sh "$S" "$A" beta >/dev/null 2>&1 \
+  && fail "beta: a failed fetch of the old beta feed must fail the job"
+
+# 3. The candidate whose artifact has the old beta feed: both feeds from the artifact.
+mkdir "$A/beta"; echo last-old-beta-feed >"$A/beta/appcast.xml"
+site; : >"$FAKE_CURL_LOG"
+FAKE_CURL_CODES="mtats-releases/appcast.xml=503 mtats-releases/beta/appcast.xml=503" Scripts/site-data.sh "$S" "$A" beta >/dev/null \
+  || fail "the last old-beta release must not fetch the feeds it is about to publish"
+[[ "$(cat "$S/public/appcast.xml")" == new-feed ]] || fail "last old beta: the one feed from the artifact"
+[[ "$(cat "$S/public/beta/appcast.xml")" == last-old-beta-feed ]] || fail "last old beta: old beta feed from the artifact"
+grep -q appcast "$FAKE_CURL_LOG" && fail "last old beta: no feed is fetched: $(cat "$FAKE_CURL_LOG")"
 
 Scripts/site-data.sh "$S" "$A" nightly >/dev/null 2>&1 && fail "unknown channel must fail"
 exit 0
