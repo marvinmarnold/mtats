@@ -77,7 +77,7 @@ verdict() {
   say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" "$T/$1-after-quit.bmp")"
 }
 
-# press <name> <x> <y>: one click, 2 s, a picture; prints what the app has open afterwards.
+# press <name> <x> <y>: one click, about 2 s, a picture; prints what the app has open afterwards.
 press() {
   "$T/menubar" click "$2" "$3" "$PID" >"$OUT/data/$1-timeline.txt" 2>"$T/click-error" || {
     echo "click refused: $(cat "$T/click-error")"; return; }

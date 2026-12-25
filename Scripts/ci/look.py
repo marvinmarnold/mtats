@@ -15,7 +15,7 @@ import json, struct, sys
 
 STATUS_LAYER = 25   # kCGStatusWindowLevel
 STEP = 40           # luma steps (of 255) that make a pixel a mark rather than background
-MIN_INK = 0.015     # share of an item's pixels that must be new marks; its thinnest item, the gear, has about 0.05
+MIN_INK = 0.015     # share of an item's pixels that must be new marks; its thinnest item, the gear, has about 0.04
 
 
 def texts(node):
