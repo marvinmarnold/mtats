@@ -164,7 +164,7 @@ case $name in
   sips) case $6 in *not-running* | *after-quit*) cp "$NOW/../without.bmp" "$6" ;; *) cp "$NOW/../with.bmp" "$6" ;; esac ;;
   sudo) { echo t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb; echo 0,WindowServer,1,0,0,0,20; echo 10,WindowServer,1,50,5,0,20; } >"$5" ;;
   lsof) case "$*" in *"+c 0"*) n=fake-with-a-long-name ;; *) n=fake-with ;; esac; case "$*" in *-i*) echo "$n 1 me 3u IPv4 TCP" ;; esac ;;
-  defaults) echo "$5" >"$NOW/$3" ;;
+  defaults) echo "$*" >>"$NOW/defaults"; [ "$2$REFUSE" != com.apple.universalaccessyes ] || exit 1; echo "$5" >"$NOW/$3" ;;
   killall | osascript | launchctl) echo "$name: no stand-in changes the system" >&2; exit 1 ;;
   menubar)
     open=$(cat "$NOW/open")
@@ -187,22 +187,42 @@ S
 chmod +x "$T/sys/any"
 for name in xcrun pgrep screencapture sips sudo lsof defaults killall osascript launchctl menubar; do ln -s any "$T/sys/$name"; done
 for name in open sleep caffeinate log lsappinfo spctl vtool xcodebuild; do ln -s /usr/bin/true "$T/sys/$name"; done
-whole_look() { # <name>
+whole_look() { # <name> [NAME=value ...]
   mkdir "$T/$1"
   echo none >"$T/$1/open"; echo true >"$T/$1/reduceMotion"; echo false >"$T/$1/compactMenuBar"
-  env PATH="$T/sys:$PATH" HOME="$T/home" CI=true NOW="$T/$1" Scripts/ci/look.sh "$T/Long.app" "$T/$1/out" >"$T/$1/log" 2>&1 || {
+  env PATH="$T/sys:$PATH" HOME="$T/home" CI=true RUNNER_ENVIRONMENT=github-hosted NOW="$T/$1" REFUSE= "${@:2}" Scripts/ci/look.sh "$T/Long.app" "$T/$1/out" >"$T/$1/log" 2>&1 || {
     cat "$T/$1/log" >&2; return 1; }
 }
-rows() { sed -n "/^## $2\$/,/^## [^#]*\$/p" "$T/$1/out/results.md" | grep -E '^(\||Reduce)' | grep -v '^|--'; }
+rows() { sed -n "/^## $2\$/,/^## [^#]*\$/p" "$T/$1/out/results.md" | grep -E '^(\||Reduce|Written|Changed|The system)' | grep -v '^|--'; }
 whole_look moves
 is "$(rows moves "Clicks, normal layout")" 'Reduce Motion: on
 | Item | Open after the first click | A second click |
 | ⚙ | not clicked: outside the screen | |
 | item 1 | CPU (90 x 70 at 1, 26) | closed and opened again: CPU (90 x 70 at 1, 26) |
 | the last one again, then a click on the desktop | CPU (90 x 70 at 1, 26) | closed: nothing |'
+is "$(rows moves "Clicks again, with the usual animations")" 'Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false
+Reduce Motion: off
+| Item | Open after the first click | A second click |
+| ⚙ | not clicked: outside the screen | |
+| item 1 | CPU (90 x 70 at 1, 26) | closed: nothing |
+Written back to true. Reduce Motion: on'
+is "$(grep universalaccess "$T/moves/defaults" | tr '\n' ';')" \
+  "write com.apple.universalaccess reduceMotion -bool false;write com.apple.universalaccess reduceMotion -bool true;"
 is "$(grep -c '^-' "$T/moves/clicks")" 0 # nothing was clicked at the gear's place
 grep -qF 'Sockets from launch on: 60 in 60 looks' "$T/moves/out/results.md"
 grep -qF 'One click near the left end (the CPU indicator), at x 26 (the item: x 10, 40 wide), opened: CPU' "$T/moves/out/results.md"
+# The setting cannot be changed: one table, and it says for whom it holds.
+whole_look stays REFUSE=yes
+is "$(rows stays "Clicks again, with the usual animations")" 'Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false
+The system refused it.
+Reduce Motion is still on, so this look only shows what a person who has it on sees.
+Written back to true. Reduce Motion: on'
+
+# CI=true can be set on anybody's Mac: the system setting is written on a GitHub-hosted runner and nowhere else.
+whole_look elsewhere RUNNER_ENVIRONMENT=self-hosted
+is "$(rows elsewhere "Clicks again, with the usual animations")" ''
+grep -qF 'Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is.' "$T/elsewhere/out/results.md"
+is "$(grep -c universalaccess "$T/elsewhere/defaults")" 0
 
 # The hosted look is started by hand only, sees no secret and may only read.
 W=.github/workflows/hosted-look.yml

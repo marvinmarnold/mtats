@@ -3,7 +3,8 @@
 # Usage: look.sh <mtats.app> <out-dir>
 # Starts a packaged mtats the way a user does, looks at the menu bar, clicks every item and measures the cost.
 # Leaves screenshots, logs, probe CSVs and results.md in <out-dir>. It is evidence, not a gate: it exits 0 when
-# the look was completed, whatever it saw. It writes the app's preferences and clicks, so it runs in CI only.
+# the look was completed, whatever it saw. It writes the app's preferences and clicks, so it runs in CI only. On a
+# GitHub-hosted runner, and only there, it also switches Reduce Motion off for one pass.
 set -euo pipefail
 [[ "${CI:-}" == true ]] || { echo "look.sh: writes mtats' preferences and posts clicks; runs in CI only" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -187,6 +188,32 @@ compact_click 3-compact-right "near the right end (the middle of the gear)" "x +
 quit_app
 verdict 3-compact "compact layout"
 probe 4-not-running-again
+
+section "Clicks again, with the usual animations"
+# GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.
+# It is a setting of the machine, so it is written on a runner that is thrown away afterwards and nowhere else.
+if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  say "Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is."
+elif [[ "$(motion)" == off ]]; then
+  say "Not repeated: Reduce Motion is off here, so the first table shows it already."
+else
+  say "Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false"
+  say ""
+  defaults write com.apple.universalaccess reduceMotion -bool false || say "The system refused it."
+  if [[ "$(motion)" == off ]]; then
+    defaults write "$ID" compactMenuBar -bool false
+    start # a new process, so that the app starts with the setting as it is now
+    sleep 20
+    look_at 5-animated
+    click_items 5-click 5-animated
+    quit_app
+  else
+    say "Reduce Motion is still on, so this look only shows what a person who has it on sees."
+  fi
+  defaults write com.apple.universalaccess reduceMotion -bool true || true
+  say ""
+  say "Written back to true. Reduce Motion: $(motion)"
+fi
 
 section "Cost"
 say "$($PY "$HERE/probe.py" compare "$OUT/probe/1-not-running.csv" "$OUT/probe/4-not-running-again.csv" "$OUT/probe/2-normal.csv" "$OUT/probe/3-compact.csv")"
