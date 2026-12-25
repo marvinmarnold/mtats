@@ -6,6 +6,7 @@ set -euo pipefail
 CONFIG=debug
 while getopts "c:" opt; do case "$opt" in c) CONFIG="$OPTARG" ;; *) exit 2 ;; esac; done
 case "$CONFIG" in debug) CONFIG_DIR=Debug ;; release) CONFIG_DIR=Release ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
+MIN_MACOS=$(<Scripts/min-macos.txt)
 
 # The relink below reads the swiftbuild backend's intermediates layout; pin the backend.
 swift build -c "$CONFIG" --build-system swiftbuild
@@ -30,7 +31,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resourc
 OBJ_DIRS=$(Scripts/find-host-objects.sh .build/out/Intermediates.noindex "$CONFIG_DIR") || {
   echo "See ADR-0005's Task 10 addendum and the spec's spike (b) outcome." >&2; exit 1; }
 MTATS_OBJECTS=$(find "$OBJ_DIRS" -maxdepth 1 -name '*.o' ! -name '*-testable.o')
-swiftc -o "$APP/Contents/MacOS/mtats" \
+swiftc -target "arm64-apple-macosx$MIN_MACOS" -o "$APP/Contents/MacOS/mtats" \
   $MTATS_OBJECTS \
   -L "$BIN_DIR" -lMTatsPluginKit \
   -F "$(dirname "$SPARKLE_FW")" -framework Sparkle \

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Scripts/min-macos.txt states the minimum macOS. Two files cannot read it (Package.swift, the example
+# data) and the others must go on doing so: every place that states the minimum has to agree.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+fail() { echo "  $*" >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+PAGE=site/src/pages/index.astro; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
+FILES=(Scripts/min-macos.txt Scripts/render-info-plist.sh Scripts/Host-Info.plist.template Scripts/version.sh
+  Package.swift README.md "$RELEASE" "$EXAMPLE" "$PAGE")
+
+copy() { # a fresh copy of the files, to run and edit
+  rm -rf "$T/repo"
+  local f; for f in "${FILES[@]}"; do mkdir -p "$T/repo/$(dirname "$f")"; cp "$f" "$T/repo/$f"; done
+}
+agree() ( # in the copy; prints the first place that disagrees
+  cd "$T/repo"
+  MIN=$(<Scripts/min-macos.txt)
+  [[ "$MIN" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "Scripts/min-macos.txt must hold one version like 1.0, not '$MIN'"; exit 1; }
+  same() { # <place> <found> [<expected>]
+    [[ -n "$2" ]] || { echo "$1: nothing found where the minimum macOS should be stated"; exit 1; }
+    [[ "$2" == "${3:-$MIN}" ]] || { echo "$1: '$2' instead of '${3:-$MIN}'"; exit 1; }
+  }
+  json() { /usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["minimumSystemVersion"])' "$1"; }
+
+  same Package.swift "$(sed -nE 's/^ *platforms: \[\.macOS\("([^"]*)"\)\],$/\1/p' Package.swift)"
+  same "$EXAMPLE" "$(json "$EXAMPLE")"
+  same README.md "$(sed -nE 's/^Requires macOS ([0-9.]+) or later.*/\1/p' README.md)" "${MIN%.0}"
+
+  MTATS_VERSION=1.2.3 MTATS_BUILD=4 Scripts/render-info-plist.sh "$T/repo/Info.plist" release
+  same "the rendered Info.plist" "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Info.plist)"
+
+  # The lines of the release step that write latest.json, run as they stand in the workflow.
+  awk '/<<PY > out\/latest\.json$/ { p = 1 } p { print substr($0, 11) } p && /^ *PY$/ { exit }' "$RELEASE" >step.sh
+  mkdir out
+  SIZE=1 SHA=0 MTATS_VERSION=1.2.3 MTATS_BUILD=4 MTATS_CHANNEL=stable bash -e step.sh
+  same "the latest.json of $RELEASE" "$(json out/latest.json)"
+
+  # The page prints the published minimum in the lede and under the button. Without published data it
+  # takes the file's; it states no number of its own.
+  same "$PAGE (places that print minOS)" "$(grep -c 'macOS {minOS} or later' "$PAGE")" 2
+  same "$PAGE (numbers of its own)" "$(grep -cE "macOS [0-9]|minOS = .*'[0-9.]+'" "$PAGE")" 0
+  same "$PAGE (reads the file)" "$(grep -c "^const minOS = .*'\.\./Scripts/min-macos\.txt'" "$PAGE")" 1
+)
+copy; OUT=$(agree 2>&1) || fail "$OUT"
+
+# The check notices each place that is changed by hand, and a place that is gone.
+while IFS='|' read -r file edit; do
+  copy; sed "$edit" "$file" >"$T/repo/$file"
+  cmp -s "$file" "$T/repo/$file" && fail "the edit '$edit' changes nothing in $file"
+  agree >/dev/null 2>&1 && fail "$file changed with '$edit' should not pass"
+done <<'EDITS'
+Scripts/min-macos.txt|s/.*/1.0/
+Scripts/min-macos.txt|d
+Package.swift|s/\.macOS([^)]*)/.macOS("1.0")/
+Package.swift|/platforms:/d
+Scripts/Host-Info.plist.template|s/__MIN_MACOS__/1.0/
+Scripts/Host-Info.plist.template|/LSMinimumSystemVersion/d
+.github/workflows/release.yml|s/"minimumSystemVersion": .*}/"minimumSystemVersion": "1.0"}/
+.github/workflows/release.yml|/<<PY/d
+site/src/data/latest.example.json|s/"minimumSystemVersion": "[^"]*"/"minimumSystemVersion": "1.0"/
+site/src/pages/index.astro|/class="lede"/s/{minOS}/1/
+site/src/pages/index.astro|/class="meta"/s/{minOS}/1/
+site/src/pages/index.astro|s/^const minOS = .*/const minOS = '1';/
+README.md|s/^Requires macOS [0-9]*/Requires macOS 1/
+EDITS
+exit 0

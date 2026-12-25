@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "mtats",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("26.0")],
     products: [
         .library(name: "MTatsPluginKit", type: .dynamic, targets: ["MTatsPluginKit"]),
         .library(name: "CPUCore", targets: ["CPUCore"]),

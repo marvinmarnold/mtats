@@ -12,6 +12,7 @@ NAME="$1"
 PRINCIPAL_CLASS="$2"
 CONFIG="${3:-debug}"
 case "$CONFIG" in debug) OPT=(-Onone -g) ;; release) OPT=(-O) ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
+MIN_MACOS=$(<Scripts/min-macos.txt)
 
 BIN_DIR="${MTATS_BIN_DIR:-$(swift build -c "$CONFIG" --build-system swiftbuild --show-bin-path)}"
 OUT_DIR=".build/plugins/${NAME}Widget.bundle/Contents/MacOS"
@@ -25,7 +26,7 @@ if [[ "$CONFIG" == debug ]]; then
   RPATH=(-Xlinker -rpath -Xlinker "$BIN_DIR")
 fi
 
-swiftc -emit-library -module-name "${NAME}Plugin" "${OPT[@]}" \
+swiftc -target "arm64-apple-macosx$MIN_MACOS" -emit-library -module-name "${NAME}Plugin" "${OPT[@]}" \
   -I "$BIN_DIR" -L "$BIN_DIR" -l"MTatsPluginKit" -l"${NAME}Core" \
   "Plugins/${NAME}Widget/PluginMain.swift" \
   -o "$OUT_DIR/${NAME}Widget" \

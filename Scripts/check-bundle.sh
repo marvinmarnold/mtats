@@ -18,10 +18,15 @@ RPATHS=$(otool -l "$HOST" | awk '/LC_RPATH/{getline; getline; print $2}')
 SYMBOLS=$(nm "$HOST" | xcrun swift-demangle)
 grep -Eq '^[[:space:]]+U protocol descriptor for MTatsPluginKit.PluginEntry$' <<<"$SYMBOLS" \
   || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
+# Ours, not Sparkle's: the Host, the kit and the four widgets.
+OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
 for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   bin="$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")"
   if (( RELEASE )); then otool -l "$bin" | grep -A2 LC_RPATH | grep -q '/debug' && fail "$(basename "$b") ships a dev rpath"; fi
+  OURS+=("$bin")
 done
+(( ${#OURS[@]} == 6 )) || fail "expected six binaries of our own (the Host, the kit, four widgets), found ${#OURS[@]}"
+Scripts/check-min-macos.sh "${OURS[@]}" || fail "a binary is built for another minimum macOS than Scripts/min-macos.txt states"
 [[ -f "$APP/Contents/Resources/AppIcon.icns" ]] || fail "AppIcon.icns missing from Contents/Resources"
 PB=/usr/libexec/PlistBuddy
 [[ "$($PB -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" == "$(Scripts/version.sh version)" ]] || fail "CFBundleShortVersionString mismatch"
