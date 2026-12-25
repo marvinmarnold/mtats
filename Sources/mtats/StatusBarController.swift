@@ -375,6 +375,15 @@ private final class PassthroughHostingView<Content: View>: NSHostingView<Content
     }
 }
 
+/// What a click does, apart from AppKit so that tests can hold it. Interim: removed in 0.3.0.
+enum PanelClicks {
+    static let reopenGuard: TimeInterval = 0.5
+    /// No for the click whose own press has just closed this panel: showing it again would undo that.
+    static func mayShow(_ panel: ObjectIdentifier, lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?, now: TimeInterval) -> Bool {
+        lastClosed.map { $0.panel != panel || now - $0.at >= reopenGuard } ?? true
+    }
+}
+
 /// Shared target/action so each status item's button can toggle its own popover, and so a click
 /// anywhere else on screen dismisses it. `.transient` alone doesn't: for an accessory (no Dock icon)
 /// app, clicks on the desktop or in another app's window don't reliably close the popover.
@@ -383,6 +392,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
     private var tracked: [NSPopover] = []
     private var byButton: [ObjectIdentifier: (popover: NSPopover, anchor: NSView)] = [:]
     private var clickAwayMonitor: Any?
+    private var lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?
 
     func track(_ popover: NSPopover) {
         guard !tracked.contains(where: { $0 === popover }) else { return }
@@ -404,11 +414,15 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
             popover.performClose(nil)
             return
         }
+        guard PanelClicks.mayShow(ObjectIdentifier(popover), lastClosed: lastClosed, now: ProcessInfo.processInfo.systemUptime) else { return }
         closeAll() // one open at a time
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         installClickAwayMonitor()
     }
 
+    func popoverWillClose(_ notification: Notification) {
+        if let panel = notification.object as? NSPopover { lastClosed = (ObjectIdentifier(panel), ProcessInfo.processInfo.systemUptime) }
+    }
     func popoverDidClose(_ notification: Notification) {
         if !tracked.contains(where: \.isShown) { removeClickAwayMonitor() }
     }
@@ -417,8 +431,8 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         for popover in tracked where popover.isShown { popover.performClose(nil) }
     }
 
-    /// Global monitors only see events destined for *other* apps, so a click on one of our own
-    /// status buttons never reaches this handler and can't double-toggle.
+    /// A press on one of our own status items is not seen here (macOS 26): the panel's `.transient` behaviour
+    /// closes it instead, and the item's action runs after that. `PanelClicks.mayShow` keeps it closed.
     private func installClickAwayMonitor() {
         guard clickAwayMonitor == nil else { return }
         clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
