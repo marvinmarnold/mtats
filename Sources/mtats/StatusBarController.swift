@@ -76,6 +76,9 @@ public final class StatusBarController: NSObject {
             // Every dropdown carries a Settings button: if macOS hides the ⚙ item, any visible indicator
             // is still a way in.
             let detail = NSHostingController(rootView: VStack(spacing: 0) {
+                if let updateControls {
+                    UpdateRow(controls: updateControls, reminder: updateControls.reminder).padding(.vertical, 6)
+                }
                 widget.detailView()
                 Divider()
                 HStack { Button("Settings…") { [weak self] in self?.showSettings() }.buttonStyle(.link); Spacer() }
