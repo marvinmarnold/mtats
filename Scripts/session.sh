@@ -478,7 +478,7 @@ recording_permission() {
 
 steps() {
   local listed
-  # E11 step 1 comes before the first restart, so that it is about the start the person made.
+  # The first question comes before the first restart, so that it is about the start the person made.
   listed=$(helper 15 items); [[ $CAN_RECORD == yes ]] || listed="not readable without the screen recording permission"
   ask s1-items-appear y "Look at the right end of the menu bar. Do you see mtats there (processor, memory, network)?" "items on screen: ${listed:-none}"
   [[ $SESSION == b ]] && ask first-run-window y "When this mtats started for the first time, did a small window ask \"Can you see it in your menu bar?\""
@@ -512,7 +512,7 @@ steps() {
     ask s7-switched-off n "mtats was started again. Is any mtats item in the menu bar?" "since the restart: $(log_summary)"
     log_excerpt
     ask s7-switched-on y "Now switch mtats ON again in the same place. Are the items back?"
-    [[ $KEY == n ]] && say "Please check once more that the switch is on."
+    [[ $KEY == y ]] || say "Please make sure that the switch is on again."
   else
     record s7-switched-off "With mtats switched off in System Settings, Menu Bar, and started again: is any item in the menu bar?" n s
     record s7-switched-on "With mtats switched on again: are the items back?" y s
