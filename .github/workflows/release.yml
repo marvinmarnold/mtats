@@ -110,7 +110,7 @@ jobs:
           print(json.dumps({"version": "$MTATS_VERSION", "build": int("$MTATS_BUILD"), "channel": "$MTATS_CHANNEL",
             "url": "https://mtats.app/releases/mtats-$MTATS_VERSION.dmg", "sizeBytes": $SIZE, "sha256": "$SHA",
             "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-            "minimumSystemVersion": "14.0"}, indent=2))
+            "minimumSystemVersion": open("Scripts/min-macos.txt").read().strip()}, indent=2))
           PY
           cp "Releases/${MTATS_VERSION}.md" out/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
