@@ -68,6 +68,9 @@ p { margin: 0 0 var(--s-3); }
 p:last-child { margin-block-end: 0; }
 
 .menubar { display: block; width: 100%; height: auto; max-width: 920px; margin-inline: auto; border-radius: 10px; box-shadow: var(--shadow); }
+#menubar figure { margin: var(--s-6) 0 0; }
+#menubar img { margin-inline: auto; border-radius: 4px; }
+#menubar figcaption { max-width: var(--measure); margin: var(--s-2) auto 0; color: var(--muted); font-size: .9375rem; text-align: center; }
 
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);

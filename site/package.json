@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/write-firebase-json.mjs && astro build && node scripts/check-dist.mjs",
-    "dev": "astro dev"
+    "dev": "astro dev",
+    "test": "node --test scripts/lint-claims.test.mjs"
   },
   "dependencies": {
     "astro": "7.3.5"

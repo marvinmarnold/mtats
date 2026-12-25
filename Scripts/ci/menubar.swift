@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Looks at the menu bar from outside the app and clicks it. Used by look.sh; prints JSON.
-//   menubar system            displays, notch, and what this process is allowed to do
+//   menubar system            displays, notch, Reduce Motion as any app reads it, and what this process is allowed to do
 //   menubar windows           every window the window server knows, front to back
 //   menubar items <pid>       the app's status items and its open windows and panels, through accessibility
 //   menubar click <x> <y> <pid>   one left click (points, origin top left), then what the app's panels did for 1.5 s
@@ -31,7 +31,8 @@ func system() {
                 "notch": screen.safeAreaInsets.top > 0,
                 "menuBarHeight": screen.frame.maxY - screen.visibleFrame.maxY]
     }
-    printJSON(["screens": screens, "screenCapture": CGPreflightScreenCaptureAccess(),
+    printJSON(["screens": screens, "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+               "screenCapture": CGPreflightScreenCaptureAccess(),
                "postEvents": CGPreflightPostEventAccess(), "accessibility": AXIsProcessTrusted()])
 }
 

@@ -3,7 +3,8 @@
 # Usage: look.sh <mtats.app> <out-dir>
 # Starts a packaged mtats the way a user does, looks at the menu bar, clicks every item and measures the cost.
 # Leaves screenshots, logs, probe CSVs and results.md in <out-dir>. It is evidence, not a gate: it exits 0 when
-# the look was completed, whatever it saw. It writes the app's preferences and clicks, so it runs in CI only.
+# the look was completed, whatever it saw. It writes the app's preferences and clicks, so it runs in CI only. On a
+# GitHub-hosted runner, and only there, it also switches Reduce Motion off for one pass.
 set -euo pipefail
 [[ "${CI:-}" == true ]] || { echo "look.sh: writes mtats' preferences and posts clicks; runs in CI only" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -120,8 +121,8 @@ say "Sockets from launch on: $(grep -c "^${EXE##*/}" "$OUT/data/sockets.txt" || 
 probe 2-normal "$PID"
 
 section "Clicks, normal layout"
-say "| Item | Open after the first click | A second click |"
-say "|---|---|---|"
+# With Reduce Motion on, a panel closes without its animation, and then a second click can end differently.
+motion() { "$T/menubar" system | $PY -c 'import json, sys; print("on" if json.load(sys.stdin)["reduceMotion"] else "off")'; }
 DESKTOP="$((BAR_W / 4)) $((SCREEN_H * 3 / 4))"
 centre() { bc <<<"$1 + $2 / 2"; }
 # click_twice <name> <label> <x> <y> [<x2> <y2>]: the second click lands on the same place unless told otherwise.
@@ -133,15 +134,26 @@ click_twice() {
   # shellcheck disable=SC2086  # two numbers
   if [[ "$second" != nothing ]]; then press "$1-cleared" $DESKTOP >/dev/null; fi
 }
-N=0; GEAR=""; LAST=""
-while IFS=$'\t' read -r -u 3 LABEL X Y W H _; do
-  N=$((N + 1)); PLACE="$(centre "$X" "$W") $(centre "$Y" "$H")"
-  case "$LABEL" in *settings | ⚙) GEAR="$PLACE"; continue ;; esac # opens a window that stays: last
-  if [[ $(bc <<<"$X < 0 || $X + $W > $BAR_W") == 1 ]]; then say "| $LABEL | not clicked: outside the screen | |"; continue; fi
-  LAST="$PLACE"
-  # shellcheck disable=SC2086
-  click_twice "2-click-$N" "$LABEL" $PLACE
-done 3<"$T/1-normal.tsv"
+# click_items <name> <items>: each item of $T/<items>.tsv twice. The gear opens a window that stays, so it is left
+# to the caller: GEAR is its place, LAST that of the last item clicked.
+click_items() {
+  local n=0 label x y w h place
+  GEAR=""; LAST=""
+  say "Reduce Motion: $(motion)"
+  say ""
+  say "| Item | Open after the first click | A second click |"
+  say "|---|---|---|"
+  while IFS=$'\t' read -r -u 3 label x y w h _; do
+    n=$((n + 1)); place="$(centre "$x" "$w") $(centre "$y" "$h")"
+    if [[ $(bc <<<"$x < 0 || $x + $w > $BAR_W || $y < 0 || $y + $h > $SCREEN_H") == 1 ]]; then
+      say "| $label | not clicked: outside the screen | |"; continue; fi
+    case "$label" in *settings | ⚙) GEAR="$place"; continue ;; esac
+    LAST="$place"
+    # shellcheck disable=SC2086
+    click_twice "$1-$n" "$label" $place
+  done 3<"$T/$2.tsv"
+}
+click_items 2-click 1-normal
 # shellcheck disable=SC2086
 if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a click on the desktop" $LAST $DESKTOP; fi
 # shellcheck disable=SC2086
@@ -169,13 +181,39 @@ sleep 20
 look_at 3-compact
 host_log 3-compact
 probe 3-compact "$PID"
-compact_click 3-compact-left "near the left end (the CPU figure)" "x + 16"
+compact_click 3-compact-left "near the left end (the CPU indicator)" "x + 16"
 # shellcheck disable=SC2086
 press 3-compact-cleared $DESKTOP >/dev/null
 compact_click 3-compact-right "near the right end (the middle of the gear)" "x + w - 7"
 quit_app
 verdict 3-compact "compact layout"
 probe 4-not-running-again
+
+section "Clicks again, with the usual animations"
+# GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.
+# It is a setting of the machine, so it is written on a runner that is thrown away afterwards and nowhere else.
+if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  say "Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is."
+elif [[ "$(motion)" == off ]]; then
+  say "Not repeated: Reduce Motion is off here, so the first table shows it already."
+else
+  say "Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false"
+  say ""
+  defaults write com.apple.universalaccess reduceMotion -bool false || say "The system refused it."
+  if [[ "$(motion)" == off ]]; then
+    defaults write "$ID" compactMenuBar -bool false
+    start # a new process, so that the app starts with the setting as it is now
+    sleep 20
+    look_at 5-animated
+    click_items 5-click 5-animated
+    quit_app
+  else
+    say "Reduce Motion is still on, so this look only shows what a person who has it on sees."
+  fi
+  defaults write com.apple.universalaccess reduceMotion -bool true || true
+  say ""
+  say "Written back to true. Reduce Motion: $(motion)"
+fi
 
 section "Cost"
 say "$($PY "$HERE/probe.py" compare "$OUT/probe/1-not-running.csv" "$OUT/probe/4-not-running-again.csv" "$OUT/probe/2-normal.csv" "$OUT/probe/3-compact.csv")"
