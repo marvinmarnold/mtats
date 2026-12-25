@@ -26,7 +26,7 @@ final class StatusItemIdentityTests: XCTestCase {
     }
 
     func test_migration_removesLegacyKeysOnce_andKeepsEverythingElse() {
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: "NSStatusItem VisibleCC Item-3")
         defaults.set(120.0, forKey: "NSStatusItem Preferred Position mtats.compact")
         defaults.set(true, forKey: "compactMenuBar")
