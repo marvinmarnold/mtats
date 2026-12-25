@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$ROOT/Scripts/tests/lib-product-tree.sh"
 fail() { echo "  $*" >&2; exit 1; }
 # A scratch repo, so the real tags do not matter (the gate runs this test in the release run too).
 # Its history is a candidate, then the stable version's notes: what the stable-tag guard asks for.
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/repo/Releases" && cp -R "$ROOT/Scripts" "$T/repo/" && cd "$T/repo"
 git init -q && git config user.email t@t && git config user.name t
+product_tree 2000; echo 2069 >Scripts/line-ceiling.txt
 git add -A && git commit -q -m candidate && git tag -a v9.9.8-rc.1 -m rc.1
 echo notes >Releases/9.9.8.md; git add -A; git commit -q -m notes
 printf '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></channel></rss>' >"$T/feed.xml"
@@ -44,4 +46,11 @@ echo notes >Releases/9.9.9-rc.1.md
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" APPCAST_FILE="$T/lower.xml" Scripts/release-preflight.sh 9.9.9-rc.1 2>&1) \
   || fail "rc case should pass: $OUT"
 grep -q 'on beta' <<<"$OUT" || fail "an rc must be guarded against the beta channel: $OUT"
+# The rung of the version: 2000 lines are too many for a stable 0.2, and a candidate only hears it.
+echo notes >Releases/0.2.999-rc.1.md; git add -A; git commit -q -m "0.2 candidate"
+OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 0.2.999-rc.1 2>&1) || fail "a candidate over its rung should pass: $OUT"
+grep -q '100 lines over, this candidate cannot become the stable release' <<<"$OUT" || fail "it must say how far the candidate is from its rung: $OUT"
+git tag -a v0.2.999-rc.1 -m rc.1; echo notes >Releases/0.2.999.md; git add -A; git commit -q -m "0.2 notes"
+OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 0.2.999 2>&1) && fail "a stable version over its rung must fail"
+grep -q 'rung for 0.2: 1900, product code 2000' <<<"$OUT" || fail "0.2.999 failed for another reason: $OUT"
 exit 0

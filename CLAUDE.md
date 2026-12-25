@@ -3,22 +3,18 @@
 A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one dependency (Sparkle). Terms: `CONTEXT.md`. Decisions: `docs/adr/`. Plan: `docs/plans/`. This repo is public.
 
 ## Build, test, run
-- The gate, all green before a pull request (the CI job `build-test` runs the same steps, then the macOS half of the release rehearsal):
-  ```
-  swift build --build-system swiftbuild
-  Scripts/swift-test.sh
-  Scripts/tests/run.sh
-  Scripts/package-app.sh -c release && Scripts/check-bundle.sh .build/mtats.app --release --signed --sparkle
-  Scripts/smoke-test.sh
-  ```
+- The gate: `make gate`, green before a pull request. It checks the line ceiling, builds and runs the unit tests, makes one release package and checks it and its DMG, runs the smoke test on a copy of that package, and runs the shell tests. The CI job `build-test` (which then runs the macOS half of the release rehearsal), the release run and the preflight all call it; a new check goes into one of its steps, never into a caller. For a docs-only change `Scripts/tests/run.sh` is enough: it builds nothing and starts no app.
 - Site: `site/` is Astro on Firebase Hosting and deploys from `main` when `site/**` changes, and with every release. Build it with `cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build`. Without the variable the build stops unless `Scripts/site-data.sh site` has fetched the published data, and that script overwrites the two committed feeds under `site/public/`.
-- Start the app with `open` or from Finder, never by running `Contents/MacOS/mtats` from a shell: macOS can file an app under the program that first started it and then hide its menu bar items. The smoke test is the one exception, until it runs a copy whose bundle identifier ends in `.smoke`.
+- Start the app with `open` or from Finder, never by running `Contents/MacOS/mtats` from a shell: macOS can file an app under the program that first started it and then hide its menu bar items. No script runs the binary of a bundle with the production identifier: the smoke test runs a re-signed copy whose identifier ends in `.smoke`, made by `Scripts/smoke-copy.sh`, and the app refuses the smoke flag under any other identifier.
 - Start a release build with update checks off: `open -n .build/mtats.app --args -SUEnableAutomaticChecks '<false/>'`. The one exception is the house install, the copy in `/Applications` on the build machine. It is the proof copy for updates: it takes every release candidate by itself and is never replaced by hand.
-- Quit only the copy you started, by its pid. On the build machine never run `pkill mtats`, `killall mtats` or `Scripts/dev.sh` (it runs `pkill -x mtats`, which would also quit the house install).
+- The house install is left running on the build machine, so that it checks for updates once a day like any installed copy. After a restart of the machine start it again with `open -a /Applications/mtats.app`.
+- Quit only the copy you started, by its pid. On the build machine never run `pkill mtats` or `killall mtats`, which would also quit the house install, or `Scripts/dev.sh`, whose build shares the house install's preferences.
 - The build machine is shared. A build, a test run or the gate is a heavy job: take the machine lock first and drop it right after (the lock's path is in the project memory).
 
 ## Product code and its budget
-Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the four `Plugins/*/Info.plist`: 2,069 lines when the revival began. Ceilings: 1,900 at 0.2.0, 1,600 at 0.3.0, 2,100 at 1.0. A feature pull request states the lines it adds. The four built-in widgets stay bundles (ADR-0001).
+Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the four `Plugins/*/Info.plist`: 2,069 lines when the revival began. The four built-in widgets stay bundles (ADR-0001).
+- `Scripts/line-ceiling.txt` holds the ceiling and the gate checks it (`Scripts/check-lines.sh`). A pull request that needs room raises the number in the same pull request by exactly its net lines and says so in its body: `Line ceiling: <old> -> <new> (+<n>): <what for>`. A pull request that removes code may lower the number, never below the count.
+- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,600 and 2,100 lines. The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
 
 ## Releases
 - Tag-only. Pushing `vX.Y.Z` or `vX.Y.Z-rc.N` runs `release.yml`: build, sign, notarise, feed, publish. `Releases/<version>.md` must be on `main` first. Run `Scripts/release-preflight.sh <version>` before tagging.
