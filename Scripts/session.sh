@@ -355,6 +355,7 @@ finish() {
   IFS=$' \t\n' # Control-C during `IFS= read` leaves it empty in bash 3.2
   for pid in $(jobs -p); do kill "$pid" 2>/dev/null; done
   [[ -n "$TMP" ]] && pkill -f "$TMP/" # a measurement or a recording that is still going
+  stop_codex
   [[ -n "$SETTINGS_BEFORE" ]] && restore_app
   [[ -n "$COMPARE_WAS_RUNNING" ]] && open -a "$COMPARE_WAS_RUNNING"
   [[ -n "$COMPARE_STARTED" ]] && quit_compared "$COMPARE_STARTED"
@@ -385,13 +386,13 @@ begin() {
   TMP=$(mktemp -d) || exit 1
   trap finish EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP
   write_helper
-  name="mtats-session-$SESSION-$(date +%Y-%m-%d-%H%M)"; [[ $DRY == yes ]] && name+="-dry-run"
+  name="mtats-session-$SESSION-$(date +%Y-%m-%d-%H%M%S)"; [[ $DRY == yes ]] && name+="-dry-run"
   [[ $DRY == yes ]] || say "If macOS asks whether this window may use the Desktop folder, click Allow."
   for dir in "$HOME/Desktop" "$HOME"; do
     [[ -d "$dir" && ! -e "$dir/$name.txt" ]] || continue
     limit 60 touch "$dir/$name.txt" 2>/dev/null && { OUT="$dir/$name.txt"; break; }
   done
-  [[ -n "$OUT" ]] || { say "Could not write a file on the Desktop. Wait a minute and paste the line again." >&2; exit 1; }
+  [[ -n "$OUT" ]] || { say "Could not write a file on the Desktop. Please paste the line again." >&2; exit 1; }
   find_share
   version="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
   {
@@ -522,6 +523,14 @@ steps() {
 # The tool's own documented status call, over its standard input and output: say hello, wait for the answer,
 # ask for the limits, wait, close. Only percent used, window length and reset time are kept. The tool asks its
 # own server, as it does when the person uses it; this script reads no sign-in and sends nothing itself.
+stop_codex() { # it ends when its input closes; make sure, also after Control-C
+  local pid i
+  pid=$(cat "$TMP/codex.pid" 2>/dev/null) || return
+  kill "$pid" 2>/dev/null
+  for (( i = 0; i < 8; i++ )); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  rm -f "$TMP/codex.pid"
+}
 codex_status() {
   local bin="" out="$TMP/codex.txt" candidate pid i
   for candidate in "$(type -P codex)" /opt/homebrew/bin/codex /usr/local/bin/codex "$HOME/.local/bin/codex"; do
@@ -537,9 +546,9 @@ codex_status() {
     echo '{"method":"account/rateLimits/read","id":1}'
     for (( i = 0; i < 80; i++ )); do grep -q '"id": *1' "$out" && break; sleep 0.25; done
   } 2>/dev/null | "$bin" app-server > "$out" 2>/dev/null &
-  pid=$!
+  pid=$!; echo "$pid" > "$TMP/codex.pid"
   for (( i = 0; i < 140; i++ )); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-  kill "$pid" 2>/dev/null
+  stop_codex
   helper 15 limits "$out" | grep . || echo "no answer from the status call"
 }
 codex_question() {
@@ -619,6 +628,7 @@ captures() {
       sleep 1; shot panel.png -o -l"$panel" # the panel's own pixels, without what is behind it
       at=$(helper 15 area "$(app_pid)" panel)
       if [[ "$at" != *,* ]]; then SHOTS+="(film without the panel: ${at:-no answer}) "; at=$(helper 15 area "$(app_pid)"); fi
+      # The time limit works here: the numbers in the picture change every second or two.
       if [[ "$at" == *,* ]]; then shot clip.mov -v -V 10 -R "$at"; else SHOTS+="(clip.mov not taken: ${at:-no answer}) "; fi
       say "Done, you can close the panel."
       SHOTS+="(before use, check the panel in them for a local network address) "
@@ -646,7 +656,7 @@ windows() {
   IFS='|' read -r name path process <<<"$COMPARE"
   say "" "Hands off for about $(( (count * (WINDOW + SETTLE + 3) + 59) / 60 )) minutes: please do not touch the Mac. Nothing more is asked."
   caffeinate -d -i -w $$ & # a sleeping display would stop what is measured; ends with this script
-  if [[ -n "$COMPARE" && -n "$(pgrep -x "$process")" ]]; then COMPARE_WAS_RUNNING="$path"; quit_compared "$process"; fi
+  if [[ -n "$COMPARE" && -n "$(pgrep -U "$(id -u)" -x "$process")" ]]; then COMPARE_WAS_RUNNING="$path"; quit_compared "$process"; fi
 
   host=$(menu_bar_host)
   quit_app; sleep "$SETTLE"; say "1 of $count"
@@ -671,7 +681,7 @@ windows() {
   quit_app; [[ -n "$COMPARE_WAS_RUNNING" ]] || COMPARE_STARTED="$process"
   open -a "$path"; COMPARE_WAS_RUNNING=""; sleep "$(( SETTLE + 3 ))"; say "6 of $count"
   probe "compare-$name" "$name $(defaults read "$path/Contents/Info" CFBundleShortVersionString 2>/dev/null), four modules every 2 s as set by the person" \
-    "$name=$(pgrep -x "$process" | head -1 | grep . || echo 0)" "$host"
+    "$name=$(pgrep -U "$(id -u)" -x "$process" | head -1 | grep . || echo 0)" "$host"
   [[ -n "$COMPARE_STARTED" ]] && quit_compared "$COMPARE_STARTED"; COMPARE_STARTED=""
 }
 

@@ -59,7 +59,7 @@ for s in a b; do
   copies=("$T/$s/share"/*)
   [[ ${#files[@]} == 1 && ${#copies[@]} == 1 ]] || fail "$s: want one file and one copy, got ${files[*]} and ${copies[*]}"
   f="${files[0]}"
-  [[ "$(basename "$f")" =~ ^mtats-session-$s-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}-dry-run\.txt$ ]] || fail "$s: file name $f"
+  [[ "$(basename "$f")" =~ ^mtats-session-$s-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-dry-run\.txt$ ]] || fail "$s: file name $f"
   cmp -s "$f" "${copies[0]}" || fail "$s: the copy differs"
 
   head -1 "$f" | grep -qE "^mtats session $s \| [A-Za-z]+[0-9]+,[0-9]+ \| [^|]+ \| macOS [0-9.]+ \([0-9A-Za-z]+\) \| notch: (yes|no|unknown)[^|]* \| external displays: ([0-9]+|unknown)" \
