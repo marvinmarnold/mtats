@@ -29,10 +29,18 @@ final class UpdateReminderTests: XCTestCase {
         XCTAssertEqual(activations, 1)
     }
 
-    func test_attention_clearsTheRow() {
+    // The delegate methods are reached as the updater reaches them, with stand-ins for its own objects, which
+    // they never look at. Only values that activate nothing are passed.
+    func test_delegate_declinesOutOfFocus_setsTheRow_andAttentionClearsIt() {
+        typealias Should = @convention(c) (AnyObject, Selector, AnyObject, Bool) -> Bool
+        typealias Will = @convention(c) (AnyObject, Selector, Bool, AnyObject, AnyObject) -> Void
         let delegate = UserDriverDelegate()
-        delegate.reminder.willShow(updaterShowsIt: false)
-        delegate.reminder.clear()
+        let should = NSSelectorFromString("standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:")
+        let will = NSSelectorFromString("standardUserDriverWillHandleShowingUpdate:forUpdate:state:")
+        XCTAssertFalse(unsafeBitCast(delegate.method(for: should), to: Should.self)(delegate, should, NSObject(), false))
+        unsafeBitCast(delegate.method(for: will), to: Will.self)(delegate, will, false, NSObject(), NSObject())
+        XCTAssertTrue(delegate.reminder.updateAvailable)
+        delegate.perform(NSSelectorFromString("standardUserDriverDidReceiveUserAttentionForUpdate:"), with: NSObject())
         XCTAssertFalse(delegate.reminder.updateAvailable)
     }
 
