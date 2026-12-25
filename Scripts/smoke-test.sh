@@ -21,7 +21,7 @@ trap 'stop; forget; rm -rf "$T"' EXIT
 package() { codesign --verify --deep --strict "$APP" && codesign -dvvv "$APP" 2>&1 | grep -E '^(Identifier|CDHash)='; }
 installed_preferences() { defaults export com.mtats.app - | shasum -a 256; }
 PACKAGE=$(package) || fail "$APP is not a signed package"
-grep -qx 'Identifier=com.mtats.app' <<<"$PACKAGE" || fail "$APP is not signed as com.mtats.app"
+[[ "$PACKAGE" == $'Identifier=com.mtats.app\nCDHash='* ]] || fail "$APP is not signed as com.mtats.app: $PACKAGE"
 PREFERENCES=$(installed_preferences)
 
 # The app refuses the flag unless its identifier ends in .smoke.
