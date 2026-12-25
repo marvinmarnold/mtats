@@ -3,7 +3,7 @@ import Foundation
 import IOKit
 
 public final class GPUMetricsSource: ObservableObject {
-    @Published public private(set) var latest: GPUSnapshot?
+    @Published public internal(set) var latest: GPUSnapshot?
     private var timer: Timer?
 
     public init() {}
