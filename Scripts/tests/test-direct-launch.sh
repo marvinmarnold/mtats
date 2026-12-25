@@ -24,6 +24,10 @@ Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | 
 Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)
 Scripts/tests/test-probe.sh|for w in CPU GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/@${w}Widget"; done
 Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Plugins/More.bundle/@More'
+Scripts/session.sh|APP_EXEC="$APP/@mtats"
+Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
+Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"
+Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
 LIST
 }
 named() ( # <repo>: "<file>|<line>" for every line that names the folder
