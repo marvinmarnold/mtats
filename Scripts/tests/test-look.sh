@@ -26,6 +26,9 @@ grep -qF '| Host | 1.00 | 2.50 | 6.00 (+5.00, +3.50) |' "$T/compare.md"
 # A process that went away is marked, and its rate is taken over the time it was there.
 { echo $HEAD; row 0 Host 0 0; row 0 mtats 0 0; row 4 mtats 40 4; row 10 Host 10 0; } >"$T/4-gone.csv"
 $PY Scripts/ci/probe.py summary "$T/4-gone.csv" | grep -qF '| 4-gone | mtats | 10.00 | 10.00 | 1.00 | 0.00 | 20.0 | 4 (went away) |'
+# One reading gives no rate, and no zero either.
+{ echo $HEAD; row 0 Host 0 0; row 0 mtats 5 5; row 10 Host 10 0; } >"$T/5-once.csv"
+$PY Scripts/ci/probe.py summary "$T/5-once.csv" | grep -qF '| 5-once | mtats | n/a | n/a | n/a | n/a | 20.0 | 0 (went away) |'
 
 # A 100 x 20 menu bar with marks (a 10 x 10 block) at the given left edges, over a given grey.
 bar() { # <file> <grey> [x ...]

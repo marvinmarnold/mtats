@@ -70,7 +70,8 @@ def rate(rows, field):
 
 def median_second(rows, field):
     """The middle one of the per-second rates: what a usual second costs, when a few busy ones lift the mean."""
-    return statistics.median([rate([a, b], field) for a, b in zip(rows, rows[1:]) if b["t"] > a["t"]] or [0])
+    seconds = [rate([a, b], field) for a, b in zip(rows, rows[1:]) if b["t"] > a["t"]]
+    return statistics.median(seconds) if seconds else None
 
 
 def title(path):
@@ -91,8 +92,8 @@ def summary(paths):
             seconds = "%.0f" % rows[-1]["t"]
             if rows[-1]["t"] < longest - 2:
                 seconds += " (went away)"
-            lines.append("| %s | %s | %s | %.2f | %s | %s | %.1f | %s |" % (
-                title(path), name, number(rate(rows, "cpu_ms")), median_second(rows, "cpu_ms"),
+            lines.append("| %s | %s | %s | %s | %s | %s | %.1f | %s |" % (
+                title(path), name, number(rate(rows, "cpu_ms")), number(median_second(rows, "cpu_ms")),
                 number(rate(rows, "interrupt_wakeups")), number(rate(rows, "idle_wakeups")), rows[-1]["footprint_mb"], seconds))
     return "\n".join(lines)
 
