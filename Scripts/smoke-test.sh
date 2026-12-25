@@ -42,13 +42,15 @@ while (( SECONDS < END )); do FILES+=$(lsof -nP -p "$PID" 2>/dev/null || true)$'
 CPU_PCT=$(ps -p "$PID" -o %cpu= | tr -d ' ' || true)
 RSS_KB=$(ps -p "$PID" -o rss= | tr -d ' ' || true)
 kill -0 "$PID" 2>/dev/null || fail "mtats exited early"
+[[ -n "$CPU_PCT" && -n "$RSS_KB" ]] || fail "ps gave no reading"
 stop
 
 # Internet sockets (what `lsof -i` lists), and the two things the system's network code opens in the app
-# instead of a socket: `lsof -i` alone does not see the public IP lookup.
+# instead of a socket: `lsof -i` alone does not see the public IP lookup. NPOLICY alone can have another
+# cause: it is a client of the system's network policy, which a framework can open without connecting.
 grep -q '^mtats ' <<<"$FILES" || fail "lsof does not see the app, so it cannot say that there is no socket"
 NETWORK=$(awk '$5 ~ /^(IPv4|IPv6|NPOLICY|CHAN)$/' <<<"$FILES" | sort -u)
-[[ -z "$NETWORK" ]] || fail "the app used the network:"$'\n'"$NETWORK"
+[[ -z "$NETWORK" ]] || fail "the app opened the network (a socket, or the system's network policy or channel):"$'\n'"$NETWORK"
 
 # spec §8 step 5 requires the 4 built-in plugins to actually load and produce Snapshots, not
 # just that the process survives — this is exactly the regression Task 10 found (every
