@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # What a crawler and a missing path get from the site: robots.txt, the sitemap it names and our own 404
-# page. Reads the sources, so it needs no site build.
+# page, and what keeps the draft page out of search. Reads the sources, so it needs no site build.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
@@ -44,8 +44,19 @@ PY
   [[ -z "$other" ]] || broken "404.astro: names another host: $other"
 
   ! grep -rqiF www.mtats.app src public || broken "www.mtats.app has no DNS record"
+
+  # The draft page: kept out of search, labelled, and linked from the README only.
+  page=src/pages/agents.astro
+  [[ -f "$page" ]] || broken "agents.astro: missing"
+  grep -q '<meta name="robots" content="noindex"' "$page" || broken "agents.astro: not marked noindex"
+  grep -q 'in development' "$page" || broken 'agents.astro: does not say "in development"'
+  grep -q '>In development<' "$page" || broken "agents.astro: has no visible label"
+  ! grep -qi agents public/sitemap.xml public/robots.txt || broken "sitemap.xml or robots.txt: names the agents page"
+  ! grep -qE "/agents|href=[\"'{\`]+(\./)?agents" src/pages/index.astro src/pages/404.astro || broken "index.astro or 404.astro: links to the agents page"
+  links=$({ grep -oF 'https://mtats.app/agents' ../README.md || true; } | wc -l)
+  [[ $links -eq 1 ]] || broken "README.md: needs the link to the agents page exactly once"
 )
-copy() { rm -rf "$T/site"; mkdir "$T/site"; cp -R site/src site/public "$T/site/"; }
+copy() { rm -rf "$T/site"; mkdir "$T/site"; cp -R site/src site/public "$T/site/"; cp README.md "$T/"; }
 copy; OUT=$(check) || fail "$OUT"
 
 rejected() { # <the words expected>
@@ -76,7 +87,17 @@ src/pages/404.astro|s,github\.com/marvinmarnold/mtats,github.com/someone/else,|n
 src/styles/site.css|s,^:root,@import url(https://fonts.example/css); :root,|names another host
 src/pages/index.astro|s,https://mtats\.app/,https://www.mtats.app/,|www.mtats.app
 public/sitemap.xml|s,<urlset,<!-- www.mtats.app --><urlset,|www.mtats.app
+src/pages/agents.astro|/name="robots"/d|agents.astro: not marked noindex
+src/pages/agents.astro|s,in development,ready,g|does not say "in development"
+src/pages/agents.astro|s,>In development<,>Ready<,|has no visible label
+public/sitemap.xml|s,<urlset,<!-- agents --><urlset,|names the agents page
+public/robots.txt|s,^Allow:.*,# agents,|names the agents page
+src/pages/index.astro|s,</footer>,<a href="/agents">Agents</a></footer>,|links to the agents page
+src/pages/404.astro|s,href="/",href="agents",|links to the agents page
 EDITS
 copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
 copy; rm "$T/site/public/screens/menubar.png"; rejected "index.astro: /screens/menubar.png is not under public/"
+copy; rm "$T/site/src/pages/agents.astro"; rejected "agents.astro: missing"
+copy; sed 's,https://mtats\.app/agents,https://mtats.app/,' README.md >"$T/README.md"; rejected "README.md: needs the link"
+copy; echo 'https://mtats.app/agents' >>"$T/README.md"; rejected "README.md: needs the link"
 exit 0
