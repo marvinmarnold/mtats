@@ -7,8 +7,8 @@ cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 PAGE=site/src/pages/index.astro; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
-FILES=(Scripts/min-macos.txt Scripts/render-info-plist.sh Scripts/Host-Info.plist.template Scripts/version.sh
-  Package.swift README.md "$RELEASE" "$EXAMPLE" "$PAGE")
+FILES=(Scripts/min-macos.{txt,sh} Scripts/{render-info-plist,version,package-app,build-plugin,check-min-macos}.sh
+  Scripts/Host-Info.plist.template Package.swift README.md "$RELEASE" "$EXAMPLE" "$PAGE")
 
 copy() { # a fresh copy of the files, to run and edit
   rm -rf "$T/repo"
@@ -16,8 +16,7 @@ copy() { # a fresh copy of the files, to run and edit
 }
 agree() ( # in the copy; prints the first place that disagrees
   cd "$T/repo"
-  MIN=$(<Scripts/min-macos.txt)
-  [[ "$MIN" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "Scripts/min-macos.txt must hold one version like 1.0, not '$MIN'"; exit 1; }
+  MIN=$(Scripts/min-macos.sh) || exit 1
   same() { # <place> <found> [<expected>]
     [[ -n "$2" ]] || { echo "$1: nothing found where the minimum macOS should be stated"; exit 1; }
     [[ "$2" == "${3:-$MIN}" ]] || { echo "$1: '$2' instead of '${3:-$MIN}'"; exit 1; }
@@ -42,6 +41,7 @@ agree() ( # in the copy; prints the first place that disagrees
   same "$PAGE (places that print minOS)" "$(grep -c 'macOS {minOS} or later' "$PAGE")" 2
   same "$PAGE (numbers of its own)" "$(grep -cE "macOS [0-9]|minOS = .*'[0-9.]+'" "$PAGE")" 0
   same "$PAGE (reads the file)" "$(grep -c "^const minOS = .*'\.\./Scripts/min-macos\.txt'" "$PAGE")" 1
+  same "$PAGE (drops a final .0)" "$(grep '^const minOS = ' "$PAGE" | grep -cF ".replace(/\\.0\$/, '');")" 1
 )
 copy; OUT=$(agree 2>&1) || fail "$OUT"
 
@@ -52,7 +52,6 @@ while IFS='|' read -r file edit; do
   agree >/dev/null 2>&1 && fail "$file changed with '$edit' should not pass"
 done <<'EDITS'
 Scripts/min-macos.txt|s/.*/1.0/
-Scripts/min-macos.txt|d
 Package.swift|s/\.macOS([^)]*)/.macOS("1.0")/
 Package.swift|/platforms:/d
 Scripts/Host-Info.plist.template|s/__MIN_MACOS__/1.0/
@@ -63,6 +62,17 @@ site/src/data/latest.example.json|s/"minimumSystemVersion": "[^"]*"/"minimumSyst
 site/src/pages/index.astro|/class="lede"/s/{minOS}/1/
 site/src/pages/index.astro|/class="meta"/s/{minOS}/1/
 site/src/pages/index.astro|s/^const minOS = .*/const minOS = '1';/
+site/src/pages/index.astro|/^const minOS = /s/\.replace(.*;/;/
 README.md|s/^Requires macOS [0-9]*/Requires macOS 1/
 EDITS
+
+# A value file that is empty or holds something else stops every script that reads it, before it builds.
+for value in '' 1 1.0.1 'macOS 1.0' $'1.0\n1.0'; do
+  copy; printf '%s\n' "$value" >"$T/repo/Scripts/min-macos.txt"
+  for reader in package-app.sh "build-plugin.sh CPU CPUPluginMain" "render-info-plist.sh $T/out.plist release" "check-min-macos.sh /bin/ls"; do
+    # shellcheck disable=SC2086  # intentional word splitting: a script and its arguments
+    OUT=$(cd "$T/repo" && MTATS_VERSION=1.2.3 MTATS_BUILD=4 Scripts/$reader 2>&1) && fail "$reader should stop at the value '$value'"
+    [[ "$OUT" == "min-macos: "* ]] || fail "$reader stopped at the value '$value' for another reason: $OUT"
+  done
+done
 exit 0

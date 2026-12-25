@@ -6,7 +6,7 @@ set -euo pipefail
 CONFIG=debug
 while getopts "c:" opt; do case "$opt" in c) CONFIG="$OPTARG" ;; *) exit 2 ;; esac; done
 case "$CONFIG" in debug) CONFIG_DIR=Debug ;; release) CONFIG_DIR=Release ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
-MIN_MACOS=$(<Scripts/min-macos.txt)
+MIN_MACOS=$(Scripts/min-macos.sh)
 
 # The relink below reads the swiftbuild backend's intermediates layout; pin the backend.
 swift build -c "$CONFIG" --build-system swiftbuild

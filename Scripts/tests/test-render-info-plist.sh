@@ -10,7 +10,7 @@ MTATS_VERSION=1.2.3 MTATS_BUILD=42 Scripts/render-info-plist.sh "$T/r.plist" rel
 plutil -lint -s "$T/r.plist" || fail "release plist invalid"
 [[ "$($PB -c 'Print :CFBundleShortVersionString' "$T/r.plist")" == "1.2.3" ]] || fail "version"
 [[ "$($PB -c 'Print :CFBundleVersion' "$T/r.plist")" == "42" ]] || fail "build"
-[[ "$($PB -c 'Print :LSMinimumSystemVersion' "$T/r.plist")" == "$(<Scripts/min-macos.txt)" ]] || fail "min OS"
+[[ "$($PB -c 'Print :LSMinimumSystemVersion' "$T/r.plist")" == "$(Scripts/min-macos.sh)" ]] || fail "min OS"
 grep -q "__" "$T/r.plist" && fail "unreplaced token in release plist"
 
 # Review Focus: a debug package must never poll the production feed.
