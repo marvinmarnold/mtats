@@ -5,7 +5,7 @@ Reviewed 2026-12-25: two independent passes, no open findings.
 One release, 0.1.4, that is true about what it needs and proves the release pipeline still works after seven idle weeks. If the pipeline cannot deliver it, the revival stops here.
 
 ## Why
-- Every build inspected (0.1.0-rc.3 to 0.1.3) is stamped `minos 26.0`, while `Package.swift`, the Info.plist template, both update feeds and the site say macOS 14. The cause is two bare `swiftc` calls with no `-target` (`Scripts/package-app.sh`, `Scripts/build-plugin.sh`).
+- In every build inspected (0.1.0-rc.3 to 0.1.3) the app and its four widgets are stamped `minos 26.0` (the plugin library they share, in 0.1.3, says 14.0), while `Package.swift`, the Info.plist template, both update feeds and the site say macOS 14. The cause is two bare `swiftc` calls with no `-target` (`Scripts/package-app.sh`, `Scripts/build-plugin.sh`).
 - 3 of the 11 release runs failed, and one `v*` tag was moved by hand. The gate exists in several copies, and three CI settings live in repository variables where a pull request cannot see or change them.
 - The repo has no README and no CLAUDE.md, so neither a person nor an agent can tell how it is built, started or released.
 

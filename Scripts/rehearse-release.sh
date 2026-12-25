@@ -24,8 +24,7 @@ plan() { cat <<'PLAN'
 build-sign-notarize|uses: actions/checkout|ci.yml does it itself, with the same depth
 build-sign-notarize|run: sudo xcode-select -s "$MTATS_XCODE_PATH"|ci.yml does it itself, with the same value
 build-sign-notarize|Validate tag, derive version|as is; the tag, the notes and main are local to the checkout
-build-sign-notarize|Gate — tests|as is for the candidate; for the stable version only the shell tests that build nothing
-build-sign-notarize|Gate — release package and smoke test|as is
+build-sign-notarize|Gate|as is for the candidate; for the stable version make gate-light, which leaves out the unit tests
 build-sign-notarize|Update guard|as is, against the live feed
 build-sign-notarize|Import Developer ID|not rehearsable: needs the signing certificate
 build-sign-notarize|Sign|stand-in: ad hoc identity
@@ -68,7 +67,7 @@ check_plan() {
   diff <(workflow_steps) <(plan | cut -d'|' -f1,2) >&2 \
     || fail "the steps of $WORKFLOW (<) and plan() (>) differ; decide here what the rehearsal does with each step"
   ignored=$(ignored_lines)
-  [[ -z "$ignored" ]] || fail "$WORKFLOW has lines that the rehearsal would ignore:"$'\n'"$ignored"
+  [[ -z "$ignored" ]] || fail "$WORKFLOW has lines that the rehearsal would ignore:"$'\n'"$ignored"$'\n'"remove it, or handle it in step() and allow it in ignored_lines()"
 }
 
 step_text() { # <job> <step name>: the shell text of the step's run: key
@@ -108,8 +107,7 @@ tag_release() {
 }
 
 build_half() {
-  local dest="$1" max_beta max_stable max prefix light sig key
-  MTATS_CI_SMOKE_TEST=$(sed -n 's/^      MTATS_CI_SMOKE_TEST: //p' "$WORKFLOW"); export MTATS_CI_SMOKE_TEST
+  local dest="$1" max_beta max_stable max prefix sig key
   git config user.name "release rehearsal"; git config user.email rehearsal@localhost
   # The tag must be on origin/main: this checkout becomes its own origin, with HEAD as main. It also
   # means that no push from here can reach GitHub.
@@ -122,8 +120,6 @@ build_half() {
   while (( $(git rev-list --count HEAD) <= max )); do git commit -q --allow-empty -m "rehearsal: build number"; done
   # A key pair for this run only: the 32-byte seed the feed tool reads, and the public key for the app.
   key=$(swift -e 'import CryptoKit; import Foundation; let k = Curve25519.Signing.PrivateKey(); print(k.rawRepresentation.base64EncodedString(), k.publicKey.rawRepresentation.base64EncodedString())')
-  # The tests that build the app take minutes and do not depend on the channel: once is enough.
-  light=$(grep -LE 'package-app\.sh|swift ' Scripts/tests/test-*.sh)
 
   for VERSION in "$CANDIDATE" "$STABLE"; do
     unset MTATS_VERSION MTATS_BUILD MTATS_CHANNEL MTATS_IDENTITY; rm -rf out
@@ -131,13 +127,13 @@ build_half() {
     step $BUILD_JOB "Validate tag, derive version"
     if [[ "$VERSION" == "$CANDIDATE" ]]; then
       prefix=beta/; max=$max_beta
-      step $BUILD_JOB "Gate — tests"
+      step $BUILD_JOB "Gate"
     else
       prefix=""; max=$max_stable
-      # shellcheck disable=SC2086  # intentional word splitting: one argument per test
-      Scripts/tests/run.sh $light || fail "$VERSION: shell tests failed"
+      # The unit tests do not depend on the version or the tag: once is enough.
+      echo "=== $VERSION: Gate, without the unit tests"
+      make gate-light || fail "$VERSION: make gate-light failed"
     fi
-    step $BUILD_JOB "Gate — release package and smoke test"
     step $BUILD_JOB "Update guard"
     Scripts/appcast-guard.sh "$MTATS_CHANNEL" "$max" 2>/dev/null && fail "the update guard accepts build $max, which is published on $MTATS_CHANNEL"
     # The feed tool signs an item only if the key in the app matches; otherwise it just prints a warning.

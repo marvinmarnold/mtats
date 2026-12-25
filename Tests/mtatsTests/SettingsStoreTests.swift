@@ -6,12 +6,12 @@ import Combine
 
 final class SettingsStoreTests: XCTestCase {
     func test_newWidgetDefaultsToEnabled() {
-        let store = SettingsStore(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let store = SettingsStore(defaults: temporaryDefaults())
         XCTAssertTrue(store.isEnabled(widgetID: "cpu"))
     }
 
     func test_disablingAWidget_persists() {
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         let store = SettingsStore(defaults: defaults)
         store.setEnabled(false, widgetID: "cpu")
         XCTAssertFalse(store.isEnabled(widgetID: "cpu"))
@@ -20,7 +20,7 @@ final class SettingsStoreTests: XCTestCase {
     }
 
     func test_refreshIntervalDefaultsToOneSecond() {
-        let store = SettingsStore(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let store = SettingsStore(defaults: temporaryDefaults())
         XCTAssertEqual(store.refreshInterval, 1.0, accuracy: 0.001)
     }
 
@@ -28,7 +28,7 @@ final class SettingsStoreTests: XCTestCase {
     // without publishing a change, a Settings UI showing e.g. "Refresh every 1.0s" stays
     // stale after the user moves the stepper, since nothing tells SwiftUI to re-render.
     func test_settingEnabled_publishesAChange() {
-        let store = SettingsStore(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let store = SettingsStore(defaults: temporaryDefaults())
         var fired = false
         let cancellable = store.objectWillChange.sink { fired = true }
         store.setEnabled(false, widgetID: "cpu")
@@ -37,7 +37,7 @@ final class SettingsStoreTests: XCTestCase {
     }
 
     func test_settingRefreshInterval_publishesAChange() {
-        let store = SettingsStore(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let store = SettingsStore(defaults: temporaryDefaults())
         var fired = false
         let cancellable = store.objectWillChange.sink { fired = true }
         store.refreshInterval = 2.0
@@ -46,7 +46,7 @@ final class SettingsStoreTests: XCTestCase {
     }
 
     func test_settingPublicIPLookupEnabled_publishesAChange() {
-        let store = SettingsStore(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let store = SettingsStore(defaults: temporaryDefaults())
         var fired = false
         let cancellable = store.objectWillChange.sink { fired = true }
         store.publicIPLookupEnabled = false
@@ -57,7 +57,7 @@ final class SettingsStoreTests: XCTestCase {
 
 final class CompactMenuBarSettingTests: XCTestCase {
     func test_compactMenuBar_defaultsOff_andPersists() {
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         let store = SettingsStore(defaults: defaults)
         XCTAssertFalse(store.compactMenuBar)
         store.compactMenuBar = true
@@ -66,7 +66,7 @@ final class CompactMenuBarSettingTests: XCTestCase {
 
     // Beta testers who turned on rc.1/rc.2's "Combine" toggle keep their choice.
     func test_compactMenuBar_honoursTheEarlierCombineSetting() {
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         defaults.set(true, forKey: "combineMenuBarItems")
         XCTAssertTrue(SettingsStore(defaults: defaults).compactMenuBar)
     }

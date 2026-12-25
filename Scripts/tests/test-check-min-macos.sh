@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-min-macos.sh, the check that check-bundle.sh runs on every binary we build, on tiny ones with one
-# slice and with two. test-package-release.sh does the same with the binaries of a real bundle.
+# slice and with two. check-package.sh does the same with the binaries of a real bundle.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }

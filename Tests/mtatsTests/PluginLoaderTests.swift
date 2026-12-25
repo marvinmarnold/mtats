@@ -37,12 +37,12 @@ final class PluginLoaderTests: XCTestCase {
     // before first load — "one-time" persists across launches, so it's backed by UserDefaults
     // like SettingsStore, not an in-memory Set that resets every run.
     func test_newThirdPartyPlugin_hasNotBeenWarnedAboutYet() {
-        let loader = PluginLoader(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let loader = PluginLoader(defaults: temporaryDefaults())
         XCTAssertFalse(loader.hasWarnedAboutThirdPartyPlugin(identifier: "com.example.plugin"))
     }
 
     func test_markingAThirdPartyPluginWarned_persists() {
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         let loader = PluginLoader(defaults: defaults)
         loader.markWarnedAboutThirdPartyPlugin(identifier: "com.example.plugin")
         XCTAssertTrue(loader.hasWarnedAboutThirdPartyPlugin(identifier: "com.example.plugin"))
@@ -51,7 +51,7 @@ final class PluginLoaderTests: XCTestCase {
     }
 
     func test_differentThirdPartyPlugin_isTrackedIndependently() {
-        let defaults = UserDefaults(suiteName: "mtats.tests.\(UUID())")!
+        let defaults = temporaryDefaults()
         let loader = PluginLoader(defaults: defaults)
         loader.markWarnedAboutThirdPartyPlugin(identifier: "com.example.pluginA")
         XCTAssertFalse(loader.hasWarnedAboutThirdPartyPlugin(identifier: "com.example.pluginB"))
@@ -75,7 +75,7 @@ final class PluginLoaderTests: XCTestCase {
         try FileManager.default.createDirectory(at: user.appendingPathComponent("Unsigned.bundle/Contents"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: builtIn, withIntermediateDirectories: true)
 
-        let loader = PluginLoader(defaults: UserDefaults(suiteName: "mtats.tests.\(UUID())")!)
+        let loader = PluginLoader(defaults: temporaryDefaults())
         var warned = false
         let warn: (String) -> Bool = { _ in warned = true; return true }
 
