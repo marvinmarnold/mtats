@@ -3,6 +3,8 @@
 # Usage: release-preflight.sh <version>   e.g. 0.1.0 or 0.1.0-rc.1
 # Run locally before pushing a release tag (spec §Testing). Prints the tag command on success.
 # PREFLIGHT_SKIP_BUILD=1, PREFLIGHT_FEED_URL (and appcast-guard.sh's APPCAST_FILE) exist for tests.
+# PREFLIGHT_SKIP_BUILD=1 skips everything that needs the real repo: the gate, the checks of main and,
+# for a stable version, fetching the tags. No test runs those.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:-}"
