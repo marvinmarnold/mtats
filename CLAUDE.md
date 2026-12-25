@@ -14,6 +14,7 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 - Site: `site/` is Astro on Firebase Hosting and deploys from `main` when `site/**` changes, and with every release. Build it with `cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build`. Without the variable the build stops unless `Scripts/site-data.sh site` has fetched the published data, and that script overwrites the two committed feeds under `site/public/`.
 - Start the app with `open` or from Finder, never by running `Contents/MacOS/mtats` from a shell: macOS can file an app under the program that first started it and then hide its menu bar items. The smoke test is the one exception, until it runs a copy whose bundle identifier ends in `.smoke`.
 - Start a release build with update checks off: `open -n .build/mtats.app --args -SUEnableAutomaticChecks '<false/>'`. The one exception is the house install, the copy in `/Applications` on the build machine. It is the proof copy for updates: it takes every release candidate by itself and is never replaced by hand.
+- Quit only the copy you started, by its pid. On the build machine never run `pkill mtats`, `killall mtats` or `Scripts/dev.sh` (it runs `pkill -x mtats`, which would also quit the house install).
 - The build machine is shared. A build, a test run or the gate is a heavy job: take the machine lock first and drop it right after (the lock's path is in the project memory).
 
 ## Product code and its budget
@@ -26,7 +27,8 @@ Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and 
 - A stable release is cut from the newest candidate, one that an installed copy took: the stable tag sits on a later commit and differs from that candidate only by notes under `Releases/` (`git diff --quiet <rc> <stable> -- . ':(exclude)Releases'`). Anything else that merges after a candidate means a new candidate comes first. At most one stable release a day.
 - Until one feed serves both channels (0.1.5), the house install is on the beta feed: its beta setting is removed to take a stable release and put back before the next candidate.
 - After every candidate, check the live feed and see one real update arrive on the house install.
-- The minimum macOS is 26.0, and every place that states it must say the same.
+- The minimum macOS is 26.0, and every place that states it must say the same. Old notes under `Releases/` keep what they said.
+- Copy on the site about what the app does changes after the stable release that makes it true.
 - The CI job name `build-test` is an interface: it is the required check on `main`. Rename it only together with the ruleset.
 
 ## Secrets
@@ -43,4 +45,4 @@ CI signs from the secrets of the `release` environment, so no release depends on
 - Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits keep the lines they have; history is not rewritten.
 
 ## Not building
-Disk, battery or sensor widgets. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items: the auto-collapse code that does it today goes in 0.3.0, and the app will ask the person instead. `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.
+Disk, battery or sensor widgets. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items: the auto-collapse code that does it today is deleted in 0.3.0, and the app will ask the person instead. `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.
