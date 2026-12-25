@@ -37,14 +37,14 @@ done
 
 # Equal is not enough: with no history there is no merge base, and check-lines.sh then has nothing to compare with.
 full_history() { [[ "$(value "$1" "$2" fetch-depth)" == 0 ]]; }
-while read -r f job; do
-  full_history "$f" "$job" || fail "$(basename "$f"): job $job must check out with fetch-depth: 0"
-  sed 's/fetch-depth: 0$/fetch-depth: 1/' "$f" >"$T/depth.yml"
-  full_history "$T/depth.yml" "$job" && fail "a $(basename "$f") with fetch-depth: 1 should not pass"
-done <<JOBS
-$CI build-test
-$RELEASE build-sign-notarize
-JOBS
+pinned_history() { # <file> <job>
+  full_history "$1" "$2" || fail "$(basename "$1"): job $2 must check out with fetch-depth: 0"
+  sed 's/fetch-depth: 0$/fetch-depth: 1/' "$1" >"$T/depth.yml"
+  full_history "$T/depth.yml" "$2" && fail "a $(basename "$1") with fetch-depth: 1 should not pass"
+  return 0
+}
+pinned_history "$CI" build-test
+pinned_history "$RELEASE" build-sign-notarize
 
 artifact() { # <release file>: what the build job leaves in out/ is what the publish job finds in out/
   [[ "$(value "$1" build-sign-notarize name) $(value "$1" build-sign-notarize path)" == "release out/" \
