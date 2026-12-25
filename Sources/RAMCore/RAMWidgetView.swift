@@ -10,7 +10,7 @@ public struct RAMMenuBarView: View {
             Image(systemName: "memorychip")
             Text(String(format: "%3.0f%%", used * 100))
                 .monospacedDigit()
-                .frame(width: 30, alignment: .trailing)
+                .frame(width: 34, alignment: .trailing)
         }
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(usageTint(used))

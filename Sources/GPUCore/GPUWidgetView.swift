@@ -30,7 +30,7 @@ public struct GPUMenuBarView: View {
             GPUGlyph().frame(width: 13, height: 13)
             Text(source.latest?.utilization.map { String(format: "%3.0f%%", $0 * 100) } ?? "  — ")
                 .monospacedDigit()
-                .frame(width: 30, alignment: .trailing)
+                .frame(width: 34, alignment: .trailing)
         }
         .font(.system(size: 11, weight: .medium))
     }
