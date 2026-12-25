@@ -32,6 +32,10 @@ grep -q 'Scripts/site-data.sh site out' "$T/publish.yml" || fail "release.yml pu
 grep -q 'Scripts/site-data.sh site' "$S" || fail "site.yml must build site data with Scripts/site-data.sh"
 grep -q 'Scripts/fetch-published.sh .*appcast.xml" "$W/appcast.xml"' "$R" || fail "release.yml appcast step must use fetch-published.sh"
 
+# A stable tag is its newest candidate plus notes; checked before the tag run builds anything.
+g=$(line "$R" 'Scripts/stable-guard.sh "$VERSION" "$GITHUB_SHA"'); b=$(line "$R" '- name: Gate')
+[[ -n "$g" && -n "$b" ]] && (( g < b )) || fail "release.yml must run Scripts/stable-guard.sh in its tag validation"
+
 # I-2: the GitHub Release step is re-runnable.
 grep -q 'gh release view' "$T/publish.yml" || fail "GitHub Release step must check gh release view before creating"
 
