@@ -13,7 +13,8 @@ const mb = latest ? (latest.sizeBytes / 1048576).toFixed(1) : null;
 const date = latest
   ? new Date(latest.publishedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
   : null;
-const minOS = latest ? String(latest.minimumSystemVersion).replace(/\.0$/, '') : '14';
+// Without published data: the minimum the next release is built for (astro runs from site/).
+const minOS = (latest ? String(latest.minimumSystemVersion) : readFileSync('../Scripts/min-macos.txt', 'utf8').trim()).replace(/\.0$/, '');
 const repo = 'https://github.com/marvinmarnold/mtats';
 const releaseURL = latest ? `${repo}/releases/tag/v${latest.version}` : `${repo}/releases`;
 const year = new Date().getUTCFullYear();
@@ -63,7 +64,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
       <p class="eyebrow">Free · Open source · Apple Silicon</p>
       <h1>mtats</h1>
       <p class="tagline">Mac stats you wear on your sleeve.</p>
-      <p class="lede">CPU, memory, GPU and network, right in the menu bar. For Apple Silicon Macs running macOS 14 or later.</p>
+      <p class="lede">CPU, memory, GPU and network, right in the menu bar. For Apple Silicon Macs running macOS {minOS} or later.</p>
     </header>
     <main>
       <section class="wide" aria-label="Menu bar preview" id="menubar">
