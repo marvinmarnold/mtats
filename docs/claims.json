@@ -1,0 +1,30 @@
+{
+  "shipped": [
+    { "id": "cpu", "description": "CPU use, in total and for each core", "release": "0.1.0" },
+    { "id": "memory", "description": "Memory use, split into wired, active, inactive, compressed and free", "release": "0.1.0" },
+    { "id": "gpu", "description": "GPU use", "release": "0.1.0" },
+    { "id": "network", "description": "Download and upload rates, in total and for each interface", "release": "0.1.0" },
+    { "id": "public-ip", "description": "Your local and public IP address; the public IP lookup can be turned off in Settings", "release": "0.1.0" },
+    { "id": "updates", "description": "Updates through the app itself, with a check once a day that can be turned off in Settings", "release": "0.1.0" },
+    { "id": "plugins", "description": "Third-party plugins, loaded from a folder after mtats has asked you and running with the app's privileges", "release": "0.1.0" },
+    { "id": "compact", "description": "A compact layout, with all readings in one menu bar item", "release": "0.1.1" }
+  ],
+  "not_shipped": [
+    { "id": "limits-claude-code", "tool": "Claude Code", "vendor": "Anthropic", "also": ["Claude"],
+      "description": "Shows the session and weekly limits that Claude Code reports on this Mac", "release": null },
+    { "id": "limits-codex", "tool": "Codex", "vendor": "OpenAI", "also": ["ChatGPT"],
+      "description": "Shows the limits that Codex reports on this Mac", "release": null },
+    { "id": "history", "description": "A panel with the history of a reading", "release": null },
+    { "id": "json-widgets", "description": "Widgets described by a JSON file, without code", "release": null },
+    { "id": "homebrew", "description": "Installation with Homebrew", "release": null }
+  ],
+  "banned_phrases": ["official", "powered by", "built with", "partner", "certified", "works with", "the only", "the first"],
+  "other_products": [
+    "iStat", "iStatistica", "Stats", "MenuMeters", "Sensei", "TG Pro",
+    "CodexBar", "ClaudeBar", "TokenBar", "OpenUsage", "ccusage"
+  ],
+  "ordinary_words": ["Stats"],
+  "comparison_page": "/compare",
+  "independence_sentence": "mtats is independently developed and is not affiliated with, endorsed by or sponsored by the companies whose tools are named on this page.",
+  "min_macos_source": "Scripts/min-macos.txt"
+}
