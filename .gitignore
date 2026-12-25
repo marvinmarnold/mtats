@@ -5,3 +5,4 @@ site/.firebase/
 .claude/
 .superpowers/
 docs/HANDOFF-*.md
+Scripts/ci/__pycache__/

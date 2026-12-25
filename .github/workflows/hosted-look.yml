@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Starts a released mtats on GitHub's macOS images, looks at the menu bar, clicks it and measures the cost.
+# By hand only: it is evidence, not a gate. The steps live in Scripts/ci/look.sh.
+name: hosted-look
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to look at
+        required: true
+        default: v0.1.3
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Fetch the released app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: Scripts/ci/fetch-release.sh "$TAG" "$RUNNER_TEMP/Applications"
+      - name: Look, click, measure
+        run: Scripts/ci/look.sh "$RUNNER_TEMP/Applications/mtats.app" "$RUNNER_TEMP/look"
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/look/results.md" >>"$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: look-${{ matrix.image }}
+          path: ${{ runner.temp }}/look
+          if-no-files-found: error
