@@ -24,6 +24,7 @@
 #
 # No `set -e`: a reading that fails is written down and the session goes on.
 set -uo pipefail
+exec 5>&1 # the terminal, for the last words: an interrupt can arrive while a command's output goes elsewhere
 
 APP="${MTATS_SESSION_APP:-/Applications/mtats.app}"
 APP_EXEC="$APP/Contents/MacOS/mtats"
@@ -134,13 +135,14 @@ ask() { # id, expected, question [measured]
   ask_key "$3"
   record "$1" "$3" "$2" "$KEY" "${4:-}"
 }
-which_panel() { # id, expected: one key for each panel until one fits
-  local name found="none of these"
-  for name in Memory CPU Network; do
+which_panel() { # id, expected: one key for each panel until one fits; the answer is y only for the expected one
+  local name found="none of these" answer=n
+  for name in Memory CPU Network GPU; do
     ask_key "Is it the $name panel?"
-    case "$KEY" in y) found="$name"; break ;; s) found="not answered"; break ;; esac
+    case "$KEY" in y) found="$name"; break ;; s) found="not answered"; answer=s; break ;; esac
   done
-  record "$1" "Which panel is it? (Memory, CPU, Network, asked one by one)" "$2" "$KEY" "panel: $found"
+  [[ "$2" == "y, $found" ]] && answer=y
+  record "$1" "Which panel is it? (Memory, CPU, Network, GPU, asked one by one)" "$2" "$answer" "panel: $found"
 }
 
 # What the shell cannot read, through the script host every Mac has. No Apple event is sent, so macOS asks
@@ -303,9 +305,11 @@ switch_reminder() {
   esac
 }
 restore_app() { # back to how it was found, and the proof in the file
-  local after changed="nothing" running="not running" switch="not left off"
+  local i after changed="nothing" running="not running" switch="not left off"
   if [[ $APP_CHANGED == yes ]]; then
     changed="mtats was quit and started with launch arguments for the layout, which are not stored"
+    # A copy that `open` is still starting has no process yet, and would come up after the quit.
+    for i in 1 2 3 4 5 6; do [[ -n "$(app_pid)" ]] && break; sleep 0.5; done
     quit_app
     if [[ $KEEP_RUNNING == yes ]]; then
       open -a "$APP"; wait_for_app
@@ -355,13 +359,15 @@ items_on_screen() {
 probe() { # id, what is running, process=pid...
   local id="$1" what="$2" out line name pid
   shift 2
-  out=$(helper $(( WINDOW + 30 )) probe "$WINDOW" "$@")
+  # Into a file, not $(...): the shell could not be interrupted until the measurement had ended.
+  helper $(( WINDOW + 30 )) probe "$WINDOW" "$@" > "$TMP/probe.txt"
+  out=$(cat "$TMP/probe.txt")
   # Without the kernel counters, `top` still gives CPU (it may read every process) and idle wakeups.
   for line in "$@"; do
     name="${line%=*}"; pid="${line##*=}"
     if [[ "$pid" -gt 0 ]] && ! grep -q "^$name [cw]" <<<"$out"; then
-      out+=$'\n'"$name top: $(limit $(( WINDOW + 30 )) top -l 2 -s "$WINDOW" -pid "$pid" -stats cpu,idlew,time 2>/dev/null |
-        tail -1 | awk '{ print "cpu_percent=" $1 " idle_wakeups_total=" $2 " cpu_time=" $3 }')"
+      limit $(( WINDOW + 30 )) top -l 2 -s "$WINDOW" -pid "$pid" -stats cpu,idlew,time > "$TMP/top.txt" 2>/dev/null
+      out+=$'\n'"$name top: $(tail -1 "$TMP/top.txt" | awk '{ print "cpu_percent=" $1 " idle_wakeups_total=" $2 " cpu_time=" $3 }')"
     fi
   done
   [[ $DRY == yes ]] && what+=" (dry run: nothing was started or quit, the numbers are of whatever was running)"
@@ -414,7 +420,7 @@ unstoppable() { trap '' INT QUIT TERM HUP; }
 wrap_up() { # how it ended: stops what still runs, puts everything back and closes the answers file, once
   local pid
   [[ -z "$END" ]] || return
-  END="$1"; unstoppable
+  unstoppable; END="$1" # in this order: a signal in between would end the script with nothing put back
   for pid in $(jobs -p); do stop "$pid"; done
   [[ -n "$TMP" ]] && pkill -f "$TMP/" # a measurement or a recording that is still going
   stop_codex
@@ -450,6 +456,7 @@ last_words() {
   esac
 }
 finish() {
+  exec 1>&5
   trap - EXIT; unstoppable
   IFS=$' \t\n' # Control-C during `IFS= read` leaves it empty in bash 3.2
   [[ -n "$TTY_MODE" ]] && stty "$TTY_MODE" <&3 2>/dev/null # and the terminal without an echo

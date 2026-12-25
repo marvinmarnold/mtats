@@ -74,6 +74,10 @@ SCRIPT="$1" T="$2" CASE="$3"; HERE="$T/$CASE"; mkdir -p "$HERE/Desktop" "$HERE/s
 export CALLS="$HERE/calls" HOME="$T" MTATS_SESSION_APP="$T/mtats.app"
 set -- a --dry-run --window 1
 eval "$(sed '/^# main:/,$d' "$SCRIPT")"
+eval "real_$(declare -f helper)"; eval "real_$(declare -f unstoppable)"
+# Control-C from inside a command that hangs: the signal goes to the whole process group, as the key does.
+# shellcheck disable=SC2016  # the inner shell expands it
+hang() { exec /bin/sh -c 'echo $$ > "$0"; kill -INT 0; exec /bin/sleep 15' "$HERE/hanging.pid"; }
 [[ "$CASE" == limit ]] || sleep() { command sleep 0.05; }
 app_pid() { echo 1; }
 quit_app() { echo "QUIT"; }; start_app() { echo "START"; }; wait_for_app() { :; }
@@ -107,6 +111,12 @@ case "$CASE" in
     ask_key "second?" s; echo "got <$KEY>"
     echo "now early"; command sleep 0.6; ask_key "third?"; echo "got <$KEY>" ;;
   interrupt|quit) middle; ask_key "stop me" ;;
+  log) middle; log() { hang; }; log_lines ;; # stopped while the system log is read
+  measure) middle; helper() { real_helper "$@"; }; osascript() { hang; }; probe s6 x mtats=1 ;;
+  top) middle; helper() { :; }; top() { hang; }; probe s6 x mtats=1 ;; # the helper gave nothing, so `top` measures
+  early) # a signal while the end is being written down
+    middle; unstoppable() { unstoppable() { real_unstoppable; }; kill -INT $$; real_unstoppable; }; wrap_up complete ;;
+  panels) OUT="$HERE/Desktop/answers.txt"; : > "$OUT"; which_panel one "y, Memory"; which_panel two "y, Memory" ;;
   copy-*) # two marker files: the newer one counts, wherever it is
     touch -t "$(date -v-13d +%Y%m%d%H%M)" "$HERE/shares/vm/$VM_FILE"; touch -t "$(date -v-2d +%Y%m%d%H%M)" "$HERE/found/$VM_FILE"
     finished ;;
@@ -163,6 +173,12 @@ drive record-yes '[y/n/s]' y &
 drive record-no '[y/n/s]' n &
 drive steps '*' y &
 drive switch '*' y &
+drive log &
+drive early &
+drive panels 'Memory panel?' n 'CPU panel?' y 'Memory panel?' n 'CPU panel?' n 'Network panel?' n 'GPU panel?' y &
+timed() { local from=$SECONDS; drive "$1"; echo $(( SECONDS - from )) > "$T/$1/took"; }
+timed measure &
+timed top &
 mkdir "$T/limit"; /bin/bash "$T/functions.sh" "$SCRIPT" "$T" limit > "$T/limit/text" 2>/dev/null &
 
 while [[ -n "$(jobs -pr)" ]]; do
@@ -256,16 +272,25 @@ id <uuid> /Users/<user>/y /Volumes/<volume>/x 26.6.2 09:19:04.585 zoology'
 [[ "$(cat "$T/limit/text")" == $'ended 0\nfailed 1\nslow 143\nstubborn 137' ]] || fail "limit: $(cat "$T/limit/text")"
 
 says() { grep -qF -- "$2" "$T/$1/text" || fail "$1: no \"$2\" in: $(cat "$T/$1/text")"; }
-for s in "interrupt 130" "quit 131" "switch 130"; do # stopped in the middle: everything is put back, nothing is copied
+for s in "interrupt 130" "quit 131" "switch 130" "log 130" "measure 130" "top 130" "early 130"; do # stopped in the middle: everything is put back, nothing is copied
   c="${s% *}"
   says "$c" "exit ${s#* }"; says "$c" "TERMINAL AS BEFORE"; says "$c" "Nothing was copied."
   says "$c" "mtats is still switched OFF in System Settings, Menu Bar"
+  grep -qxF "open -a $T/mtats.app" "$T/$c/calls" || fail "$c: mtats was not started again"
   if grep -F "STILL RUNNING" "$T/$c/text" >&2; then fail "$c: left something running"; fi
   f="$T/$c/Desktop/answers.txt"
   [[ "$(tail -1 "$f")" == "end: stopped early" && "$(grep -c '^end: ' "$f")" == 1 ]] || fail "$c: $(cat "$f")"
   grep -q '^measured: changed: mtats was quit .*now: running; switch in System Settings, Menu Bar: LEFT OFF;' "$f" || fail "$c: $(cat "$f")"
   [[ -z "$(find "$T/$c" -name 'tmp.*')" ]] || fail "$c: the temporary folder is still there"
 done
+
+for c in measure top; do # at once, not when the 15 s of the measurement are over
+  (( $(cat "$T/$c/took") < 10 )) || fail "$c: an interrupt waited for the measurement: $(cat "$T/$c/took") s"
+done
+
+# Which panel: y only for the expected one, whatever key named the other.
+[[ "$(grep -E '^(answer|measured):' "$T/panels/Desktop/answers.txt" | paste -s -d '|' -)" \
+  == "answer: n|measured: panel: CPU|answer: n|measured: panel: GPU" ]] || fail "panels: $(cat "$T/panels/Desktop/answers.txt")"
 
 # The copy: only with a y, to the folder that the question names, and never from an old marker file.
 to="$T/copy-yes/found"
@@ -290,3 +315,4 @@ if grep -q '^screencapture ' "$T/record-no/calls"; then fail "record-no: recorde
 # A whole set of answers: the first restart is announced, and the switch counts as on again.
 says steps "SWITCH <on>"; [[ "$(grep -nE '^The first time is now|^START' "$T/steps/text" | head -1)" == *"first time"* ]] || fail "steps: restarted without a word"
 [[ "$(grep -A4 'panel$' "$T/steps/Desktop/answers.txt" | grep -c '^measured: panel: Memory$')" == 2 ]] || fail "steps: which panel is not recorded"
+grep -A3 '^step: s3-compact-right-panel$' "$T/steps/Desktop/answers.txt" | grep -qx 'answer: y' || fail "steps: the expected panel is not a y"
