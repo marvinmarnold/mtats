@@ -101,7 +101,7 @@ jobs:
           /usr/bin/python3 Scripts/notes-to-html.py "Releases/${MTATS_VERSION}.md" "$W/mtats-${MTATS_VERSION}.html"
           printf '%s' "$ED_KEY" > "$RUNNER_TEMP/ed.key"
           .build/sparkle-tools/bin/generate_appcast --ed-key-file "$RUNNER_TEMP/ed.key" \
-            --download-url-prefix "https://mtats.app/releases/" --link "https://mtats.app" "$W"
+            --download-url-prefix "https://mtats.app/download/" --link "https://mtats.app" "$W"
           cp "$W/appcast.xml" out/appcast.xml
           SIZE=$(stat -f %z "out/mtats-${MTATS_VERSION}.dmg")
           SHA=$(cut -d' ' -f1 "out/mtats-${MTATS_VERSION}.dmg.sha256")
