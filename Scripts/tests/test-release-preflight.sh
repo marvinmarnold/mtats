@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 fail() { echo "  $*" >&2; exit 1; }
-# Fixture versions that are never tagged, so the suite stays valid after real releases (the gate runs it in the release run).
-T=$(mktemp -d); NOTES=Releases/9.9.8.md; NOTES_RC=Releases/9.9.9-rc.1.md
-trap 'rm -rf "$T" "$NOTES" "$NOTES_RC"' EXIT
-echo notes >"$NOTES"
+# A scratch repo, so the real tags do not matter (the gate runs this test in the release run too).
+# Its history is a candidate, then the stable version's notes: what the stable-tag guard asks for.
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/repo/Releases" && cp -R "$ROOT/Scripts" "$T/repo/" && cd "$T/repo"
+git init -q && git config user.email t@t && git config user.name t
+git add -A && git commit -q -m candidate && git tag -a v9.9.8-rc.1 -m rc.1
+echo notes >Releases/9.9.8.md; git add -A; git commit -q -m notes
 printf '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></channel></rss>' >"$T/feed.xml"
 GOOD="file://$T/feed.xml"
 # The update guard (M-1) reads the channel appcast; tests feed it a local file instead of the bucket.
@@ -32,8 +35,12 @@ PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" APPCAST_FILE="$T/same.xml" Scr
 printf '<rss><channel><item><sparkle:version>%s</sparkle:version></item></channel></rss>' "$((COUNT - 1))" >"$T/lower.xml"
 PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" APPCAST_FILE="$T/lower.xml" Scripts/release-preflight.sh 9.9.8 >/dev/null \
   || fail "build greater than the published build should pass"
+# The stable-tag guard runs before the tag exists too: 9.9.7 has notes and no candidate.
+echo notes >Releases/9.9.7.md
+OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 9.9.7 2>&1) && fail "a stable version without a candidate must fail"
+grep -q 'no tag v9.9.7-rc.N' <<<"$OUT" || fail "9.9.7 should fail in the stable-tag guard: $OUT"
 # The channel comes from the version: an rc is guarded against the beta feed.
-echo notes >"$NOTES_RC"
+echo notes >Releases/9.9.9-rc.1.md
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" APPCAST_FILE="$T/lower.xml" Scripts/release-preflight.sh 9.9.9-rc.1 2>&1) \
   || fail "rc case should pass: $OUT"
 grep -q 'on beta' <<<"$OUT" || fail "an rc must be guarded against the beta channel: $OUT"

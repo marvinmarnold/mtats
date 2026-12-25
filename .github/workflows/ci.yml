@@ -4,18 +4,56 @@ on:
   push:
     branches: [main]
   pull_request:
+# A new push to a pull request cancels the run it replaces. A push to main has a group of its own:
+# in a shared group a third push would cancel the second one while that waits for a runner.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   build-test:
-    runs-on: ${{ vars.MTATS_MACOS_RUNNER }}
+    # The runner and these two have the same values in release.yml, where they run only on a tag
+    # (Scripts/tests/test-ci-settings.sh).
+    runs-on: macos-26
+    env:
+      MTATS_XCODE_PATH: /Applications/Xcode_26.6.0.app
+      MTATS_CI_SMOKE_TEST: Scripts/smoke-test.sh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - run: sudo xcode-select -s "${{ vars.MTATS_XCODE_PATH }}"
+      - run: sudo xcode-select -s "$MTATS_XCODE_PATH"
       - run: swift build --build-system swiftbuild
       - run: Scripts/swift-test.sh
       - run: Scripts/tests/run.sh
       - run: Scripts/package-app.sh -c release && Scripts/check-bundle.sh .build/mtats.app --release --signed --sparkle
-      - run: ${{ vars.MTATS_CI_SMOKE_TEST }}
+      - run: '"$MTATS_CI_SMOKE_TEST"'
+      # The release steps that need no secret: see Scripts/rehearse-release.sh. The macOS half of
+      # release.yml runs here and its Linux half in the next job, from the artifact of this one.
+      - name: Rehearse the release (macOS half)
+        run: Scripts/rehearse-release.sh build "$RUNNER_TEMP/rehearsal"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rehearsal
+          path: ${{ runner.temp }}/rehearsal/
+          if-no-files-found: error
+          retention-days: 1
+  release-rehearsal:
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rehearsal
+          path: ${{ runner.temp }}/rehearsal
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Rehearse the release (Linux half)
+        run: Scripts/rehearse-release.sh publish "$RUNNER_TEMP/rehearsal"

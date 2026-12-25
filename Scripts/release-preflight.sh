@@ -9,7 +9,10 @@ VERSION="${1:-}"
 fail() { echo "preflight: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || fail "version must look like 1.2.3 or 1.2.3-rc.1"
 [[ -s "Releases/${VERSION}.md" ]] || fail "Releases/${VERSION}.md is missing or empty"
+# A stable version is compared with its newest candidate below, which another machine may have tagged.
+[[ "$VERSION" == *-rc.* || "${PREFLIGHT_SKIP_BUILD:-0}" == 1 ]] || git fetch -q --tags origin || fail "could not fetch the tags"
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "tag v$VERSION already exists"
+Scripts/stable-guard.sh "$VERSION" HEAD || fail "stable-tag guard failed for $VERSION"
 FEED_URL="${PREFLIGHT_FEED_URL:-https://mtats.app/appcast.xml}"
 FEED=$(curl -fsS --max-time 15 "$FEED_URL") || fail "$FEED_URL is not reachable — finish Phase 5 before tagging"
 grep -q '<rss' <<<"$FEED" || fail "$FEED_URL does not look like an appcast"

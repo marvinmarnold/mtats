@@ -10,13 +10,17 @@ permissions:
   contents: read
 jobs:
   build-sign-notarize:
-    runs-on: ${{ vars.MTATS_MACOS_RUNNER }}
+    runs-on: macos-26
     environment: release
+    # The runner and these two have the same values in ci.yml (Scripts/tests/test-ci-settings.sh).
+    env:
+      MTATS_XCODE_PATH: /Applications/Xcode_26.6.0.app
+      MTATS_CI_SMOKE_TEST: Scripts/smoke-test.sh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - run: sudo xcode-select -s "${{ vars.MTATS_XCODE_PATH }}"
+      - run: sudo xcode-select -s "$MTATS_XCODE_PATH"
       - name: Validate tag, derive version
         run: |
           TAG="$GITHUB_REF_NAME"
@@ -25,12 +29,13 @@ jobs:
           git fetch -q origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::tag is not on main"; exit 1; }
           test -s "Releases/${VERSION}.md" || { echo "::error::Releases/${VERSION}.md missing"; exit 1; }
+          Scripts/stable-guard.sh "$VERSION" "$GITHUB_SHA" || { echo "::error::$TAG is not its newest candidate plus notes"; exit 1; }
           CHANNEL=stable; [[ "$VERSION" == *-rc.* ]] && CHANNEL=beta
           { echo "MTATS_VERSION=$VERSION"; echo "MTATS_BUILD=$(git rev-list --count HEAD)"; echo "MTATS_CHANNEL=$CHANNEL"; } >> "$GITHUB_ENV"
       - name: Gate — tests
         run: Scripts/swift-test.sh && Scripts/tests/run.sh
       - name: Gate — release package and smoke test
-        run: Scripts/package-app.sh -c release && ${{ vars.MTATS_CI_SMOKE_TEST }}
+        run: Scripts/package-app.sh -c release && "$MTATS_CI_SMOKE_TEST"
       - name: Update guard
         run: Scripts/appcast-guard.sh "$MTATS_CHANNEL" "$MTATS_BUILD"
       - name: Import Developer ID
