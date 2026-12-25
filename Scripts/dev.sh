@@ -2,7 +2,7 @@
 # Scripts/dev.sh
 # SPDX-License-Identifier: MIT
 #
-# One-command dev loop: quit the running mtats, rebuild + repackage, relaunch.
+# One-command dev loop: quit the mtats it started before, rebuild + repackage, relaunch.
 #   Scripts/dev.sh           rebuild and relaunch once
 #   Scripts/dev.sh --watch   do that again every time a source file changes
 #   Scripts/dev.sh --test    run the unit tests first (a failure stops the relaunch)
@@ -19,16 +19,19 @@ for arg in "$@"; do
   esac
 done
 
+# Only the copy of this checkout: an installed mtats has the same process name. Escaped, for pkill -f.
+RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.build/mtats\.app/Contents/MacOS/mtats"
+
 WATCHED=(Sources Plugins Scripts Package.swift)
 
 cycle() {
   local started=$SECONDS
   if (( RUN_TESTS )); then
-    swift test --build-system swiftbuild 2>&1 | grep -E "error|failed|Executed [0-9]+ tests, with [1-9]" || true
+    Scripts/swift-test.sh || { echo "[dev] TESTS FAILED — not relaunched" >&2; return 1; }
   fi
   # Quit the old copy before overwriting the bundle it is running from.
-  pkill -x mtats 2>/dev/null || true
-  for _ in {1..20}; do pgrep -x mtats >/dev/null 2>&1 || break; sleep 0.1; done
+  pkill -f "$RUNNING" 2>/dev/null || true
+  for _ in {1..20}; do pgrep -f "$RUNNING" >/dev/null 2>&1 || break; sleep 0.1; done
 
   if Scripts/package-app.sh >/tmp/mtats-dev-build.log 2>&1; then
     open .build/mtats.app
@@ -39,19 +42,19 @@ cycle() {
   fi
 }
 
-cycle
+cycle || (( WATCH )) || exit 1
 (( WATCH )) || exit 0
 
 echo "[dev] watching ${WATCHED[*]} — Ctrl-C to stop"
 if command -v fswatch >/dev/null 2>&1; then
   # --latency batches a burst of saves (editors write several files) into one rebuild.
-  fswatch -o --latency 0.5 -e '\.build' "${WATCHED[@]}" | while read -r _; do cycle; done
+  fswatch -o --latency 0.5 -e '\.build' "${WATCHED[@]}" | while read -r _; do cycle || true; done
 else
   # No fswatch: poll file modification times. Slightly slower to notice, nothing to install.
   stamp() { find "${WATCHED[@]}" -type f \( -name '*.swift' -o -name '*.plist' -o -name '*.sh' \) -exec stat -f '%m' {} + 2>/dev/null | sort -n | tail -1; }
   last=$(stamp)
   while sleep 1; do
     now=$(stamp)
-    if [[ "$now" != "$last" ]]; then last=$now; cycle; last=$(stamp); fi
+    if [[ "$now" != "$last" ]]; then last=$now; cycle || true; last=$(stamp); fi
   done
 fi

@@ -4,38 +4,29 @@ import AppKit
 import Foundation
 import Sparkle
 
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
-
-/// smoke-test.sh asserts plugins actually load — a real, unattended `NSAlert.runModal()`
-/// would hang that script forever the moment any third-party plugin is installed on the
-/// machine running it (as HelloWidget.bundle genuinely is, from Task 11's dogfood proof).
-/// The warning UX itself is covered by code review/this flag's absence in normal use, not by
-/// the smoke test, so bypass it (loudly, to stdout) rather than block.
+/// Scripts/smoke-test.sh runs a copy of the app that has an identifier, and so preferences, of its own.
+/// The flag must never run on the preferences of the real app, whoever passes it.
 let isSmokeTest = CommandLine.arguments.contains { $0.hasPrefix("--smoke-test-exit-after=") }
 if isSmokeTest {
+    guard Bundle.main.bundleIdentifier?.hasSuffix(".smoke") == true else {
+        FileHandle.standardError.write(Data("mtats: --smoke-test-exit-after needs a copy made by Scripts/smoke-copy.sh\n".utf8))
+        exit(64)
+    }
     // stdout is fully buffered (not line-buffered) once redirected to a file/pipe instead of
-    // a terminal — without this, smoke-test.sh's prints above wouldn't reach the log file
+    // a terminal — without this, the prints below wouldn't reach smoke-test.sh's log file
     // until the process actually exits, but the script reads the log while still running.
     setbuf(stdout, nil)
 }
 
-/// The smoke test auto-approves third-party plugins, and the loader persists approvals. In
-/// the real `com.mtats.app` defaults that would silently grant permanent trust the user never
-/// gave, so a smoke run gets its own throwaway domain, wiped at the start of every run (which
-/// also keeps the user's own widget/interval settings from affecting the result).
-let smokeTestDefaultsDomain = "com.mtats.app.smoke-test"
-let defaults: UserDefaults = {
-    guard isSmokeTest else { return .standard }
-    UserDefaults.standard.removePersistentDomain(forName: smokeTestDefaultsDomain)
-    return UserDefaults(suiteName: smokeTestDefaultsDomain)!
-}()
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
 
-StatusItemMigration.run(defaults: defaults)
-let settings = SettingsStore(defaults: defaults)
-let loader = PluginLoader(defaults: defaults)
+StatusItemMigration.run(defaults: .standard)
+let settings = SettingsStore()
+let loader = PluginLoader()
 let builtInDirectory = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Plugins")
-let userDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+/// None in a smoke test: what it loads must not depend on the machine.
+let userDirectory = isSmokeTest ? nil : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("mtats/Plugins")
 
 /// spec §4.2: third-party plugins get a one-time warning naming the signing identity
@@ -43,10 +34,6 @@ let userDirectory = FileManager.default.urls(for: .applicationSupportDirectory, 
 /// whether to proceed: a user who reads "runs with the same access to your Mac as mtats
 /// itself" needs a real way to say no, not just an acknowledgement.
 func warnBeforeFirstThirdPartyLoad(identity: String) -> Bool {
-    guard !isSmokeTest else {
-        print("SMOKE_TEST_AUTO_APPROVED_THIRD_PARTY: \(identity)")
-        return true
-    }
     // This fires before any status item exists — without activating, the alert can open
     // behind other windows and look like a stalled launch.
     NSApp.activate(ignoringOtherApps: true) // plain activate() wouldn't take focus from the frontmost app
@@ -90,8 +77,8 @@ app.delegate = reopenDelegate
 
 // spec §4.2: third-party plugins hot-load without a relaunch. Held at top level so it
 // isn't deallocated (which would stop the FSEventStream) — main.swift has no owner above it.
-let watcher = loader.watchForNewPlugins(in: userDirectory, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) { newWidgets in
-    statusBar.present(widgets: newWidgets)
+let watcher = userDirectory.map {
+    loader.watchForNewPlugins(in: $0, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) { statusBar.present(widgets: $0) }
 }
 
 if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-test-exit-after=") }),

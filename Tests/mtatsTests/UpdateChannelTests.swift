@@ -3,19 +3,17 @@ import XCTest
 @testable import mtats
 
 final class UpdateChannelTests: XCTestCase {
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "mtats.tests.\(UUID())")! }
-
     func test_noChannelSet_usesInfoPlistFeed() {
-        XCTAssertNil(UpdateChannel.feedURLOverride(defaults: defaults()))
+        XCTAssertNil(UpdateChannel.feedURLOverride(defaults: temporaryDefaults()))
     }
 
     func test_betaChannel_overridesToBetaFeed() {
-        let d = defaults(); d.set("beta", forKey: "updateChannel")
+        let d = temporaryDefaults(); d.set("beta", forKey: "updateChannel")
         XCTAssertEqual(UpdateChannel.feedURLOverride(defaults: d), "https://mtats.app/beta/appcast.xml")
     }
 
     func test_unknownChannel_isIgnored() {
-        let d = defaults(); d.set("nightly", forKey: "updateChannel")
+        let d = temporaryDefaults(); d.set("nightly", forKey: "updateChannel")
         XCTAssertNil(UpdateChannel.feedURLOverride(defaults: d))
     }
 
