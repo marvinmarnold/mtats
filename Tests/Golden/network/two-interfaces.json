@@ -1,0 +1,64 @@
+{
+  "input": {
+    "sample": {
+      "interfaces": [
+        {
+          "name": "utun3",
+          "before": {
+            "rx_bytes": 500,
+            "tx_bytes": 500
+          },
+          "after": {
+            "rx_bytes": 510,
+            "tx_bytes": 520
+          }
+        },
+        {
+          "name": "en0",
+          "before": {
+            "rx_bytes": 100,
+            "tx_bytes": 100
+          },
+          "after": {
+            "rx_bytes": 200,
+            "tx_bytes": 300
+          }
+        }
+      ],
+      "seconds": 1,
+      "local_address": null,
+      "lookup": false,
+      "public_address": null
+    }
+  },
+  "menu_bar": [
+    "110.0 B/s  ",
+    "220.0 B/s  "
+  ],
+  "dropdown": [
+    [
+      "Download",
+      "110.0 B/s  "
+    ],
+    [
+      "Upload",
+      "220.0 B/s  "
+    ],
+    [
+      "Local IP",
+      "unavailable"
+    ],
+    [
+      "Public IP",
+      "lookup off"
+    ],
+    [
+      "en0",
+      "300.0 B/s  "
+    ],
+    [
+      "utun3",
+      " 30.0 B/s  "
+    ]
+  ]
+}
