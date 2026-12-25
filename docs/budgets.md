@@ -2,7 +2,7 @@
 
 What the app may cost. Each proposal names the row it spends from, and rows 3 to 19 come on top of row 1. All figures are kernel counters read for the app's own process and averaged over at least 30 s after a 10 s warm-up, on Apple silicon. Wakeups are interrupt wakeups a second.
 
-CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measured on the build that completes phase 2, set after that build has merged and been measured, by a pull request that changes only this file.
+CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measured on the build that completes phase 2 (`docs/plans/phase-2.md`), set after that build has merged and been measured, by a pull request that changes only this file.
 
 ## Rows
 
@@ -26,7 +26,7 @@ CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measu
 | 16 | Desktop widget and Shortcuts actions | Not in the first 90 days. Later: 48 timeline reloads a day, writes to the shared container only on change and 1 per 5 minutes | The system's own budget is 40 to 70 refreshes a day |
 | 17 | Sensors and Bluetooth, later | 5 s or slower; only while its panel is open unless pinned; plus 1 ms/s when pinned | |
 | 18 | Third-party plugins | The same cadence classes; the app times each sample: over 5 ms is logged, over 50 ms three times running suspends the widget | A plugin runs in the app's process and spends its budget |
-| 19 | The local gate | A full local gate holds the build machine for under 180 s; the probe runs in CI | The machine is used for other work too |
+| 19 | The local gate | A full local gate holds the build machine for under 180 s; the probe runs in CI | A slow gate gets skipped |
 
 ## The probe
 
