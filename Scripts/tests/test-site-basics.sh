@@ -52,7 +52,7 @@ PY
   grep -q 'in development' "$page" || broken 'agents.astro: does not say "in development"'
   grep -q '>In development<' "$page" || broken "agents.astro: has no visible label"
   ! grep -qi agents public/sitemap.xml public/robots.txt || broken "sitemap.xml or robots.txt: names the agents page"
-  ! grep -qE "/agents|href=[\"'{\`]+(\./)?agents" src/pages/index.astro src/pages/404.astro || broken "index.astro or 404.astro: links to the agents page"
+  ! grep -qE "/agents|href=[\"'{\`]+(\./)?agents" -r --exclude=agents.astro src || broken "a page or a component other than the draft links to the agents page"
   links=$({ grep -oF 'https://mtats.app/agents' ../README.md || true; } | wc -l)
   [[ $links -eq 1 ]] || broken "README.md: needs the link to the agents page exactly once"
 )
@@ -94,6 +94,7 @@ public/sitemap.xml|s,<urlset,<!-- agents --><urlset,|names the agents page
 public/robots.txt|s,^Allow:.*,# agents,|names the agents page
 src/pages/index.astro|s,</footer>,<a href="/agents">Agents</a></footer>,|links to the agents page
 src/pages/404.astro|s,href="/",href="agents",|links to the agents page
+src/components/MenuBar.astro|s,<svg,<a href="/agents"></a><svg,|links to the agents page
 EDITS
 copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
 copy; rm "$T/site/public/screens/menubar.png"; rejected "index.astro: /screens/menubar.png is not under public/"
