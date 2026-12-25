@@ -27,7 +27,7 @@ for f in "${OURS[@]}"; do
   cat "$T/old" >"$T/mtats.app/Contents/$f"
   rejects "$f is stamped minos 14.0"
 done
-rm -r "$T/mtats.app/Contents/Resources/Plugins/GPUWidget.bundle"
+ditto "$APP" "$T/mtats.app"; rm -r "$T/mtats.app/Contents/Resources/Plugins/GPUWidget.bundle"
 rejects "found 5"
 # A copy for the smoke test can never ship.
 rm -r "$T/mtats.app"; Scripts/smoke-copy.sh "$APP" "$T/mtats.app"
