@@ -4,21 +4,23 @@
 #
 # A short check of mtats on a real Mac by the person sitting at it: docs/session.md. It asks questions that
 # take one key, measures while nobody touches the Mac, and writes one answers file. It reads and measures
-# only: it installs nothing, changes no setting, sends nothing, and needs no password. mtats itself is quit
-# and started again a few times; its layout is chosen with launch arguments, which macOS does not store. At the
-# end, also after Control-C, mtats runs (or not) as it was found, and the file says what was changed.
+# only: it installs nothing, changes no setting, sends nothing, and needs no password. It says before it does it
+# that mtats is quit and started again, that System Settings opens, and that the screen is recorded (only with a
+# y). The layout of mtats is chosen with launch arguments, which macOS does not store. At the end, also after
+# Control-C, mtats runs (or not) as it was found, and the file says what was changed. The answers stay in one
+# folder of this Mac; they are copied to another one only with a y to a question that names it.
 #
 # One file, stock macOS 26 or later only (bash 3.2, osascript, screencapture), so it runs without the repo.
 #
-# --dry-run answers every question with "s" and starts, quits and opens nothing. It does not look at a running
-# mtats either, unless MTATS_SESSION_APP names the copy.
-# MTATS_SESSION_APP    the app to check, for tests (default /Applications/mtats.app)
-# MTATS_SESSION_SHARE  the shared folder that gets a copy of the answers
-# MTATS_SESSION_FILM   "no" leaves the screen recording and the pictures out, for tests
+# --dry-run answers every question with "s". It starts, quits and opens no app, records no screen, takes no
+# picture and copies nothing. It does read this Mac's model and displays, the version and stored settings of the
+# app, the names of running programs and five minutes of the system log, measure the process that draws the menu
+# bar, and write its answers file. It does not look at a running mtats, unless MTATS_SESSION_APP names the copy.
+# MTATS_SESSION_APP  the app to check, for tests (default /Applications/mtats.app)
 #
-# Before a session, a virtual machine that shares a folder with this Mac can keep VM_FILE fresh in a folder of
-# that share (rewritten by rename every few seconds). The script finds the folder by that file, leaves the copy
-# there, and session b uses the file for its shared-folder step.
+# A virtual machine that shares a folder with this Mac can keep VM_FILE in a folder of that share (written by
+# rename). The script offers to copy the answers to the folder of the newest such file, if that was written in the
+# last 14 days, and session b waits for a fresh one in its shared-folder step.
 #
 # No `set -e`: a reading that fails is written down and the session goes on.
 set -uo pipefail
@@ -28,6 +30,7 @@ APP_EXEC="$APP/Contents/MacOS/mtats"
 BUNDLE_ID=$(defaults read "$APP/Contents/Info" CFBundleIdentifier 2>/dev/null || echo com.mtats.app)
 SNAPSHOT_DIR="$HOME/Library/Application Support/mtats/agents"
 VM_FILE=mtats-session-vm.json
+SHARES="/Volumes/My Shared Files" # inside a virtual machine the shares are the folders in here
 # Launch arguments for the two layouts (SettingsStore.compactMenuBar). '<true/>' is a boolean, "YES" is not.
 NORMAL=(-compactMenuBar '<false/>')
 COMPACT=(-compactMenuBar '<true/>')
@@ -79,12 +82,13 @@ redact() {
 # redact:end
 
 say() { printf '%s\n' "$@"; } # one line per argument
+announce() { [[ $DRY == yes ]] || say "$@"; } # what is about to happen; in a dry run it does not
 
 record() { # id, question, expected, answer, measured
   printf '\nstep: %s\nquestion: %s\nexpected: %s\nanswer: %s\nmeasured: %s\n' \
     "$1" "${2:-none}" "${3:-none}" "${4:-none}" "${5:-none}" | redact >> "$OUT"
 }
-attach() { redact | LC_ALL=C cut -c1-300 | sed 's/^/  > /' >> "$OUT"; } # log lines under the last record
+attach() { redact | LC_ALL=C cut -c1-240 | sed 's/^/  > /' >> "$OUT"; } # log lines under the last record
 
 limit() { # seconds, command...: stops a command that hangs, so that the session never does
   local left=$(( $1 * 5 )) pid
@@ -96,6 +100,13 @@ limit() { # seconds, command...: stops a command that hangs, so that the session
     left=$(( left - 1 )); sleep 0.2
   done
   wait "$pid" 2>/dev/null
+}
+stop() { # pid: ask, wait two seconds, insist; fails when it had already ended
+  local i
+  kill "$1" 2>/dev/null || return 1
+  for (( i = 0; i < 8; i++ )); do kill -0 "$1" 2>/dev/null || break; sleep 0.25; done
+  kill -9 "$1" 2>/dev/null; wait "$1" 2>/dev/null
+  return 0
 }
 
 forget_keys() { # typed before the question was there; bash 3.2 cannot read without waiting
@@ -122,6 +133,14 @@ ask_key() { # question [key that Return stands for]
 ask() { # id, expected, question [measured]
   ask_key "$3"
   record "$1" "$3" "$2" "$KEY" "${4:-}"
+}
+which_panel() { # id, expected: one key for each panel until one fits
+  local name found="none of these"
+  for name in Memory CPU Network; do
+    ask_key "Is it the $name panel?"
+    case "$KEY" in y) found="$name"; break ;; s) found="not answered"; break ;; esac
+  done
+  record "$1" "Which panel is it? (Memory, CPU, Network, asked one by one)" "$2" "$KEY" "panel: $found"
 }
 
 # What the shell cannot read, through the script host every Mac has. No Apple event is sent, so macOS asks
@@ -269,32 +288,69 @@ start_app() { # launch arguments; always with `open`, never the binary, so macOS
   open -n -a "$APP" --args -SUEnableAutomaticChecks '<false/>' "$@"
   wait_for_app
 }
-setting() { defaults read "$BUNDLE_ID" "$1" 2>/dev/null || echo unset; }
+stored() { [[ -d "$APP" ]] && defaults read "$BUNDLE_ID" "$@" 2>/dev/null; }
+setting() { stored "$1" || echo unset; }
 settings() {
   local id disabled=""
   for id in cpu gpu ram network; do [[ "$(setting "widget.$id.enabled")" == 0 ]] && disabled+="$id "; done
   echo "compact=$(setting compactMenuBar) interval=$(setting refreshInterval) switched_off=${disabled:-none}"
 }
+SWITCH=on # mtats in System Settings, Menu Bar: "asked" once the person is asked to switch it off, "off" once they did
+switch_reminder() {
+  case "$SWITCH" in
+    off) say "" "mtats is still switched OFF in System Settings, Menu Bar: please switch it on again." ;;
+    asked) say "" "If you switched mtats off in System Settings, Menu Bar, please switch it on again." ;;
+  esac
+}
 restore_app() { # back to how it was found, and the proof in the file
-  local after changed="nothing" running="not running"
+  local after changed="nothing" running="not running" switch="not left off"
   if [[ $APP_CHANGED == yes ]]; then
     changed="mtats was quit and started with launch arguments for the layout, which are not stored"
     quit_app
-    [[ $KEEP_RUNNING == yes ]] && open -a "$APP" && wait_for_app
+    if [[ $KEEP_RUNNING == yes ]]; then
+      open -a "$APP"; wait_for_app
+      [[ -n "$(app_pid)" ]] || { sleep 2; open -a "$APP"; wait_for_app; }
+      [[ -n "$(app_pid)" ]] || say "" "mtats did not start again. Please start it from the Applications folder."
+    fi
   fi
   [[ -n "$(app_pid)" ]] && running="running"
   after=$(settings)
   if [[ "$after" == "$SETTINGS_BEFORE" ]]; then after="the same as before"; else after="differ, not by this script: $after"; fi
-  record app-restored "" "stored settings the same as before" "" "changed: $changed; now: $running; stored settings before: $SETTINGS_BEFORE; after: $after"
+  [[ $SWITCH == off ]] && switch="LEFT OFF"; [[ $SWITCH == asked ]] && switch="perhaps left off"
+  record app-restored "" "stored settings the same as before" "" "changed: $changed; now: $running; switch in System Settings, Menu Bar: $switch; stored settings before: $SETTINGS_BEFORE; after: $after"
+}
+
+SYSTEM_SETTINGS="" # who had it open first: "script" or "person"
+open_system_settings() {
+  local pane=com.apple.MenuBarSettings
+  # The 26 address was seen to work on 26.6; the 27 one is what another app ships, and a wrong one opens General.
+  [[ "$(sw_vers -productVersion)" == 26.* ]] && pane=com.apple.ControlCenter-Settings.extension
+  if pgrep -U "$(id -u)" -x "System Settings" >/dev/null; then SYSTEM_SETTINGS=person
+  else SYSTEM_SETTINGS=script; fi
+  say "" "The script opens System Settings now."; sleep 1
+  open "x-apple.systempreferences:$pane"
+}
+close_system_settings() {
+  local pid
+  if [[ $SYSTEM_SETTINGS == script ]]; then
+    for pid in $(pgrep -U "$(id -u)" -x "System Settings"); do kill "$pid" 2>/dev/null; done
+    say "" "System Settings, which this script opened, is closed."
+  elif [[ $SYSTEM_SETTINGS == person ]]; then say "" "System Settings was open before the session, so it is left open."; fi
+  SYSTEM_SETTINGS=""
 }
 
 menu_bar_host() { # the system process that draws the items: MenuBarAgent from macOS 27, Control Center on 26
   local name pid
   for name in MenuBarAgent ControlCenter; do
-    pid=$(pgrep -x "$name" | head -1)
+    pid=$(pgrep -U "$(id -u)" -x "$name" | head -1)
     [[ -n "$pid" ]] && { echo "$name=$pid"; return; }
   done
   echo "menu-bar-host=0"
+}
+items_on_screen() {
+  if [[ $DRY == yes ]]; then echo "not looked at in a dry run"
+  elif [[ $CAN_RECORD != yes ]]; then echo "not readable without the screen recording permission"
+  else helper 15 items | grep . || echo "none found by name"; fi
 }
 probe() { # id, what is running, process=pid...
   local id="$1" what="$2" out line name pid
@@ -309,7 +365,7 @@ probe() { # id, what is running, process=pid...
     fi
   done
   [[ $DRY == yes ]] && what+=" (dry run: nothing was started or quit, the numbers are of whatever was running)"
-  record "$id" "" "" "" "$what; load $(sysctl -n vm.loadavg | tr -d '{}' | xargs); $(grep . <<<"$out" | paste -s -d '|' - | sed 's/|/ | /g')"
+  record "$id" "" "" "" "$what; mtats items on screen: $(items_on_screen); load $(sysctl -n vm.loadavg | tr -d '{}' | xargs); $(grep . <<<"$out" | paste -s -d '|' - | sed 's/|/ | /g')"
 }
 own() { echo "mtats=$(app_pid | grep . || echo 0)"; }
 
@@ -326,56 +382,86 @@ log_summary() {
   echo "lines=$(grep -c . "$TMP/lines.txt") blocked_list_lines=$(grep -ciE 'block(ed)? ?list' "$TMP/lines.txt")" \
     "compact_item_lines=$(grep -c 'mtats\.compact' "$TMP/lines.txt")"
 }
-log_excerpt() { # what decides whether an item is shown comes first
+log_excerpt() { # a line for each item with its state, and any that says an item is blocked
   {
-    grep -iE 'block(ed)? ?list' "$TMP/lines.txt" | head -20
-    grep -F 'StatusItem' "$TMP/lines.txt" | grep -vE 'Removing|Stopping' | head -30
-    head -20 "$TMP/lines.txt"
-  } | awk '!seen[$0]++' | attach
+    grep -iE 'block(ed)? ?list' "$TMP/lines.txt" | head -3
+    grep -F 'Host properties initialized' "$TMP/lines.txt" | head -8
+  } > "$TMP/excerpt.txt"
+  [[ -s "$TMP/excerpt.txt" ]] || head -3 "$TMP/lines.txt" > "$TMP/excerpt.txt" # another macOS may word it otherwise
+  attach < "$TMP/excerpt.txt"
 }
 
 SHARE=""
-find_share() {
-  local file
-  SHARE="${MTATS_SESSION_SHARE:-}"
-  [[ -z "$SHARE" ]] || return
-  # Inside a virtual machine the shares are the folders under this path; the path itself takes no files.
-  for file in "/Volumes/My Shared Files"/*/"$VM_FILE" "/Volumes/My Shared Files"/*/*/"$VM_FILE"; do
-    [[ -f "$file" ]] && { SHARE="$(dirname "$file")"; return; }
-  done
-  file=$(limit 10 mdfind -name "$VM_FILE" 2>/dev/null | grep "/$VM_FILE\$" | head -1)
-  [[ -f "$file" ]] && SHARE="$(dirname "$file")"
+find_share() { # the folder of the newest VM_FILE, if that was written in the last 14 days
+  local file written newest=$(( $(date +%s) - 14 * 86400 ))
+  SHARE=""
+  while IFS= read -r file; do
+    [[ -f "$file" ]] || continue
+    written=$(stat -f %m "$file") || continue
+    (( written >= newest )) && { newest=$written; SHARE=$(dirname "$file"); }
+  done < <(
+    printf '%s\n' "$SHARES"/*/"$VM_FILE" "$SHARES"/*/*/"$VM_FILE"
+    limit 10 mdfind -name "$VM_FILE" 2>/dev/null | grep "/$VM_FILE\$")
 }
 
-TMP=""; OUT=""; FILES=(); COMPLETE=no
+TMP=""; OUT=""; FILES=(); TTY_MODE=""
+END=""    # "complete" or "stopped early", once the answers file is closed
+COPIED="" # what became of the copy: yes, no, failed, nowhere; empty when it was not offered
 COMPARE_WAS_RUNNING=""; COMPARE_STARTED="" # its path if this script quit it, its process if it started it
-finish() {
-  local pid file copied=no
-  trap - EXIT; trap '' INT TERM HUP
-  IFS=$' \t\n' # Control-C during `IFS= read` leaves it empty in bash 3.2
-  for pid in $(jobs -p); do kill "$pid" 2>/dev/null; done
+stoppable() { trap 'exit 130' INT; trap 'exit 131' QUIT; trap 'exit 143' TERM HUP; }
+unstoppable() { trap '' INT QUIT TERM HUP; }
+
+wrap_up() { # how it ended: stops what still runs, puts everything back and closes the answers file, once
+  local pid
+  [[ -z "$END" ]] || return
+  END="$1"; unstoppable
+  for pid in $(jobs -p); do stop "$pid"; done
   [[ -n "$TMP" ]] && pkill -f "$TMP/" # a measurement or a recording that is still going
   stop_codex
   [[ -n "$SETTINGS_BEFORE" ]] && restore_app
   [[ -n "$COMPARE_WAS_RUNNING" ]] && open -a "$COMPARE_WAS_RUNNING"
   [[ -n "$COMPARE_STARTED" ]] && quit_compared "$COMPARE_STARTED"
-  if [[ -n "$OUT" ]]; then
-    if [[ $COMPLETE == yes ]]; then printf '\nend: complete\n' >> "$OUT"; else printf '\nend: stopped early\n' >> "$OUT"; fi
-    say "" "The answers are in $OUT"
-    if [[ -n "$SHARE" ]]; then
-      copied=yes
-      for file in "$OUT" ${FILES[@]+"${FILES[@]}"}; do cp -n "$file" "$SHARE/" 2>/dev/null || copied=no; done
-    fi
-    if [[ $copied == yes ]]; then say "and in the shared folder. That is all, there is nothing to send."
-    else say "There is no copy in a shared folder. Please drag the files that start with \"$(basename "$OUT" .txt)\" from there to the folder you share with your virtual machine."; fi
-  fi
+  close_system_settings
+  switch_reminder
+  [[ -n "$OUT" ]] && printf '\nend: %s\n' "$END" >> "$OUT"
+}
+offer_copy() { # only with a y, and only when the answers file is complete
+  local file
+  [[ $DRY == no ]] || return 0
+  find_share
+  [[ -n "$SHARE" ]] || { COPIED=nowhere; return; }
+  say "" "The answers are complete, in $OUT" "You can open that file and read it before you answer the last question."
+  ask_key "Copy the answers${FILES[0]+ and the pictures} to $SHARE, where the agents can read them?"
+  [[ $KEY == y ]] || { COPIED=no; return; }
+  unstoppable; COPIED=yes
+  for file in "$OUT" ${FILES[@]+"${FILES[@]}"}; do limit 60 cp -n "$file" "$SHARE/" 2>/dev/null || COPIED=failed; done
+}
+last_words() {
+  local folder names
+  [[ -n "$OUT" ]] || return
+  folder=$(dirname "$OUT"); names=$(basename "$OUT" .txt)
+  if [[ $END == complete ]]; then say "" "The answers are in $OUT"; else say "" "Stopped early. The answers so far are in $OUT"; fi
+  case "$COPIED" in
+    yes) say "They were copied to $SHARE" ;;
+    no) say "Nothing was copied: everything stays in $folder." ;;
+    failed) say "Not everything could be copied to $SHARE. It is all still in $folder, in the files that start with \"$names\"." ;;
+    nowhere) say "Nothing was copied: no folder shared with a virtual machine was found. To hand the answers over, drag the files that start with \"$names\" into that folder." ;;
+    *) say "Nothing was copied." ;;
+  esac
+}
+finish() {
+  trap - EXIT; unstoppable
+  IFS=$' \t\n' # Control-C during `IFS= read` leaves it empty in bash 3.2
+  [[ -n "$TTY_MODE" ]] && stty "$TTY_MODE" <&3 2>/dev/null # and the terminal without an echo
+  wrap_up "stopped early"
+  last_words
   [[ -n "$TMP" ]] && rm -rf "$TMP"
 }
 
 begin() {
-  local name version dir
   if [[ $DRY == no ]]; then
     { exec 3</dev/tty; } 2>/dev/null || { say "Please run this in a Terminal window." >&2; exit 1; }
+    TTY_MODE=$(stty -g <&3)
     if [[ ! -d "$APP" ]]; then
       say "mtats is not in the Applications folder. Drag it there from the disk image, start it, then paste the line again." >&2; exit 1
     fi
@@ -384,16 +470,23 @@ begin() {
     fi
   fi
   TMP=$(mktemp -d) || exit 1
-  trap finish EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP
+  trap finish EXIT; stoppable
   write_helper
+  if [[ $DRY == yes ]]; then say "mtats session $SESSION, dry run: nothing is asked, started, quit, opened or recorded."
+  else
+    say "mtats session $SESSION. Answer with one key: y (yes), n (no) or s (skip). Control-C stops." \
+        "If a key does nothing, click this window first."
+  fi
+}
+open_answers() {
+  local name version dir
   name="mtats-session-$SESSION-$(date +%Y-%m-%d-%H%M%S)"; [[ $DRY == yes ]] && name+="-dry-run"
-  [[ $DRY == yes ]] || say "If macOS asks whether this window may use the Desktop folder, click Allow."
+  announce "" "If macOS asks whether this window may use the Desktop folder, click Allow."
   for dir in "$HOME/Desktop" "$HOME"; do
     [[ -d "$dir" && ! -e "$dir/$name.txt" ]] || continue
     limit 60 touch "$dir/$name.txt" 2>/dev/null && { OUT="$dir/$name.txt"; break; }
   done
   [[ -n "$OUT" ]] || { say "Could not write a file on the Desktop. Please paste the line again." >&2; exit 1; }
-  find_share
   version="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
   {
     echo "mtats session $SESSION | $(sysctl -n hw.model) | $(sysctl -n machdep.cpu.brand_string) | macOS $version | $(helper 15 displays | grep . || echo 'notch: unknown | external displays: unknown')"
@@ -402,7 +495,7 @@ begin() {
 }
 
 precheck() {
-  local where="not installed" pid parent started="not running" beta=off managers pane
+  local where="not installed" pid parent started="not running" beta=off managers
   SETTINGS_BEFORE=$(settings)
   if [[ -d "$APP" ]]; then
     where="version=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null) build=$(defaults read "$APP/Contents/Info" CFBundleVersion 2>/dev/null)"
@@ -423,9 +516,10 @@ precheck() {
     if [[ "$parent" == 1 ]]; then started="running, started by Finder, open or login"; else started="running, started by another program"; fi
     started+=", for $(ps -o etime= -p "$pid" | tr -d ' ')"
   elif [[ $DRY == no ]]; then
+    say "" "mtats is not running, so the script starts it now."
     APP_CHANGED=yes; open -a "$APP"; wait_for_app; sleep 3
     started="was not running, started by this script with open"
-    ask_key "mtats was not running, so the script started it. Shall it stay on after the session?"
+    ask_key "Shall mtats stay on after the session?"
     [[ $KEY == y ]] && KEEP_RUNNING=yes
     started+=", stay on afterwards: $KEEP_RUNNING"
   fi
@@ -433,7 +527,7 @@ precheck() {
 
   # With the beta setting on, this Mac gets every release candidate by itself.
   [[ "$(setting updateChannel)" == beta ]] && beta=on
-  record app-settings "" "beta_updates=on" "" "beta_updates=$beta $SETTINGS_BEFORE items_marked_hidden=$(defaults read "$BUNDLE_ID" 2>/dev/null | grep -cE 'NSStatusItem Visible.* = 0;')"
+  record app-settings "" "beta_updates=on" "" "beta_updates=$beta $SETTINGS_BEFORE items_marked_hidden=$(stored | grep -cE 'NSStatusItem Visible.* = 0;')"
 
   managers=$(ps -axo comm= | sed 's#.*/##' | grep -xE "$MANAGERS" | sort -u | paste -s -d ',' -)
   record menubar-managers "" "none running" "" "${managers:-none running}"
@@ -443,47 +537,55 @@ precheck() {
   [[ -s "$TMP/lines.txt" ]] || head -2 "$TMP/log.txt" | attach
   log_excerpt
 
-  # The 26 address was seen to work on 26.6; the 27 one is what another app ships, and a wrong one opens General.
-  pane=com.apple.MenuBarSettings; [[ "$(sw_vers -productVersion)" == 26.* ]] && pane=com.apple.ControlCenter-Settings.extension
-  [[ $DRY == yes ]] || open "x-apple.systempreferences:$pane"
-  ask menubar-switch y "System Settings is open. Choose Menu Bar on the left and scroll down to the list of apps. Is mtats switched on there?"
+  [[ $DRY == yes ]] || open_system_settings
+  ask menubar-switch y "In System Settings, choose Menu Bar on the left and scroll down to the list of apps. Is mtats switched on there?"
 }
 
-CAN_RECORD=no
+CAN_RECORD=no # the permission of macOS; names of items and pictures need it too
+RECORD=""     # "yes", or why the fourth measurement runs without a recording
 # Records the whole screen until stop_recorder. Stopping it this way leaves no film on the disk. Its own time
 # limit is not used: that counts frames, so on a still screen it never comes.
 RECORDER=""
 start_recorder() { screencapture -x -v "$TMP/film.mov" </dev/null >/dev/null 2>&1 & RECORDER=$!; sleep 3; }
 stop_recorder() { # fails when it was no longer recording
-  local ran=1
-  kill "$RECORDER" 2>/dev/null && ran=0
-  wait "$RECORDER" 2>/dev/null; rm -f "$TMP/film.mov"
+  local ran=0
+  stop "$RECORDER" || ran=1
+  RECORDER=""; rm -f "$TMP/film.mov"
   return $ran
 }
-recording_permission() {
-  [[ "${MTATS_SESSION_FILM:-}" == no ]] && return
+recording_permission() { # first of all, because a new permission needs a new start of Terminal
+  if [[ $DRY == yes ]]; then RECORD="recording skipped: dry run"; return; fi
   CAN_RECORD=$(helper 15 can-record | grep -x yes || echo no)
-  if [[ $CAN_RECORD == no && $DRY == no ]]; then
-    ask_key "macOS does not let this window record the screen. The session works without it, but skips one measurement$([[ $SESSION == b ]] && echo ' and the pictures'). Do you want to allow it now?"
+  if [[ $CAN_RECORD == no ]]; then
+    ask_key "macOS does not let Terminal record the screen. The session works without it, but one measurement then runs without a recording$([[ $SESSION == b ]] && echo ' and no pictures are taken'). Do you want to allow it now?"
     if [[ $KEY == y ]]; then
+      say "" "macOS now asks for it in a window of its own."
       helper 60 ask-record >/dev/null
-      say "Switch this app on under Screen & System Audio Recording, quit it, open it again and paste the line again." \
-          "This run stops here."
+      say "In System Settings, under Screen & System Audio Recording, switch on Terminal. Then quit Terminal, open it again and paste the line again." \
+          "This run stops here. Nothing was recorded and no file was written."
       exit 0
     fi
-  elif [[ $CAN_RECORD == yes && $DRY == no ]]; then
-    # A moment now, while the person is here to answer if macOS asks something again.
-    start_recorder; stop_recorder || CAN_RECORD=no
+    RECORD="recording skipped: no permission"; return
   fi
+  say "" "One measurement near the end shows what mtats costs while the screen is recorded. For it the script records the" \
+    "WHOLE SCREEN, not only mtats, for about $(( WINDOW + 5 )) seconds, while you are asked to leave the Mac alone. Before that it" \
+    "records the whole screen for 3 seconds, right after this question, to see that it works. Each film stays in a" \
+    "temporary folder on this Mac ($TMP) and is deleted when its step ends."
+  ask_key "May it record the whole screen for this? (n or s: it measures without a recording)"
+  if [[ $KEY != y ]]; then RECORD="recording skipped: the person did not want it"; return; fi
+  start_recorder
+  if stop_recorder; then RECORD=yes; say "It works. That film is deleted."
+  else CAN_RECORD=no; RECORD="recording skipped: it did not work when tried"; say "It does not work here, so nothing is recorded."; fi
 }
 
 steps() {
-  local listed
   # The first question comes before the first restart, so that it is about the start the person made.
-  listed=$(helper 15 items); [[ $CAN_RECORD == yes ]] || listed="not readable without the screen recording permission"
-  ask s1-items-appear y "Look at the right end of the menu bar. Do you see mtats there (processor, memory, network)?" "items on screen: ${listed:-none}"
+  ask s1-items-appear y "Look at the right end of the menu bar. Do you see mtats there (processor, memory, network)?" "items on screen: $(items_on_screen)"
   [[ $SESSION == b ]] && ask first-run-window y "When this mtats started for the first time, did a small window ask \"Can you see it in your menu bar?\""
 
+  announce "" "From here on the script quits mtats and starts it again a few times. Its items vanish for a moment each time." \
+    "The first time is now."
+  [[ $DRY == yes ]] || sleep 3
   start_app "${NORMAL[@]}"
   ask s1-separate-items y "mtats was started again in its normal layout. Do you see several separate mtats items?"
   [[ $DRY == yes ]] || { say "Watch them for 15 seconds."; sleep 15; }
@@ -501,20 +603,27 @@ steps() {
   ask compact-visible y "mtats was started again in its compact layout. Do you see one single item with all the numbers?"
   ask s3-compact-click-opens y "Click the memory number in it. Does a panel open?"
   if [[ $SESSION == a ]]; then
-    if [[ $KEY == y ]]; then ask s3-compact-right-panel y "Is it the Memory panel?"
-    else record s3-compact-right-panel "Is it the Memory panel?" y s "not asked, no panel was seen"; fi
+    if [[ $KEY == y ]]; then which_panel s3-compact-right-panel "y, Memory"
+    else record s3-compact-right-panel "Which panel is it?" "y, Memory" s "not asked, no panel was seen"; fi
   fi
   ask s5-compact-return-opens y "Close it, press Control-F8, go to the mtats item, press Return. Does a panel open?"
+  if [[ $SESSION == a ]]; then
+    if [[ $KEY == y ]]; then which_panel s5-compact-return-panel "none, the answer is what is wanted"
+    else record s5-compact-return-panel "Which panel is it?" "none, the answer is what is wanted" s "not asked, no panel was seen"; fi
+  fi
 
+  SWITCH=asked
   ask_key "One switch to try: turn mtats OFF in System Settings, Menu Bar. Press y when it is off, or s to skip this."
   if [[ $KEY == y ]]; then
+    SWITCH=off
     start_app; say "Wait 15 seconds."; sleep 15
     log_lines
     ask s7-switched-off n "mtats was started again. Is any mtats item in the menu bar?" "since the restart: $(log_summary)"
     log_excerpt
     ask s7-switched-on y "Now switch mtats ON again in the same place. Are the items back?"
-    [[ $KEY == y ]] || say "Please make sure that the switch is on again."
+    if [[ $KEY == y ]]; then SWITCH=on; else switch_reminder; fi
   else
+    SWITCH=on
     record s7-switched-off "With mtats switched off in System Settings, Menu Bar, and started again: is any item in the menu bar?" n s
     record s7-switched-on "With mtats switched on again: are the items back?" y s
   fi
@@ -524,12 +633,9 @@ steps() {
 # ask for the limits, wait, close. Only percent used, window length and reset time are kept. The tool asks its
 # own server, as it does when the person uses it; this script reads no sign-in and sends nothing itself.
 stop_codex() { # it ends when its input closes; make sure, also after Control-C
-  local pid i
+  local pid
   pid=$(cat "$TMP/codex.pid" 2>/dev/null) || return
-  kill "$pid" 2>/dev/null
-  for (( i = 0; i < 8; i++ )); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-  kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-  rm -f "$TMP/codex.pid"
+  stop "$pid"; rm -f "$TMP/codex.pid"
 }
 codex_status() {
   local bin="" out="$TMP/codex.txt" candidate pid i
@@ -577,14 +683,14 @@ agent_snapshot() {
   grep -E '^[0-9]{4}-' "$TMP/stream.txt" > "$TMP/lines.txt"
   denied=$(grep -cE "$refusal" "$TMP/lines.txt")
   record agent-snapshot "$question" "y, and denied=0" "$KEY" "files=${#files[@]} newest_age_s=$(( $(date +%s) - $(stat -f %m "$newest") )) newest_bytes=$(stat -f %z "$newest") log_lines=$(grep -c . "$TMP/lines.txt") denied=$denied"
-  grep -E "$refusal" "$TMP/lines.txt" | head -20 | attach
+  grep -E "$refusal" "$TMP/lines.txt" | head -5 | attach
 }
 
 vm_file() {
   local question="Is a virtual machine running on this Mac now, with a folder it shares with the Mac?" start i found="no fresh file within 60 s"
   ask_key "$question"
   if [[ $KEY == y ]]; then
-    [[ -n "$SHARE" ]] || find_share
+    find_share
     if [[ -z "$SHARE" ]]; then found="shared folder not found"
     else
       say "Looking for a file from the virtual machine, up to 60 seconds."
@@ -612,7 +718,7 @@ shot_items() { # name: only when nothing but our items is in the crop
   if [[ "$at" == *,* ]]; then shot "$1" -R "$at"; else SHOTS+="($1 not taken: ${at:-no answer}) "; fi
 }
 captures() {
-  local panel="" i at question="Pictures of mtats only, for its web page: is the top right corner of the screen free of other windows and icons? (n takes no pictures)"
+  local panel="" i at question="Three pictures and a film of ten seconds, of mtats in the menu bar and its panel only, for its web page. They stay next to the answers. Is the top right corner of the screen free of other windows and icons? (n takes none)"
   if [[ $CAN_RECORD == no || $DRY == yes ]]; then
     record captures "$question" "y, three pictures and one film" s "not taken: $([[ $DRY == yes ]] && echo 'dry run' || echo 'no screen recording permission')"; return
   fi
@@ -651,11 +757,18 @@ compare_question() { # one line of the table that is installed and that the pers
 quit_compared() { local pid; for pid in $(pgrep -U "$(id -u)" -x "$1"); do kill "$pid"; done; }
 
 windows() {
-  local host name path process count=3
-  [[ $CAN_RECORD == yes ]] && count=4; [[ -n "$COMPARE" ]] && count=$(( count + 2 ))
+  local host name path process count=4
+  [[ -n "$COMPARE" ]] && count=6
   IFS='|' read -r name path process <<<"$COMPARE"
-  say "" "Hands off for about $(( (count * (WINDOW + SETTLE + 3) + 59) / 60 )) minutes: please do not touch the Mac. Nothing more is asked."
-  caffeinate -d -i -w $$ & # a sleeping display would stop what is measured; ends with this script
+  if [[ $DRY == yes ]]; then say "Four short measurements of what is running now."
+  else
+    say "" "The questions about mtats are over. Hands off for about $(( (count * (WINDOW + SETTLE + 3) + 59) / 60 )) minutes: please do not touch the Mac. mtats is quit and" \
+      "started a few more times, and the display stays on."
+    [[ $RECORD == yes ]] && say "In measurement 4 the WHOLE SCREEN is recorded for about $(( WINDOW + 5 )) seconds, as you allowed. The film is deleted right after."
+    say "You can walk away now. At the end a last question may wait here: whether the answers may be copied."
+    caffeinate -d -i -w $$ & # a sleeping display would stop what is measured; ends with this script
+  fi
+  [[ $SWITCH == on ]] && close_system_settings # else the person still needs it
   if [[ -n "$COMPARE" && -n "$(pgrep -U "$(id -u)" -x "$process")" ]]; then COMPARE_WAS_RUNNING="$path"; quit_compared "$process"; fi
 
   host=$(menu_bar_host)
@@ -665,14 +778,16 @@ windows() {
   probe s6-probe-normal "normal layout" "$(own)" "$host"
   start_app "${COMPACT[@]}"; sleep "$SETTLE"; say "3 of $count"
   probe s6-probe-compact "compact layout" "$(own)" "$host"
-  if [[ $CAN_RECORD == yes ]]; then
-    start_app "${NORMAL[@]}"; sleep "$SETTLE"; say "4 of $count, with a screen recording that is not kept"
+  start_app "${NORMAL[@]}"; sleep "$SETTLE"
+  if [[ $RECORD == yes ]]; then
+    say "4 of $count, the whole screen is recorded"
     start_recorder
     probe s6-probe-recording "normal layout, screen recording on" "$(own)" "$host"
     if stop_recorder; then echo "the recording ran through the whole window"
     else echo "the recording failed, so this window had none"; fi | attach
   else
-    record s6-probe-recording "" "" "" "not run: no screen recording permission"
+    say "4 of $count"
+    probe s6-probe-recording "normal layout, $RECORD" "$(own)" "$host"
   fi
 
   [[ -n "$COMPARE" ]] || return 0
@@ -685,13 +800,16 @@ windows() {
   [[ -n "$COMPARE_STARTED" ]] && quit_compared "$COMPARE_STARTED"; COMPARE_STARTED=""
 }
 
+# main: nothing above does more than read this Mac's names. The test loads it without what follows.
 begin
-say "mtats session $SESSION. Answer with one key: y (yes), n (no) or s (skip). Control-C stops." \
-    "If a key does nothing, click this window first."
-precheck
 recording_permission
+open_answers
+precheck
 steps
 # Everything that needs the person comes before the long measurement, so that they can walk away from it.
 if [[ $SESSION == a ]]; then codex_question; else agent_snapshot; vm_file; captures; compare_question; fi
+ask wrong-key n "Did you press a wrong key anywhere? (y puts a note in the answers)"
 windows
-COMPLETE=yes
+wrap_up complete
+stoppable
+offer_copy
