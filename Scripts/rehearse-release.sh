@@ -6,11 +6,13 @@
 #        rehearse-release.sh build <dir>     the macOS job; leaves its artifacts in <dir>
 #        rehearse-release.sh publish <dir>   the Linux job, from those artifacts
 #        rehearse-release.sh plan            what is done with each step of release.yml
+#        rehearse-release.sh text <job> <step name>    the shell text it runs for a step
 # CI calls the two halves. They commit, tag and write in the checkout they run in, so outside CI only
 # the first form is allowed.
 #
 # The commands are not copied from release.yml: step() runs the text that is in the file. plan() must
 # list every step of the file, so a new or renamed step fails until somebody decides about it here.
+# So does a rehearsed step with something the rehearsal would ignore, such as an if: or a shell:.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORKFLOW="${RELEASE_WORKFLOW:-.github/workflows/release.yml}" # the variable is for tests
@@ -19,7 +21,7 @@ BUILD_JOB=build-sign-notarize
 fail() { echo "rehearsal: $*" >&2; exit 1; }
 
 plan() { cat <<'PLAN'
-build-sign-notarize|uses: actions/checkout|ci.yml does it itself
+build-sign-notarize|uses: actions/checkout|ci.yml does it itself, with the same depth
 build-sign-notarize|run: sudo xcode-select -s "$MTATS_XCODE_PATH"|ci.yml does it itself, with the same value
 build-sign-notarize|Validate tag, derive version|as is; the tag, the notes and main are local to the checkout
 build-sign-notarize|Gate — tests|as is for the candidate; for the stable version only the shell tests that build nothing
@@ -31,12 +33,12 @@ build-sign-notarize|Write notary key|not rehearsable: needs the notary key
 build-sign-notarize|Notarize app|not rehearsable: needs the notary key
 build-sign-notarize|DMG|stand-in: without the lines that sign, notarise and assess the DMG
 build-sign-notarize|Appcast and latest.json|stand-in: a throwaway key, put in the app before it is signed
-build-sign-notarize|uses: actions/upload-artifact|ci.yml does it itself
+build-sign-notarize|uses: actions/upload-artifact|ci.yml uploads an artifact of its own, with both versions; a test pins the path
 build-sign-notarize|Clean up secrets|not rehearsable: there are no secrets to remove
 publish|uses: actions/checkout|ci.yml does it itself
 publish|Channel and version|as is
-publish|uses: actions/download-artifact|ci.yml does it itself
-publish|uses: actions/setup-node|ci.yml does it itself
+publish|uses: actions/download-artifact|ci.yml downloads its own artifact; a test pins the path
+publish|uses: actions/setup-node|ci.yml does it itself, with the same Node version
 publish|Build site with published data|as is
 publish|uses: google-github-actions/auth|not rehearsable: needs the cloud identity
 publish|uses: google-github-actions/setup-gcloud|not rehearsable: needs the cloud identity
@@ -49,9 +51,24 @@ workflow_steps() { # "<job>|<name>" for every step of the workflow; without a na
   awk '/^  [A-Za-z0-9_-]+:$/ { job = substr($1, 1, length($1) - 1) }
     /^      - / { s = substr($0, 9); sub(/^name: /, "", s); if (s ~ /^uses: /) sub(/@.*/, "", s); print job "|" s }' "$WORKFLOW"
 }
+# What step() would ignore in the steps it runs: every key but name:, env: and run:, and a run: that is
+# neither a `|` block nor one line. Also defaults:, which can set a shell and a folder for all of them.
+ignored_lines() {
+  plan | awk '
+    NR == FNR { split($0, row, "|"); if (row[3] ~ /^(as is|stand-in)/) rehearsed[row[1] "|" row[2]]; next }
+    /^(    )?defaults:/ { print }
+    /^  [A-Za-z0-9_-]+:$/ { job = substr($1, 1, length($1) - 1); step = "" }
+    /^      - / { step = job "|" substr($0, 15); key = ""; next }
+    !(step in rehearsed) || /^ *(#|$)/ { next }
+    /^        [^ ]/ { key = $0; if (key !~ /^        (env:|run: \|$|run: [^|>])/) print step ":" key; next }
+    /^         / && key !~ /^        (env:|run: \|$)/ { print step ":" $0 }' - "$WORKFLOW"
+}
 check_plan() {
+  local ignored
   diff <(workflow_steps) <(plan | cut -d'|' -f1,2) >&2 \
     || fail "the steps of $WORKFLOW (<) and plan() (>) differ; decide here what the rehearsal does with each step"
+  ignored=$(ignored_lines)
+  [[ -z "$ignored" ]] || fail "$WORKFLOW has lines that the rehearsal would ignore:"$'\n'"$ignored"
 }
 
 step_text() { # <job> <step name>: the shell text of the step's run: key
@@ -59,7 +76,7 @@ step_text() { # <job> <step name>: the shell text of the step's run: key
     /^  [A-Za-z0-9_-]+:$/ { in_job = ($0 == job) }
     /^      - / { in_step = (in_job && $0 == name); in_run = 0 }
     !in_step { next }
-    in_run && (/^          / || /^$/) { print substr($0, 11); next }
+    in_run && (/^          / || /^ *$/) { print substr($0, 11); next }
     { in_run = 0 }
     /^        run: \|$/ { in_run = 1; next }
     /^        run: / { print substr($0, 14) }' "$WORKFLOW"
@@ -174,6 +191,7 @@ HALF="${1:-}"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 case "$HALF" in
   plan) check_plan; plan ;;
+  text) step_text "${2:-}" "${3:-}" ;;
   build|publish)
     [[ -n "${2:-}" ]] || fail "usage: rehearse-release.sh $HALF <dir>"
     [[ "${GITHUB_ACTIONS:-}" == true || "${REHEARSAL_CLONE:-}" == 1 ]] \
@@ -185,5 +203,5 @@ case "$HALF" in
     [[ -z "$(git status --porcelain)" ]] || echo "rehearsal: uncommitted changes are not rehearsed, only HEAD" >&2
     git clone -q "$PWD" "$W/clone"
     for HALF in build publish; do REHEARSAL_CLONE=1 "$W/clone/Scripts/rehearse-release.sh" $HALF "$W/artifacts"; done ;;
-  *) fail "usage: rehearse-release.sh [build <dir> | publish <dir> | plan]" ;;
+  *) fail "usage: rehearse-release.sh [build <dir> | publish <dir> | plan | text <job> <step>]" ;;
 esac

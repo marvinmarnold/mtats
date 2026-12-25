@@ -12,7 +12,7 @@ fail() { echo "stable-guard: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n "$COMMIT" ]] || { echo "usage: stable-guard.sh <version> <commit>" >&2; exit 2; }
 
 # Highest N, compared as a number: rc.10 comes after rc.9.
-N=$(git tag --list "v$VERSION-rc.*" | sed -nE 's/^.*-rc\.([0-9]+)$/\1/p' | sort -n | tail -1)
+N=$(git tag --list "v$VERSION-rc.*" | sed -nE "s/^v$VERSION-rc\.([0-9]+)$/\1/p" | sort -n | tail -1)
 [[ -n "$N" ]] || fail "no tag v$VERSION-rc.N exists; a stable release is cut from a candidate"
 RC="v$VERSION-rc.$N"
 A=$(git rev-parse --verify "refs/tags/$RC^{commit}"); B=$(git rev-parse --verify "$COMMIT^{commit}")
