@@ -2,7 +2,7 @@
 import XCTest
 @testable import mtats
 
-/// The two rules behind a click on a status item. Times are seconds on the uptime clock.
+/// The rules behind a click on a status item. Times are seconds on the uptime clock.
 final class PanelClickTests: XCTestCase {
     private let cpu = NSObject(), network = NSObject()
 
@@ -29,6 +29,7 @@ final class PanelClickTests: XCTestCase {
 
     func test_mayShow_atTheLimit() {
         XCTAssertTrue(mayShow(cpu, closed: cpu, after: 0.5))
+        XCTAssertFalse(mayShow(cpu, closed: cpu, after: 0.49))
     }
 
     /// The rule's limit: a press held this long shows the panel again.
@@ -49,6 +50,45 @@ final class PanelClickTests: XCTestCase {
     func test_mayShow_compact_sameIndicatorAndNeighbour() {
         XCTAssertFalse(mayShow(network, closed: network, after: 0.1))
         XCTAssertTrue(mayShow(cpu, closed: network, after: 0.1))
+    }
+
+    // MARK: - Is the pointer over the item
+
+    /// The item's window on the main display, with a second display beside it and a third above it.
+    private let window = CGRect(x: 621, y: 986, width: 242, height: 24)
+    private let main = CGRect(x: 0, y: 0, width: 1616, height: 1010)
+    private let beside = CGRect(x: 1616, y: 0, width: 1616, height: 1010)
+    private let above = CGRect(x: 0, y: 1010, width: 1616, height: 1010)
+
+    private func isOver(_ x: CGFloat, _ y: CGFloat, display: CGRect?) -> Bool {
+        PanelClicks.isOver(window, display: display, pointer: CGPoint(x: x, y: y))
+    }
+
+    func test_isOver_onTheItem() {
+        XCTAssertTrue(isOver(700, 998, display: main))
+    }
+
+    func test_isOver_atTheTopEdgeOfTheScreen() {
+        XCTAssertTrue(isOver(700, main.maxY, display: main))
+    }
+
+    func test_isOver_besideTheItemOnTheSameDisplay() {
+        XCTAssertFalse(isOver(500, 998, display: main))
+        XCTAssertFalse(isOver(900, 998, display: main))
+    }
+
+    func test_isOver_onAnotherDisplay_atAnotherX() {
+        XCTAssertTrue(beside.contains(CGPoint(x: 2316, y: 998)))
+        XCTAssertFalse(isOver(2316, 998, display: main))
+    }
+
+    func test_isOver_onAnotherDisplay_atTheItemsX() {
+        XCTAssertTrue(above.contains(CGPoint(x: 700, y: 2008)))
+        XCTAssertFalse(isOver(700, 2008, display: main))
+    }
+
+    func test_isOver_aWindowOnNoDisplay() {
+        XCTAssertFalse(isOver(700, 998, display: nil))
     }
 
     // MARK: - What is under the pointer
