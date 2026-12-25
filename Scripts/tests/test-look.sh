@@ -76,3 +76,10 @@ cat >"$T/ax.json" <<'J'
             {"frame": {"x": 5, "y": 6, "w": 360, "h": 390}, "content": {}}]}
 J
 [[ $($PY Scripts/ci/look.py panel "$T/ax.json") == "CPU / Total  31% (286 x 203 at 1, 2); no text read (360 x 390 at 5, 6)" ]]
+
+# What a second click did: the windows after each change, with the release in between.
+answer() { printf '%s\n' "ms after the press" "$@" >"$T/timeline.txt"; $PY Scripts/ci/look.py answer "$T/timeline.txt"; }
+[[ $(answer "11: 40 1.0" "37: none" "91: button released") == closed ]]
+[[ $(answer "14: none" "89: button released") == closed ]]
+[[ $(answer "11: 40 1.0" "37: none" "91: button released" "106: 40 1.0") == "closed on the press, open again after the release" ]]
+[[ $(answer "8: 55 1.0" "114: button released") == "stayed open" ]]

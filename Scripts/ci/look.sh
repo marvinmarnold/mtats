@@ -83,10 +83,15 @@ press() {
 }
 
 host_log() {
-  local file
-  for file in "$HOME/Library/Group Containers"/*controlcenter*/Library/Preferences/*.plist \
-              "$HOME/Library/Group Containers"/*[mM]enu[bB]ar*/Library/Preferences/*.plist; do
-    if [[ -f "$file" ]]; then limited 10 plutil -p "$file" >"$OUT/data/$1-list-$(basename "$file" .plist).txt" 2>&1 || true; fi
+  local file name
+  # The system's own list of apps allowed in the menu bar (System Settings, Menu Bar).
+  for file in "$HOME/Library/Group Containers"/*/Library/Preferences/*controlcenter*.plist \
+              "$HOME/Library/Group Containers"/*/Library/Preferences/*[mM]enu[bB]ar*.plist; do
+    [[ -f "$file" ]] || continue
+    name=$(basename "$file" .plist)
+    limited 10 plutil -p "$file" >"$OUT/data/$1-list-$name.txt" 2>&1 || true
+    limited 10 plutil -extract trackedApplications raw -o - "$file" 2>/dev/null | base64 -D |
+      plutil -p - >"$OUT/data/$1-allowed-$name.txt" 2>&1 || true
   done
   local ours="eventMessage CONTAINS[c] \"$ID\" OR process == \"${EXE##*/}\""
   local host='process IN {"ControlCenter", "MenuBarAgent", "SystemUIServer"}'
@@ -124,14 +129,14 @@ launch
 SOCKETS=$!
 sleep 20
 look_at 1-normal
-host_log 1-first-launch
 wait "$SOCKETS"
+host_log 1-first-launch
 say ""
-say "Sockets in 60 s from launch: $(grep -c "^mtats" "$OUT/data/sockets.txt" || true) (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process)"
+say "Sockets in 60 s from launch: $(grep -c "^mtats" "$OUT/data/sockets.txt" || true) (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); lines in its log about a connection: $(grep -cE "com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
 probe 2-normal "$PID"
 
 section "Clicks, normal layout"
-say "| Item | Open after the first click | Open after a second click |"
+say "| Item | Open after the first click | A second click |"
 say "|---|---|---|"
 DESKTOP="$((BAR_W / 4)) $((SCREEN_H * 3 / 4))"
 centre() { bc <<<"$1 + $2 / 2"; }
@@ -140,7 +145,7 @@ centre() { bc <<<"$1 + $2 / 2"; }
 click_twice() {
   local first second
   first=$(press "$1-first" "$3" "$4"); second=$(press "$1-second" "${5:-$3}" "${6:-$4}")
-  say "| $2 | $first | $second |"
+  say "| $2 | $first | $($PY "$HERE/look.py" answer "$OUT/data/$1-second-timeline.txt"): $second |"
   # shellcheck disable=SC2086  # two numbers
   if [[ "$second" != nothing ]]; then press "$1-cleared" $DESKTOP >/dev/null; fi
 }
@@ -185,6 +190,10 @@ say ""
 say "$($PY "$HERE/probe.py" summary "$OUT"/probe/*.csv)"
 
 section "What the menu bar host logged on the first launch"
+say "Its list of apps allowed in the menu bar, after that launch:"
+say '```'
+say "$(cat "$OUT"/data/1-first-launch-allowed-*.txt 2>/dev/null | head -60 || true)"
+say '```'
 HOST="$OUT/logs/1-first-launch-host.txt"
 REFUSED='blocked|blocking|block ?list|moving |isAllowed: false|not allowed'
 say "Lines about blocking, moving or not allowing an item: $(grep -ciE "$REFUSED" "$HOST" || true)"

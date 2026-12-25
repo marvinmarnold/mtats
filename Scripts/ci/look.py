@@ -4,6 +4,7 @@
 
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
   look.py panel <ax.json>                                 the app's open panels, or "nothing"
+  look.py answer <timeline.txt>                           what a click did to the panel that was open before it
   look.py drawn <items.tsv> <bar w> <bar h> <before.bmp> <after.bmp>   markdown table and one verdict line
 
 "Drawn" is decided from the picture alone: the app's own word, and the window list's, only say where to look.
@@ -48,6 +49,14 @@ def panel(ax):
         f, seen = p["frame"], texts(p.get("content", {}))
         out.append("%s (%d x %d at %d, %d)" % (" / ".join(seen[:2]) or "no text read", f["w"], f["h"], f["x"], f["y"]))
     return "; ".join(out) or "nothing"
+
+
+def answer(lines):
+    """From `menubar click`: "<ms>: none" or "<ms>: <window> <opacity>, ..." after each change, and the release."""
+    states = [line.split(": ", 1)[1] for line in lines[1:] if not line.endswith("released")]
+    if not states or states[-1] == "none":
+        return "closed"
+    return "closed on the press, open again after the release" if "none" in states else "stayed open"
 
 
 def bitmap(path):
@@ -104,6 +113,8 @@ def read_items(path):
 def main(argv):
     if len(argv) == 2 and argv[0] == "panel":
         print(panel(json.load(open(argv[1]))))
+    elif len(argv) == 2 and argv[0] == "answer":
+        print(answer(open(argv[1]).read().splitlines()))
     elif len(argv) == 4 and argv[0] == "items":
         for label, f, source in items(json.load(open(argv[1])), json.load(open(argv[2])), int(argv[3])):
             print("\t".join([label] + ["%g" % f[k] for k in "xywh"] + [source]))
