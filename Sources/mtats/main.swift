@@ -60,7 +60,7 @@ let updaterController: SPUStandardUpdaterController? =
     UpdateChannel.isEnabled(infoDictionary: Bundle.main.infoDictionary, isSmokeTest: isSmokeTest)
     ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: updaterDelegate, userDriverDelegate: userDriverDelegate)
     : nil
-let updateControls = updaterController.map { UpdateControls(updater: $0.updater) }
+let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder, defaults: .standard) }
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls)
 statusBar.present(widgets: widgets)
 
