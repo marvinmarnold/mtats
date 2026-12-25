@@ -6,7 +6,7 @@ A security problem never goes in a public issue. Report it as [`SECURITY.md`](SE
 
 ## Build and test
 
-Build and test as the [README](README.md#build-from-source) says.
+Build and test as the [README](README.md#build-from-source) says. Before you open a pull request, run `make gate`: `build-test` starts with the same checks.
 
 Start the app with `open` or `Scripts/dev.sh`, never by running its binary from a shell: macOS can then hide its menu bar items. `Scripts/dev.sh` quits the copy it started before from this checkout, packages the app and opens it; with `--watch` it does that again each time a source file changes.
 
