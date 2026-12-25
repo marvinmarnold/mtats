@@ -8,7 +8,7 @@ A security problem never goes in a public issue. Report it as [`SECURITY.md`](SE
 
 Build and test as the [README](README.md#build-from-source) says.
 
-Start the app with `open` or `Scripts/dev.sh`, never by running its binary from a shell: macOS can then hide its menu bar items. `Scripts/dev.sh` quits any running copy of mtats, packages the app and opens it; with `--watch` it does that again each time a source file changes.
+Start the app with `open` or `Scripts/dev.sh`, never by running its binary from a shell: macOS can then hide its menu bar items. `Scripts/dev.sh` quits the copy it started before from this checkout, packages the app and opens it; with `--watch` it does that again each time a source file changes.
 
 ## Pull requests
 
