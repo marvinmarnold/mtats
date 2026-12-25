@@ -16,7 +16,7 @@
       "description": "Shows the limits that Codex reports on this Mac", "release": null },
     { "id": "history", "description": "A panel with the history of a reading", "release": null },
     { "id": "json-widgets", "description": "Widgets described by a JSON file, without code", "release": null },
-    { "id": "homebrew", "description": "Installation with Homebrew", "release": null }
+    { "id": "homebrew", "also": ["Homebrew", "brew install"], "description": "Installation with Homebrew", "release": null }
   ],
   "banned_phrases": ["official", "powered by", "built with", "partner", "certified", "works with", "the only", "the first"],
   "other_products": [

@@ -42,7 +42,7 @@ CI signs from the secrets of the `release` environment, so no release depends on
 
 ## A public repo
 - Nothing private in a commit, pull request, issue or CI log: no install counts, ad plans, spend or contact details. Those live in the private marketing hub (its location is in the global rules; its own rules are in `rules/MARKETING.md` there).
-- What the site and the README may say: `docs/CHARTER.md` (the rules) and `docs/claims.json` (what has shipped). After a site build, `node site/scripts/lint-claims.mjs` checks both pages and README; CI runs it.
+- What the site and the README may say: `docs/CHARTER.md` (the rules) and `docs/claims.json` (what has shipped). After a change to the README or `site/`, run `(cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build && npm test) && node site/scripts/lint-claims.mjs`; build first, as the check reads whatever is in `site/dist`. It is a CI step on purpose, not a part of the gate, so that it can never stop a release.
 - Handoff files are local: `docs/HANDOFF-*.md` is ignored by git and never committed.
 - A Dependabot pull request is a notice, never merged as it is: redo its change on a branch of your own (`git cherry-pick -n` its commit, then commit), open your own pull request and close the bot's.
 - Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits keep the lines they have; history is not rewritten.

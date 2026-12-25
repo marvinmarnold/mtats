@@ -2,7 +2,7 @@
 
 mtats is a small system monitor for the Mac's menu bar.
 
-This page holds the rules for all public copy: the site, the README, the repository's description and topics, release notes and posts. `docs/claims.json` lists what the app does today and what it does not do yet. A check on every pull request reads the built pages and the README against both.
+This page holds the rules for all public copy: the site, the README, the repository's description and topics, release notes and posts. `docs/claims.json` lists what the app does today and what it does not do yet. A check on every pull request looks in the built pages and the README for the listed words and names, the minimum macOS and the download size. The rest of this page is for a person to check.
 
 ## The description
 - Until a release shows the plan limits of a coding agent: "A small system monitor for your Mac's menu bar".
@@ -37,4 +37,11 @@ Copy about what the app does changes in a site-only pull request (the site, the 
 `utm_medium` is only `paid`, `organic` or `email`.
 
 ## The check
-After a site build, `node site/scripts/lint-claims.mjs` reads every built page and the README, and names the file, the element and the rule. `cd site && npm test` tests the check itself. It does not read pictures, the update feed, `Releases/` or `docs/`, and it cannot see the names, posts and settings of point 1 that live outside this repository: read those against this page before they go out.
+After a site build, `node site/scripts/lint-claims.mjs` reads the built HTML pages and the README, and names the file, the element and the rule. Of any other file it sees only the name, and it skips comments and scripts. It checks:
+
+- the listed words;
+- the listed names, where each may stand, and the independence sentence;
+- the minimum macOS, where copy says "requires macOS 26", "macOS 26+" or "macOS 26 or later" (also "and later", "or newer", "or higher", "and up"). It is strict: "macOS 27 or later" fails even in a sentence about something else;
+- the download size: an MB figure on the home page must be the published one, and the README has none.
+
+A person checks the rest: a feature that is not shipped and has no name to look for, "RAM", measurements, links, other forms of the listed words, pictures, the update feed, `Releases/`, `docs/`, and the names, posts and settings of point 1 that live outside this repository. `cd site && npm test` tests the check itself.

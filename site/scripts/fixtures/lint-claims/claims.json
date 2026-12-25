@@ -4,7 +4,8 @@
     { "id": "limits-shipped", "tool": "Shippedtool", "vendor": "Shipvendor", "description": "Shows the limits that Shippedtool reports", "release": "9.0.0" }
   ],
   "not_shipped": [
-    { "id": "limits-later", "tool": "Later Tool", "vendor": "Latervendor", "also": ["Latership"], "description": "Shows the limits that Later Tool reports", "release": null }
+    { "id": "limits-later", "tool": "Later Tool", "vendor": "Latervendor", "also": ["Latership"], "description": "Shows the limits that Later Tool reports", "release": null },
+    { "id": "later-get", "also": ["later-get"], "description": "Installation with later-get", "release": null }
   ],
   "banned_phrases": ["official", "powered by", "built with", "partner", "certified", "works with", "the only", "the first"],
   "other_products": ["Other Monitor", "Gauges"],
