@@ -32,7 +32,7 @@ CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measu
 
 The workflow `hosted-look.yml` measures every pull request and every push to `main`. The job `probe-build` packages the app once on the macOS 27 image, and `probe-macos-26` and `probe-macos-27` start that one build and record it for 60 s. A job fails when the app is above the ceiling, samples less than 80% of its expected ticks, opens the network, or has other plugin bundles loaded than its four. A change that costs wakeups names its row. The launch is `Scripts/ci/probe-app.sh`, the rules are `Scripts/ci/probe-check.py`.
 
-A reading is the median of three runs of one commit on each image at a stated speed, and the higher image counts. To take one of `main`: start three runs with `gh workflow run hosted-look.yml --ref main -f run=probe -f speed=1`, fetch each with `gh run download <run id> --dir <new folder>`, and take the median per image of the `result` lines in the `facts.txt` files (`-f app=v0.1.3` measures a release instead). A run whose `menubar_items` does not fit its layout is not used.
+A reading is the median of three runs of one commit on each image at a stated speed, and the higher image counts. To take one of `main`: start three runs with `gh workflow run hosted-look.yml --ref main -f run=probe -f speed=1`, fetch each with `gh run download <run id> --dir <new folder>`, and take the median per image of the `result` lines in the `facts.txt` files (`-f app=v0.1.3` measures a release instead). A run whose `menubar_items` does not fit its layout (5 in normal, the four indicators and the gear; 1 in compact) is not used.
 
 ## Measured
 
