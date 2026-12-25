@@ -29,6 +29,12 @@ PY
     ! grep -qi noindex "$page" || broken "sitemap.xml: $loc is a noindex page"
   done <<<"$locs"
 
+  # A picture the home page names by its path is a file the site serves.
+  srcs=$(grep -oE 'src="/[^/"][^"]*"' src/pages/index.astro | cut -d'"' -f2) || broken 'index.astro: no src="/..." to check'
+  while read -r src; do
+    [[ -f "public$src" ]] || broken "index.astro: $src is not under public/"
+  done <<<"$srcs"
+
   page=src/pages/404.astro
   [[ -f "$page" ]] || broken "404.astro: missing"
   grep -q '<meta name="robots" content="[^"]*noindex' "$page" || broken "404.astro: not marked noindex"
@@ -62,6 +68,7 @@ public/sitemap.xml|s,<loc>https:,<loc>http:,|is not on https://mtats.app/
 public/sitemap.xml|s,mtats\.app/<,mtats.app/nowhere<,|has no page source
 public/sitemap.xml|s,mtats\.app/<,mtats.app/404<,|is a noindex page
 src/pages/index.astro|s,<head>,<head><meta name="robots" content="noindex" />,|is a noindex page
+src/pages/index.astro|s,src="/,src="./,|no src="/..." to check
 src/pages/404.astro|/name="robots"/d|not marked noindex
 src/pages/404.astro|s,<head>,<head><link rel="stylesheet" href="https://fonts.example/css" />,|names another host
 src/pages/404.astro|s,<head>,<head><script src="//cdn.example/x.js"></script>,|names another host
@@ -71,4 +78,5 @@ src/pages/index.astro|s,https://mtats\.app/,https://www.mtats.app/,|www.mtats.ap
 public/sitemap.xml|s,<urlset,<!-- www.mtats.app --><urlset,|www.mtats.app
 EDITS
 copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
+copy; rm "$T/site/public/screens/menubar.png"; rejected "index.astro: /screens/menubar.png is not under public/"
 exit 0
