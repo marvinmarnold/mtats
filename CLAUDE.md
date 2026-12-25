@@ -1,6 +1,6 @@
 # mtats
 
-A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one dependency (Sparkle). Terms: `CONTEXT.md`. Decisions: `docs/adr/`. This repo is public.
+A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one dependency (Sparkle). Terms: `CONTEXT.md`. Decisions: `docs/adr/`. Plan: `docs/plans/`. This repo is public.
 
 ## Build, test, run
 - The gate, all green before a pull request (the same steps as the CI job `build-test`):
@@ -26,7 +26,7 @@ Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and 
 - A stable release is cut from the newest candidate, one that an installed copy took: the stable tag sits on a later commit and differs from that candidate only by notes under `Releases/` (`git diff --quiet <rc> <stable> -- . ':(exclude)Releases'`). Anything else that merges after a candidate means a new candidate comes first. At most one stable release a day.
 - Until one feed serves both channels (0.1.5), the house install is on the beta feed: its beta setting is removed to take a stable release and put back before the next candidate.
 - After every candidate, check the live feed and see one real update arrive on the house install.
-- The minimum macOS is 26.0, and every place that states it says the same.
+- The minimum macOS is 26.0, and every place that states it must say the same.
 - The CI job name `build-test` is an interface: it is the required check on `main`. Rename it only together with the ruleset.
 
 ## Secrets
