@@ -206,6 +206,28 @@ wait "$SLEEPER" 2>/dev/null || true
 is "$(head -1 "$T/self.csv" | tr -d '\r')" t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb,threads
 is "$(tail -1 "$T/self.csv" | tr -d '\r' | cut -d, -f8)" 1
 
+# The smoke test's CPU check: a recording of 3 s against 50 ms of CPU a second.
+# cpu <ms in each second> [<last second recorded>]
+cpu() {
+  { echo t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb,threads
+    awk -v ms="$1" -v n="${2:-3}" 'BEGIN { for (t = 0; t <= n; t++) printf "%.3f,mtats,42,%.3f,0,0,18.5,5\n", t, 900 + ms * t }'
+  } >"$T/cpu.csv"
+}
+checked() { STATUS=0; OUT=$($PY Scripts/ci/probe.py check "$T/${1:-cpu.csv}" 3 50 2>&1) || STATUS=$?; }
+unread() { checked "${2:-}"; is "$STATUS" 1; has "$OUT" "$1"; }
+cpu 13; checked; is "$STATUS" 0; is "$OUT" 13.00
+cpu 50; checked; is "$STATUS" 0; is "$OUT" 50.00
+cpu 51; unread "CPU 51.00 ms/s exceeds the budget of 50 ms/s"
+unread "no CPU reading" missing.csv
+: >"$T/cpu.csv"; unread "no CPU reading"
+cpu 13 -1; unread "no CPU reading"
+cpu 13 0; unread "cut short: 1 readings"
+cpu 13 2; unread "cut short: 3 readings over 2.0 s"
+cpu 13; echo 3.5,mtats,42 >>"$T/cpu.csv"; unread "no CPU reading"
+cpu 13; sed 's/^1\.000,mtats/1.000,other/' "$T/cpu.csv" >"$T/two.csv"; unread "no one process" two.csv
+grep -qF 'probe.py record 3 "$T/cpu.csv" "mtats=$PID"' Scripts/smoke-test.sh || fail "the smoke test does not record the CPU"
+grep -qF 'probe.py check "$T/cpu.csv" 3 50 2>&1) || fail "$CPU"' Scripts/smoke-test.sh || fail "the smoke test does not fail on its CPU check"
+
 # What counts as the network, the same here as in the smoke test.
 # shellcheck source=Scripts/ci/app.sh
 source Scripts/ci/app.sh
