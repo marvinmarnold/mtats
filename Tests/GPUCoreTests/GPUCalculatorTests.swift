@@ -1,6 +1,5 @@
 // Tests/GPUCoreTests/GPUCalculatorTests.swift
 // SPDX-License-Identifier: MIT
-import AppKit
 import XCTest
 @testable import GPUCore
 
