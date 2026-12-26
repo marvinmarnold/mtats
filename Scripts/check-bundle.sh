@@ -21,7 +21,9 @@ shares_kit() { # <binary> <arch>
   symbols=$(nm -arch "$2" "$1" | xcrun swift-demangle)
   grep -Eq '^[[:space:]]+U protocol descriptor for MTatsPluginKit.PluginEntry$' <<<"$symbols"
 }
-for arch in $(archs "$HOST"); do
+# Assigned first: a `for` list swallows the failure of a command substitution.
+HOST_ARCHS=$(archs "$HOST")
+for arch in $HOST_ARCHS; do
   RPATHS=$(rpaths "$HOST" "$arch")
   [[ "$RPATHS" == "@executable_path/../Frameworks" ]] || fail "Host rpaths must be exactly @executable_path/../Frameworks, got: $RPATHS"
   shares_kit "$HOST" "$arch" || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
