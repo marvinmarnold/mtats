@@ -9,8 +9,26 @@ extension Severity { var color: Color { self == .critical ? .red : self == .warn
 /// An icon by name: one of the host's own, or a system symbol's. A name that cannot be drawn takes no room.
 struct WidgetIcon: View {
     let name: String?
+    var side: CGFloat = 13 // of a drawn glyph; a system symbol takes its size from the font
     var body: some View {
-        if name == "mtats.down" || name == "mtats.up" {
+        if name == "mtats.gpu" {
+            // SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws
+            // one: a card with a fan and a mounting bracket. Strokes use the foreground style, so it tints and
+            // scales with the surrounding text like a symbol would.
+            Canvas { ctx, size in
+                let u = min(size.width, size.height) / 16
+                let stroke = StrokeStyle(lineWidth: 1.15 * u, lineCap: .round, lineJoin: .round)
+                let ink = GraphicsContext.Shading.foreground
+                ctx.stroke(Path(roundedRect: CGRect(x: 1 * u, y: 3.5 * u, width: 14 * u, height: 8 * u), cornerRadius: 1.5 * u), with: ink, style: stroke)
+                ctx.stroke(Path(ellipseIn: CGRect(x: 6.2 * u, y: 5.2 * u, width: 4.6 * u, height: 4.6 * u)), with: ink, style: stroke)
+                ctx.fill(Path(ellipseIn: CGRect(x: 7.7 * u, y: 6.7 * u, width: 1.6 * u, height: 1.6 * u)), with: ink)
+                ctx.stroke(Path { $0.move(to: CGPoint(x: 3 * u, y: 11.5 * u)); $0.addLine(to: CGPoint(x: 3 * u, y: 14 * u)) }, with: ink, style: stroke)
+                ctx.stroke(Path { $0.move(to: CGPoint(x: 5 * u, y: 13.5 * u)); $0.addLine(to: CGPoint(x: 13 * u, y: 13.5 * u)) }, with: ink,
+                           style: StrokeStyle(lineWidth: 1.1 * u, lineCap: .round, dash: [1.2 * u, 1.4 * u]))
+            }
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+        } else if name == "mtats.down" || name == "mtats.up" {
             Image(systemName: name == "mtats.up" ? "arrow.up" : "arrow.down").foregroundStyle(name == "mtats.up" ? .orange : .blue)
         } else if let name, NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
             Image(systemName: name)
@@ -52,7 +70,7 @@ struct PanelFrame<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             if let title {
-                HStack(spacing: 6) { WidgetIcon(name: title.icon); Text(title.name); Spacer() }
+                HStack(spacing: 6) { WidgetIcon(name: title.icon, side: 15); Text(title.name); Spacer() }
                     .font(.headline).padding([.horizontal, .top], 12)
             }
             if let updates { UpdateRow(controls: updates, reminder: updates.reminder).padding(.vertical, 6) }
