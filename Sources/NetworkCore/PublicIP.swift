@@ -4,8 +4,10 @@ import MTatsPluginKit
 
 /// The public IP in Network's dropdown: asked for only from `sample`, when a panel opens, at most once in five minutes.
 final class PublicIP {
-    /// Asks for the address and answers on the main queue.
-    typealias Fetch = (@escaping (String?) -> Void) -> Void
+    /// Asks one service for the address and answers on the main queue.
+    typealias Fetch = (String, @escaping (String?) -> Void) -> Void
+    /// The next attempt asks the first; after a failed one they change places, so a network that blocks one is served.
+    private var services = ["https://api.ipify.org", "https://icanhazip.com"]
     private(set) var address: String?
     private var lastAttempt: Date?
     /// Rises when the lookup is found off, so that an answer still in flight then is dropped.
@@ -19,7 +21,8 @@ final class PublicIP {
         if !context.lookupAllowed { (address, lastAttempt, generation) = (nil, nil, generation + 1) }
         guard context.mayFetch, lastAttempt.map({ context.now.timeIntervalSince($0) >= 300 }) ?? true else { return }
         lastAttempt = context.now
-        fetch { [weak self, generation] answer in
+        fetch(services[0]) { [weak self, generation] answer in
+            if answer == nil { self?.services.reverse() }
             if self?.generation == generation { self?.address = answer }
         }
     }
@@ -31,15 +34,12 @@ final class PublicIP {
         return parts.count == 4 && parts.allSatisfy({ UInt8($0) != nil }) ? trimmed : nil
     }
 
-    /// Tries each service in turn and answers nil if all fail: offline or blocked reads "unavailable".
-    static func ask(_ services: [String] = ["https://api.ipify.org", "https://icanhazip.com"], answer: @escaping (String?) -> Void) {
-        guard let service = services.first, let url = URL(string: service) else { return DispatchQueue.main.async { answer(nil) } }
+    /// One request and no more, whatever comes of it: nothing else may start one. nil reads "unavailable".
+    static func ask(_ service: String, answer: @escaping (String?) -> Void) {
+        guard let url = URL(string: service) else { return answer(nil) }
         URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 5)) { data, response, _ in
-            if (response as? HTTPURLResponse)?.statusCode == 200, let found = data.flatMap({ parse(String(decoding: $0, as: UTF8.self)) }) {
-                DispatchQueue.main.async { answer(found) }
-            } else {
-                ask(Array(services.dropFirst()), answer: answer)
-            }
+            let body = (response as? HTTPURLResponse)?.statusCode == 200 ? data : nil
+            DispatchQueue.main.async { answer(body.flatMap { parse(String(decoding: $0, as: UTF8.self)) }) }
         }.resume()
     }
 }

@@ -10,7 +10,7 @@ final class NetworkWidgetTests: XCTestCase {
     private func widget() -> NetworkWidget {
         NetworkWidget(read: { self.reads += 1; return ("192.0.2.10", self.counters) },
                       names: { self.namings += 1; return ["en0": "Wi-Fi", "en7": "Ethernet"] },
-                      fetch: { _ in XCTFail("no test here asks for the address") })
+                      fetch: { _, _ in XCTFail("no test here asks for the address") })
     }
 
     private func context(_ reason: SampleContext.Reason = .tick, at seconds: TimeInterval, lookup: Bool = false) -> SampleContext {

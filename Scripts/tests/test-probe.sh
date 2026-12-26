@@ -141,11 +141,20 @@ connections 120 >"$T/net.csv"
 refuses "must say helper_pid once" "$T/ten.csv" '/^helper_pid /d'
 
 # The ten minutes with the lookup on.
-printf '%s\n' 'version 0.2.0' 'pid 42' 'helper_pid 77' 'record_seconds 640' 'alive_seconds 600' >"$T/quiet.txt"
+printf '%s\n' 'version 0.2.0' 'pid 42' 'helper_pid 77' 'record_seconds 640' 'alive_seconds 600' \
+  'ticks_reported 300' 'bundle /tmp/a/mtats.app/Contents/Resources/Plugins/NetworkWidget.bundle/x' >"$T/quiet.txt"
 quiet() { STATUS=0; OUT=$($PY Scripts/ci/probe-check.py --quiet "$T/${1:-quiet.txt}" "$T/quiet.csv" 2>&1) || STATUS=$?; }
 connections 640 >"$T/quiet.csv"; quiet; is "$STATUS" 0; has "$OUT" PASS
 connections 640 'mtats.42,4096,512,' >"$T/quiet.csv"; quiet; is "$STATUS" 1; has "$OUT" "the app made a connection"
 connections 640 | grep -v '^request' >"$T/quiet.csv"; quiet; is "$STATUS" 1; has "$OUT" "does not show the helper's request"
+connections 640 >"$T/quiet.csv"
+sed 's/^ticks_reported .*/ticks_reported 240/' "$T/quiet.txt" >"$T/slow.txt"; quiet slow.txt; is "$STATUS" 0
+sed 's/^ticks_reported .*/ticks_reported 200/' "$T/quiet.txt" >"$T/slow.txt"; quiet slow.txt; is "$STATUS" 1; has "$OUT" "200 ticks seen, under 80% of the 300 expected"
+grep -v '^ticks' "$T/quiet.txt" >"$T/still.txt"; quiet still.txt; is "$STATUS" 1; has "$OUT" "holds no tick count"
+grep -v '^bundle' "$T/quiet.txt" >"$T/unloaded.txt"; quiet unloaded.txt; is "$STATUS" 1; has "$OUT" "Network's widget was not loaded"
+# A release from before the tick count still fails for its connection, named first.
+connections 640 'mtats.42,4096,512,' >"$T/quiet.csv"; quiet still.txt; is "$STATUS" 1
+has "$(grep -m1 '^FAIL: ' <<<"$OUT")" "the app made a connection"
 connections 640 >"$T/quiet.csv"
 grep -v '^alive' "$T/quiet.txt" >"$T/dead.txt"; quiet dead.txt; is "$STATUS" 1; has "$OUT" "must say alive_seconds once"
 sed 's/^alive_seconds .*/alive_seconds 60/' "$T/quiet.txt" >"$T/short.txt"; quiet short.txt; is "$STATUS" 1; has "$OUT" "watched for 60 s, not 600"

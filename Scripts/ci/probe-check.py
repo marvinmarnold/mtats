@@ -25,6 +25,7 @@ MENU_BAR = ("MenuBarAgent", "ControlCenter")  # macOS 27, then macOS 26
 TICK_SHARE = 0.8
 LOOKS = 7  # listings during the window, besides the one at its end
 QUIET_SECONDS = 600
+QUIET_INTERVAL = 2  # seconds between samples with no stored speed
 
 
 class Unusable(Exception):
@@ -131,7 +132,16 @@ def quiet(facts_path, net_path):
     if whole(facts, "record_seconds") < alive:
         raise Unusable("the recording is shorter than the time the app was watched")
     table = [("version", one(facts, "version")), ("seconds watched, the lookup on and no panel opened", str(alive))]
-    return table, [], connections(net_path, facts)
+    failures = connections(net_path, facts)  # first: it is what the job is about
+    counted = facts.get("ticks_reported", [])
+    if len(counted) != 1 or not counted[0].isdigit():
+        failures.append("the recording holds no tick count of the app")
+    else:
+        table.append(("ticks seen / expected", "%s / %d" % (counted[0], alive / QUIET_INTERVAL)))
+        failures += [problem for problem in [ticks(int(counted[0]), alive / QUIET_INTERVAL)] if problem]
+    if not any("/NetworkWidget.bundle/" in loaded for loaded in facts.get("bundle", [])):
+        failures.append("Network's widget was not loaded")
+    return table, [], failures
 
 
 def check(csv_path, facts_path, budgets_path, after_path=None):

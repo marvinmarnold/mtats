@@ -15,7 +15,7 @@ public final class NetworkWidget: MTatsWidget {
 
     public convenience init() { self.init(read: Interfaces.read, names: Interfaces.systemNames) }
     init(read: @escaping () -> (localAddress: String?, counters: Counters), names: @escaping () -> [String: String],
-         fetch: @escaping PublicIP.Fetch = { PublicIP.ask(answer: $0) }) {
+         fetch: @escaping PublicIP.Fetch = { PublicIP.ask($0, answer: $1) }) {
         (self.read, self.names, publicIP) = (read, names, PublicIP(fetch: fetch))
     }
 
