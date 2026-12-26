@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2/press" "$2/places" "$2/address"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-PARTS=${PARTS:-startover}
+PARTS=${PARTS:-hidden}
 
 say() { printf '%s\n' "$*" | tee -a "$OUT/results.md"; }
 xcrun swiftc -O "$HERE/exp-standin.swift" -o "$T/standin" || exit 1
@@ -237,6 +237,82 @@ if [[ " $PARTS " == *" places "* ]]; then
   say "Keys, round 1:"
   say '```'
   say "$(for f in "$dir"/*-1-[123].log; do echo "== ${f##*/}"; grep ' keys \| command ' "$f" | cut -c1-600; done)"
+  say '```'
+fi
+
+# ---- the stored-hidden compact item, and way C with changes and quits 0.1 s apart ----
+if [[ " $PARTS " == *" hidden "* ]]; then
+  dir="$OUT/hidden"; mkdir -p "$dir"; order="$dir/order.txt"
+  ALL="A B C D E"; PLACES="A=700 B=610 C=520 D=430 E=340"
+  bundle Hkeep test.exp.hidden.keep C; bundle Hdrop test.exp.hidden.drop Cdrop
+  for b in over overc quit quitc; do bundle "W$b" "test.exp.way.$b" C; done
+  fresh() { # <identifier> <name=position>...
+    local id="$1" p; shift
+    defaults delete "$id" >/dev/null 2>&1
+    for p in "$@"; do defaults write "$id" "NSStatusItem Preferred Position ${p%=*}" -float "${p#*=}"; done
+  }
+  begin() { log="$dir/$app-$round-$1.log"; start "$app" "$log" script; sleep 0.8; }
+  gone() {
+    local n
+    for n in $(seq 15); do pgrep -x "$app" >/dev/null || break; sleep 0.2; done
+    sleep 1.5
+    pkill -x "$app" && { echo "$round $app still or again running" >>"$dir/relaunch.txt"; sleep 1; }
+  }
+  end_app() { stop "$PID"; gone; }
+  see() { sleep 1.2; echo "$round $app $1 $(read_order "$PID")" >>"$order"; }
+  kept() { # <identifier> <step>: are the five widget places still the ones written?
+    defaults export "$1" - | /usr/bin/python3 -I -c 'import plistlib,sys
+d = plistlib.loads(sys.stdin.buffer.read())
+want = dict(A=700, B=610, C=520, D=430, E=340)
+bad = [f"{k}={d.get(chr(32).join(["NSStatusItem", "Preferred", "Position", k]))}" for k, v in want.items() if d.get("NSStatusItem Preferred Position " + k) != v]
+print("places kept" if not bad else "places WRONG " + " ".join(bad))' | sed "s/^/$round $app $2 /" >>"$order"
+  }
+  for round in $(seq 10); do
+    ((SECONDS < 1500)) || { say "hidden: out of time before round $round"; break; }
+    for v in keep drop; do
+      app="H$v"; id="test.exp.hidden.$v"
+      # shellcheck disable=SC2086
+      fresh "$id" M=800 $PLACES N=270
+      begin 1; cmd "$PID" "$log" "make M $ALL N Z"; sleep 1; cmd "$PID" "$log" "hide Z"; see 1-as-0.2; end_app
+      defaults export "$id" - >"$dir/$app-$round-stored.plist"
+      begin 2; cmd "$PID" "$log" "make M $ALL N"; see 2-separate
+      cmd "$PID" "$log" "layout compact"; see 3-compact; cmd "$PID" "$log" "keys end"; sleep 0.3; end_app
+      begin 3; cmd "$PID" "$log" "make M Z N"; see 4-next-start; end_app
+    done
+    for v in over overc quit quitc; do
+      app="W$v"; id="test.exp.way.$v"
+      # shellcheck disable=SC2086
+      fresh "$id" $PLACES
+      case $v in
+        over)
+          begin 1; cmd "$PID" "$log" "make $ALL"; see 1-start
+          cmd "$PID" "$log" "layout compact" "then 0.1" "layout separate"; see 2-two-changes; kept "$id" 2; end_app
+          begin 2; cmd "$PID" "$log" "make $ALL"; see 3-next-start; kept "$id" 3; end_app ;;
+        overc)
+          begin 1; cmd "$PID" "$log" "make Z"; see 1-start
+          cmd "$PID" "$log" "layout separate" "then 0.1" "layout compact"; see 2-two-changes; kept "$id" 2
+          cmd "$PID" "$log" "layout separate"; see 3-then-separate; kept "$id" 3; end_app
+          begin 2; cmd "$PID" "$log" "make $ALL"; see 4-next-start; kept "$id" 4; end_app ;;
+        quit)
+          begin 1; cmd "$PID" "$log" "make $ALL"; see 1-start
+          cmd "$PID" "$log" "layout compact" "then 0.1" quit; gone; kept "$id" 2
+          begin 2; cmd "$PID" "$log" "make Z"; see 3-start-compact
+          cmd "$PID" "$log" "layout separate"; see 4-separate; kept "$id" 4; end_app ;;
+        quitc)
+          begin 1; cmd "$PID" "$log" "make Z"; see 1-start
+          cmd "$PID" "$log" "layout separate" "then 0.1" quit; gone; kept "$id" 2
+          begin 2; cmd "$PID" "$log" "make $ALL"; see 3-start-separate; kept "$id" 3; end_app ;;
+      esac
+    done
+  done
+  say "app, step, order on the bar left to right (M, N: markers; Z: compact); count first; after $SECONDS s"
+  say '```'
+  say "$(sed 's/^[0-9]* //' "$order" | sort | uniq -c)"
+  say '```'
+  say "Still or again running after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
+  say "Keys, round 1:"
+  say '```'
+  say "$(for f in "$dir"/H*-1-[12].log "$dir"/W*-1-1.log; do echo "== ${f##*/}"; grep ' keys \| command ' "$f" | cut -c1-700; done)"
   say '```'
 fi
 

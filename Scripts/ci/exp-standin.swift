@@ -247,6 +247,15 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func layout(compact: Bool) {
         let wanted = compact ? ["Z"] : ["A", "B", "C", "D", "E"]
         let show = { [unowned self] in
+            // The sketch's line: a compact item with no saved place takes that of the rightmost widget item.
+            let key = "NSStatusItem Preferred Position "
+            if compact, variant.hasPrefix("C"), named["Z"] == nil {
+                if saved()[key + "Z"] == nil, let right = ["A", "B", "C", "D", "E"].compactMap({ saved()[key + $0] as? Double }).min() {
+                    UserDefaults.standard.set(right, forKey: key + "Z")
+                }
+                if variant == "Cdrop" { UserDefaults.standard.removeObject(forKey: "NSStatusItem Visible Z") }
+                keys("before making Z")
+            }
             for name in wanted { (named[name] ?? make(name)).isVisible = true }
             log("shown \(wanted.joined())")
             keys("shown")
@@ -266,9 +275,11 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if variant == "D" { for name in wanted where named[name] == nil { make(name) } }
         } else {
             log("gone")
-            items.forEach(NSStatusBar.system.removeStatusItem)
-            items = []
-            named = [:]
+            for (name, item) in named where name != "M" && name != "N" { // M, N stand for other apps' items
+                NSStatusBar.system.removeStatusItem(item)
+                items.removeAll { $0 === item }
+                named[name] = nil
+            }
         }
         keys("off the bar, \(pending.count) pending")
         pendingTimer?.invalidate()
