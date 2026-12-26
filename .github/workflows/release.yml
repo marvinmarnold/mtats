@@ -10,11 +10,12 @@ permissions:
   contents: read
 jobs:
   build-sign-notarize:
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: release
-    # The runner and the Xcode path are the same in ci.yml (Scripts/tests/test-ci-settings.sh).
+    # The runner and the Xcode path are the same in ci.yml (Scripts/tests/test-ci-settings.sh). The linker of
+    # that Xcode is in Scripts/linker-version.txt: the two move together.
     env:
-      MTATS_XCODE_PATH: /Applications/Xcode_26.6.0.app
+      MTATS_XCODE_PATH: /Applications/Xcode_27.1.0.app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

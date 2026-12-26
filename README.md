@@ -20,11 +20,11 @@ mtats has no telemetry, no crash reporting and no accounts; what it sends, and t
 
 ## Build from source
 
-You need Xcode 26.6 or later. Build, run the tests, package the app as a debug build, then start it:
+You need Xcode 27.1 or later. Build, run the tests, package the app as a debug build, then start it:
 
 ```
-swift build --build-system swiftbuild
-Scripts/swift-test.sh
+swift build
+swift test
 Scripts/package-app.sh
 open -n .build/mtats.app
 ```

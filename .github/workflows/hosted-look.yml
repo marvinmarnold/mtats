@@ -83,7 +83,9 @@ jobs:
           persist-credentials: false
       - name: Build
         if: ${{ !inputs.app }}
+        # The Xcode of ci.yml, not the image's default: check-bundle.sh pins its linker.
         run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.0.app
           Scripts/package-app.sh -c release
           Scripts/check-bundle.sh .build/mtats.app --release --signed --sparkle
       - name: Fetch the released app instead

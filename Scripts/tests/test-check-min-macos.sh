@@ -51,4 +51,34 @@ rejects "no minimum macOS (x86_64)" "$(two arm64 x86_64-none)"
 rejects "not a Mach-O file" "$T/main.c"
 rejects "not a Mach-O file" "$T/missing"
 rejects "usage"
+
+# --release, for what ships: the SDK stamp is the minimum and nothing newer, and the linker is the pinned one.
+LINKER=$(<Scripts/linker-version.txt)
+stamp() { # <sdk> <ld version, or - for none> <out> <in>
+  local tool=(); [[ "$2" == - ]] || tool=(-tool ld "$2")
+  vtool -set-build-version macos "$MIN_MACOS" "$1" ${tool[@]+"${tool[@]}"} -replace -output "$3" "$4" 2>/dev/null
+}
+# vtool edits linked binaries only, so both slices are linked here.
+clang -target "x86_64-apple-macosx$MIN_MACOS" -o "$T/good-x86_64" "$T/main.c"
+stamp "$MIN_MACOS" "$LINKER" "$T/pinned" "$T/good"
+stamp "$MIN_MACOS" "$LINKER" "$T/pinned-x86_64" "$T/good-x86_64"
+stamp 27.0 "$LINKER" "$T/newsdk" "$T/good"
+stamp 27.0 "$LINKER" "$T/newsdk-x86_64" "$T/good-x86_64"
+stamp "$MIN_MACOS" 1267.0 "$T/oldld" "$T/good"
+stamp "$MIN_MACOS" 1267.0 "$T/oldld-x86_64" "$T/good-x86_64"
+stamp "$MIN_MACOS" - "$T/nold" "$T/good"
+vtool -show-build "$T/pinned" | grep -q "version $LINKER\$" || fail "the fixture does not name the pinned linker"
+
+accepts --release "$T/pinned"
+rejects "sdk 27.0 (arm64), not $MIN_MACOS" --release "$T/newsdk"
+rejects "linked by ld 1267.0 (arm64), not $LINKER" --release "$T/oldld"
+rejects "linked by ld (none named) (arm64), not $LINKER" --release "$T/nold"
+rejects "sdk 27.0 (arm64), not $MIN_MACOS" --release "$T/pinned" "$T/newsdk"
+rejects "sdk 27.0 (x86_64), not $MIN_MACOS" --release "$(two pinned newsdk-x86_64)"
+rejects "linked by ld 1267.0 (x86_64), not $LINKER" --release "$(two pinned oldld-x86_64)"
+rejects "linked by ld 1267.0 (arm64), not $LINKER" --release "$(two oldld pinned-x86_64)"
+rejects "built for x86_64 arm64, not arm64 alone" --release "$(two pinned pinned-x86_64)"
+rejects "usage" --release
+# Without --release neither is asked for: a debug build may come from another Xcode.
+accepts "$T/newsdk" "$T/oldld" "$T/nold"
 exit 0

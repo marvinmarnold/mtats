@@ -14,10 +14,10 @@ permissions:
 jobs:
   build-test:
     # The runner and the Xcode path are the same in release.yml, which runs only on a tag
-    # (Scripts/tests/test-ci-settings.sh).
-    runs-on: macos-26
+    # (Scripts/tests/test-ci-settings.sh). Scripts/linker-version.txt holds that Xcode's linker: the two move together.
+    runs-on: xcode-27
     env:
-      MTATS_XCODE_PATH: /Applications/Xcode_26.6.0.app
+      MTATS_XCODE_PATH: /Applications/Xcode_27.1.0.app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
