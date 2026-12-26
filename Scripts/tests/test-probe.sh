@@ -243,4 +243,4 @@ grep -qF "inputs.speed || '2 1'" "$W" || fail "a pull request records both speed
 is "$(grep -ciE 'secrets|environment:|pull_request_target' "$W")" 0
 is "$(grep -c 'permissions:' "$W")" 1
 is "$(grep -A2 '^permissions:$' "$W")" $'permissions:\n  contents: read\njobs:'
-is "$(grep 'uses:' "$W" | grep -cvE 'uses: [a-z-]+/[a-z-]+@[0-9a-f]{40} # v[0-9]+$')" 0
+is "$(grep 'uses:' "$W" | grep -cvE 'uses: [a-z-]+/[a-z-]+@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$')" 0
