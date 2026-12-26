@@ -53,7 +53,7 @@ if widgets.isEmpty {
     // held by Scripts/check-bundle.sh). A plain `swift build` shares the kit but assembles no bundle.
     FileHandle.standardError.write("mtats: loaded zero widgets — the built-in widgets are bundles inside the app: build it with Scripts/package-app.sh (see ADR-0005).\n".data(using: .utf8)!)
 }
-// Held at top level for the process lifetime, like `watcher`.
+// Held at top level for the process lifetime.
 let updaterDelegate = UpdaterDelegate(defaults: .standard)
 let userDriverDelegate = UserDriverDelegate()
 let updaterController: SPUStandardUpdaterController? =
@@ -75,12 +75,6 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
 }
 let reopenDelegate = ReopenDelegate()
 app.delegate = reopenDelegate
-
-// spec §4.2: third-party plugins hot-load without a relaunch. Held at top level so it
-// isn't deallocated (which would stop the FSEventStream) — main.swift has no owner above it.
-let watcher = userDirectory.map {
-    loader.watchForNewPlugins(in: $0, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) { statusBar.present(widgets: $0) }
-}
 
 if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-test-exit-after=") }),
    let seconds = Double(CommandLine.arguments[index].split(separator: "=")[1]) {

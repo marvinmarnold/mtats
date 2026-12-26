@@ -48,9 +48,9 @@ public final class StatusBarController: NSObject {
         super.init()
     }
 
-    /// Call again with an expanded widget list (e.g. after the FSEvents watcher in
-    /// PluginLoader reports a newly-installed third-party plugin) — existing items for
-    /// widgets already presented are left alone; only genuinely new widgets get a new item.
+    /// Gives each widget not presented yet its status item. A further call with an
+    /// expanded widget list leaves the existing items for widgets already presented
+    /// alone; only genuinely new widgets get a new item.
     public func present(widgets: [MTatsWidget]) {
         let alreadyPresentedIDs = Set(self.widgets.map(\.id))
         let newWidgets = widgets.filter { !alreadyPresentedIDs.contains($0.id) }
@@ -107,9 +107,6 @@ public final class StatusBarController: NSObject {
 
         if settingsItem == nil { presentSettingsMenuItem(); startVisibilityMonitor() }
         refreshLayout()
-        // An already-open Settings window captured the old widget list; rebuild it so a
-        // hot-loaded plugin gets its toggle immediately.
-        settingsWindow?.contentView = NSHostingView(rootView: makeSettingsView())
     }
 
     /// spec §6: disabling a Widget must make it disappear from the menu bar, not just stop
