@@ -23,21 +23,34 @@ HOST="$APP/Contents/MacOS/mtats"
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
 ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
 otool -L "$HOST" | grep -q "@rpath/libMTatsPluginKit.dylib" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
-RPATHS=$(otool -l "$HOST" | awk '/LC_RPATH/{getline; getline; print $2}')
-[[ "$RPATHS" == "@executable_path/../Frameworks" ]] || fail "Host rpaths must be exactly @executable_path/../Frameworks, got: $RPATHS"
-# Captured first: `grep -q` closing the pipe early would SIGPIPE nm and fail under pipefail.
-SYMBOLS=$(nm "$HOST" | xcrun swift-demangle)
-grep -Eq '^[[:space:]]+U protocol descriptor for MTatsPluginKit.PluginEntry$' <<<"$SYMBOLS" \
-  || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
+source Scripts/lib-binary.sh
+# Assigned first: a `for` list swallows the failure of a command substitution.
+HOST_ARCHS=$(archs "$HOST")
+for arch in $HOST_ARCHS; do
+  RPATHS=$(rpaths "$HOST" "$arch")
+  [[ "$RPATHS" == "@executable_path/../Frameworks" ]] || fail "Host rpaths must be exactly @executable_path/../Frameworks, got: $RPATHS"
+  shares_kit "$HOST" "$arch" || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
+done
 # Ours, not Sparkle's: the Host, the kit and the four widgets.
 OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
 for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
-  bin="$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")"
-  if (( RELEASE )); then otool -l "$bin" | grep -A2 LC_RPATH | grep -q '/debug' && fail "$(basename "$b") ships a dev rpath"; fi
-  OURS+=("$bin")
+  OURS+=("$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 done
 (( ${#OURS[@]} == 6 )) || fail "expected six binaries of our own (the Host, the kit, four widgets), found ${#OURS[@]}"
-Scripts/check-min-macos.sh "${OURS[@]}" || fail "a binary is built for another minimum macOS than Scripts/min-macos.txt states"
+Scripts/check-min-macos.sh "${OURS[@]}" || fail "a binary is not built as Scripts/min-macos.txt and ADR-0003 state"
+# No load path into a build or toolchain folder, in any of the six.
+for bin in "${OURS[@]}"; do
+  for arch in $(archs "$bin"); do
+    # Read first, filtered after: a filter that finds nothing may end in failure, a failed otool may not.
+    paths=$(rpaths "$bin" "$arch") || fail "otool cannot read the load paths of $bin"
+    libs=$(otool -arch "$arch" -L "$bin") || fail "otool cannot read the libraries of $bin"
+    ABSOLUTE=$( { grep -vx /usr/lib/swift <<<"$paths"; awk 'NR > 1 { print $1 }' <<<"$libs" | grep -vE '^(/usr/lib/|/System/Library/)'; } | grep '^/' || true)
+    [[ -z "$ABSOLUTE" ]] || fail "$bin has an absolute load path: $ABSOLUTE"
+  done
+done
+for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
+  Scripts/check-widget.sh "$b" || fail "$(basename "$b") would not load as the Host loads it"
+done
 [[ -f "$APP/Contents/Resources/AppIcon.icns" ]] || fail "AppIcon.icns missing from Contents/Resources"
 PB=/usr/libexec/PlistBuddy
 [[ "$($PB -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == com.mtats.app ]] || fail "CFBundleIdentifier must be com.mtats.app"

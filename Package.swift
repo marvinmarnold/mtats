@@ -2,33 +2,38 @@
 // SPDX-License-Identifier: MIT
 import PackageDescription
 
+let kit: Target.Dependency = .product(name: "MTatsPluginKit", package: "MTatsPluginKit")
+
 let package = Package(
     name: "mtats",
     platforms: [.macOS("26.0")],
     products: [
-        .library(name: "MTatsPluginKit", type: .dynamic, targets: ["MTatsPluginKit"]),
-        .library(name: "CPUCore", targets: ["CPUCore"]),
-        .library(name: "RAMCore", targets: ["RAMCore"]),
-        .library(name: "NetworkCore", targets: ["NetworkCore"]),
-        .library(name: "GPUCore", targets: ["GPUCore"]),
+        .library(name: "CPUWidget", type: .dynamic, targets: ["CPUWidget"]),
+        .library(name: "RAMWidget", type: .dynamic, targets: ["RAMWidget"]),
+        .library(name: "NetworkWidget", type: .dynamic, targets: ["NetworkWidget"]),
+        .library(name: "GPUWidget", type: .dynamic, targets: ["GPUWidget"]),
         .executable(name: "mtats", targets: ["mtats"]),
     ],
+    dependencies: [.package(path: "Sources/MTatsPluginKit")],
     targets: [
-        .target(name: "MTatsPluginKit"),
-        .target(name: "CPUCore", dependencies: ["MTatsPluginKit"]),
+        .target(name: "CPUCore", dependencies: [kit]),
         .testTarget(name: "CPUCoreTests", dependencies: ["CPUCore"]),
-        .target(name: "RAMCore", dependencies: ["MTatsPluginKit"]),
+        .target(name: "CPUWidget", dependencies: ["CPUCore", kit], path: "Plugins/CPUWidget", exclude: ["Info.plist"]),
+        .target(name: "RAMCore", dependencies: [kit]),
         .testTarget(name: "RAMCoreTests", dependencies: ["RAMCore"]),
-        .target(name: "NetworkCore", dependencies: ["MTatsPluginKit"]),
+        .target(name: "RAMWidget", dependencies: ["RAMCore", kit], path: "Plugins/RAMWidget", exclude: ["Info.plist"]),
+        .target(name: "NetworkCore", dependencies: [kit]),
         .testTarget(name: "NetworkCoreTests", dependencies: ["NetworkCore"]),
-        .target(name: "GPUCore", dependencies: ["MTatsPluginKit"]),
+        .target(name: "NetworkWidget", dependencies: ["NetworkCore", kit], path: "Plugins/NetworkWidget", exclude: ["Info.plist"]),
+        .target(name: "GPUCore", dependencies: [kit]),
         .testTarget(name: "GPUCoreTests", dependencies: ["GPUCore"]),
+        .target(name: "GPUWidget", dependencies: ["GPUCore", kit], path: "Plugins/GPUWidget", exclude: ["Info.plist"]),
         .binaryTarget(
             name: "Sparkle",
             url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
             checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
         ),
-        .executableTarget(name: "mtats", dependencies: ["MTatsPluginKit", "Sparkle"]),
-        .testTarget(name: "mtatsTests", dependencies: ["mtats", "MTatsPluginKit", "Sparkle"]),
+        .executableTarget(name: "mtats", dependencies: [kit, "Sparkle"]),
+        .testTarget(name: "mtatsTests", dependencies: ["mtats", kit, "Sparkle"]),
     ]
 )

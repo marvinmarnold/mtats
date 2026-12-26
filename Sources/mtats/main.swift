@@ -47,11 +47,9 @@ func warnBeforeFirstThirdPartyLoad(identity: String) -> Bool {
 
 let widgets = loader.loadAll(builtInDirectory: builtInDirectory, userDirectory: userDirectory, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
 if widgets.isEmpty {
-    // ADR-0005's Task 10 addendum: a plain `swift build`/`swift run mtats` statically embeds
-    // MTatsPluginKit into this executable instead of linking it dynamically, which makes
-    // every plugin's PluginEntry cast silently fail with no error — exactly this symptom,
-    // zero widgets, no crash. Only Scripts/package-app.sh's relink step avoids it.
-    FileHandle.standardError.write("mtats: loaded zero widgets — if you built with plain `swift build`/`swift run`, use Scripts/package-app.sh instead (see ADR-0005's Task 10 addendum).\n".data(using: .utf8)!)
+    // Also the symptom of a second copy of the kit: the PluginEntry cast fails without an error (ADR-0005,
+    // held by Scripts/check-bundle.sh). A plain `swift build` shares the kit but assembles no bundle.
+    FileHandle.standardError.write("mtats: loaded zero widgets — the built-in widgets are bundles inside the app: build it with Scripts/package-app.sh (see ADR-0005).\n".data(using: .utf8)!)
 }
 // Held at top level for the process lifetime, like `watcher`.
 let updaterDelegate = UpdaterDelegate(defaults: .standard)
