@@ -1,0 +1,14 @@
+{
+  "input": {
+    "sample": null
+  },
+  "menu_bar": [
+    "  0%"
+  ],
+  "dropdown": [
+    [
+      "",
+      "Waiting for data…"
+    ]
+  ]
+}

@@ -25,7 +25,7 @@ A single monitoring capability a Plugin exposes to the Host: a menu-bar presenta
 _Avoid_: Plugin (see above), sensor, monitor
 
 **Snapshot**:
-An immutable, timestamped reading produced by a Widget's MetricsSource (e.g. a CPUSnapshot carrying per-core and total usage). Internal to each concrete Widget's own implementation — the Host never sees a Snapshot type directly, only the Widget's rendered views. See ADR-0005.
+An immutable reading produced by a Widget's MetricsSource (e.g. a CPUSnapshot carrying per-core and total usage). Internal to each concrete Widget's own implementation — the Host never sees a Snapshot type directly, only the Widget's rendered views. See ADR-0005.
 _Avoid_: Reading, sample, metric (metric is fine as a general term for "the thing being measured," but the data point itself is a Snapshot)
 
 **MetricsSource**:

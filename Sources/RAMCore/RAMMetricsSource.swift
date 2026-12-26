@@ -3,7 +3,7 @@ import Foundation
 import Darwin
 
 public final class RAMMetricsSource: ObservableObject {
-    @Published public private(set) var latest: RAMSnapshot?
+    @Published public internal(set) var latest: RAMSnapshot?
     private var timer: Timer?
 
     public init() {}

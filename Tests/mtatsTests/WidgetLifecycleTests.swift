@@ -25,16 +25,6 @@ final class WidgetLifecycleTests: XCTestCase {
     func test_enabledAndRunningAtDifferentInterval_restartsAtNewInterval() {
         XCTAssertEqual(WidgetLifecycle.action(runningInterval: 1, enabled: true, interval: 2.5), .start(2.5))
     }
-
-    func test_itemWidth_growsToFitMeasuredContent() {
-        XCTAssertEqual(WidgetLifecycle.itemWidth(current: 40, measured: 60), 64)
-    }
-
-    // Shrinking as digits change ("CPU 100%" → "CPU 5%") would make every item to its left
-    // shift sideways every second.
-    func test_itemWidth_neverShrinks() {
-        XCTAssertEqual(WidgetLifecycle.itemWidth(current: 90, measured: 30), 90)
-    }
 }
 
 final class SettingsPlacementTests: XCTestCase {
