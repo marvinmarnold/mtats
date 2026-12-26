@@ -27,7 +27,7 @@ WATCHED=(Sources Plugins Scripts Package.swift)
 cycle() {
   local started=$SECONDS
   if (( RUN_TESTS )); then
-    Scripts/swift-test.sh || { echo "[dev] TESTS FAILED — not relaunched" >&2; return 1; }
+    swift test || { echo "[dev] TESTS FAILED — not relaunched" >&2; return 1; }
   fi
   # Quit the old copy before overwriting the bundle it is running from.
   pkill -f "$RUNNING" 2>/dev/null || true

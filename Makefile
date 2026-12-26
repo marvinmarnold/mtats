@@ -20,9 +20,10 @@ lines:
 	Scripts/check-lines.sh
 
 unit:
-	Scripts/check-leaks.sh Scripts/swift-test.sh
+	Scripts/check-leaks.sh swift test
 
 package:
+	Scripts/check-sdk.sh
 	Scripts/package-app.sh -c release
 	Scripts/check-bundle.sh $(APP) --release --signed --sparkle
 	Scripts/check-package.sh $(APP)
