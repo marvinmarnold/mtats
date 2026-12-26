@@ -44,7 +44,9 @@ F
 facts >"$T/good.txt"
 recording "$T/ten.csv" 10
 recording "$T/twenty.csv" 20
-BUDGETS=docs/budgets.md
+# A ceiling of the test's own: the number in docs/budgets.md changes without these fixtures changing.
+BUDGETS=$T/budgets.md
+printf '%s\n' '# Budgets' 'CI ceiling: 15 interrupt wakeups a second. The sentence after it is not read.' >"$BUDGETS"
 
 # judge <csv> [<sed program on the good facts> [<budgets>]]: sets OUT and STATUS
 judge() {
@@ -60,7 +62,16 @@ refuses() { # <words> <judge arguments...>: it fails, and says why in one FAIL l
   has "$(grep '^FAIL: ' <<<"$OUT")" "$words"
 }
 
-# The ceiling of this repo: about 10 a second passes, 20 does not.
+# This repo's file has a ceiling the checker can read, whatever the number is, at both speeds.
+$PY - <<'P' || fail "the checker cannot read the ceiling in docs/budgets.md"
+import importlib.util
+spec = importlib.util.spec_from_file_location("check", "Scripts/ci/probe-check.py")
+check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check)
+assert check.ceiling("docs/budgets.md", 1) > 0 and check.ceiling("docs/budgets.md", 2) > 0
+P
+
+# Under a ceiling of 15, about 10 a second passes and 20 does not.
 passes "$T/ten.csv"
 has "$OUT" "| interrupt wakeups a second | 10.00 |"
 has "$OUT" "| ceiling | 15 |"
