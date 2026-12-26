@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Scripts/min-macos.txt states the minimum macOS. Two files cannot read it (Package.swift, the example
-# data) and the others must go on doing so: every place that states the minimum has to agree.
+# Scripts/min-macos.txt states the minimum macOS. The two package manifests and the example data cannot read
+# it and the others must go on doing so: every place that states the minimum has to agree.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
