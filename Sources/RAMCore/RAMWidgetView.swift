@@ -4,11 +4,12 @@ import SwiftUI
 public struct RAMMenuBarView: View {
     @ObservedObject var source: RAMMetricsSource
     public init(source: RAMMetricsSource) { self.source = source }
+    var used: Double { source.latest?.usedFraction ?? 0 }
+    static func percentText(_ fraction: Double) -> String { String(format: "%3.0f%%", fraction * 100) }
     public var body: some View {
-        let used = source.latest?.usedFraction ?? 0
         HStack(spacing: 3) {
             Image(systemName: "memorychip")
-            Text(String(format: "%3.0f%%", used * 100))
+            Text(Self.percentText(used))
                 .monospacedDigit()
                 .frame(width: 34, alignment: .trailing)
         }
@@ -20,12 +21,14 @@ public struct RAMMenuBarView: View {
 public struct RAMDetailView: View {
     @ObservedObject var source: RAMMetricsSource
     public init(source: RAMMetricsSource) { self.source = source }
+    static func usedText(_ fraction: Double) -> String { String(format: "Used  %.0f%%", fraction * 100) }
+    static func bytesText(_ bytes: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory) }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Memory", systemImage: "memorychip").font(.headline)
             if let s = source.latest {
                 ProgressView(value: s.usedFraction).tint(usageTint(s.usedFraction))
-                Text(String(format: "Used  %.0f%%", s.usedFraction * 100)).monospacedDigit().font(.system(size: 11))
+                Text(Self.usedText(s.usedFraction)).monospacedDigit().font(.system(size: 11))
                 Divider()
                 row("Wired", s.wiredBytes)
                 row("Active", s.activeBytes)
@@ -44,7 +47,7 @@ public struct RAMDetailView: View {
         HStack {
             Text(label)
             Spacer()
-            Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)).monospacedDigit()
+            Text(Self.bytesText(bytes)).monospacedDigit()
         }
         .font(.system(size: 11))
     }

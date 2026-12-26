@@ -3,7 +3,7 @@ import Foundation
 import Darwin
 
 public final class CPUMetricsSource: ObservableObject {
-    @Published public private(set) var latest: CPUSnapshot?
+    @Published public internal(set) var latest: CPUSnapshot?
 
     private var timer: Timer?
     private var previousLoads: [host_cpu_load_info]?

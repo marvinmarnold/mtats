@@ -1,18 +1,47 @@
 # SPDX-License-Identifier: MIT
-# Starts a released mtats on GitHub's macOS images, looks at the menu bar, clicks it and measures the cost.
-# By hand only: it is evidence, not a gate. The steps live in Scripts/ci/look.sh.
+# Two things on GitHub's macOS images. The look starts a released mtats, looks at the menu bar, clicks it and
+# measures the cost: by hand only, evidence and not a gate (Scripts/ci/look.sh). The probe builds once on macOS 27,
+# starts that build on macOS 26 and 27 and fails when it costs too much (Scripts/ci/probe-app.sh, probe-check.py,
+# docs/budgets.md): on every pull request and push to main, and by hand with run=probe.
 name: hosted-look
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
         description: Release tag to look at
         required: true
         default: v0.1.3
+      run:
+        description: What to run
+        type: choice
+        options: [look, probe]
+        default: look
+      speed:
+        description: "Probe: seconds between samples"
+        type: choice
+        options: ["1", "2"]
+        default: "1"
+      layout:
+        description: "Probe: menu bar layout"
+        type: choice
+        options: [normal, compact]
+        default: normal
+      app:
+        description: "Probe: a release tag to measure; empty builds the ref"
+        required: false
+        default: ""
+# A new push cancels the run it replaces; a run started by hand has a group of its own.
+concurrency:
+  group: hosted-look-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:
   look:
+    if: github.event_name == 'workflow_dispatch' && inputs.run == 'look'
     strategy:
       fail-fast: false
       matrix:
@@ -39,4 +68,88 @@ jobs:
         with:
           name: look-${{ matrix.image }}
           path: ${{ runner.temp }}/look
+          if-no-files-found: error
+  probe-build:
+    if: github.event_name != 'workflow_dispatch' || inputs.run == 'probe'
+    runs-on: xcode-27
+    timeout-minutes: 15
+    outputs:
+      cdhash: ${{ steps.pack.outputs.cdhash }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the build number
+          persist-credentials: false
+      - name: Build
+        if: ${{ !inputs.app }}
+        run: |
+          Scripts/package-app.sh -c release
+          Scripts/check-bundle.sh .build/mtats.app --release --signed --sparkle
+      - name: Fetch the released app instead
+        if: ${{ inputs.app }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.app }}
+        run: Scripts/ci/fetch-release.sh "$TAG" .build
+      # An archive, because a plain artifact upload loses symlinks and the executable bit.
+      - name: Pack
+        id: pack
+        shell: bash
+        run: |
+          cdhash=$(codesign -dvvv .build/mtats.app 2>&1 | sed -n 's/^CDHash=//p')
+          [[ -n "$cdhash" ]] || { echo "no CDHash"; exit 1; }
+          echo "cdhash=$cdhash" >>"$GITHUB_OUTPUT"
+          ditto -c -k --keepParent .build/mtats.app "$RUNNER_TEMP/mtats.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: probe-build
+          path: ${{ runner.temp }}/mtats.zip
+          if-no-files-found: error
+          retention-days: 3
+  probe-launch:
+    needs: probe-build
+    name: ${{ matrix.job }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: probe-macos-26, image: macos-26 }
+          - { job: probe-macos-27, image: xcode-27 }
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: probe-build
+          path: ${{ runner.temp }}/build
+      - name: Unpack the build of probe-build
+        shell: bash
+        env:
+          BUILT: ${{ needs.probe-build.outputs.cdhash }}
+        run: |
+          ditto -x -k "$RUNNER_TEMP/build/mtats.zip" "$RUNNER_TEMP/Applications"
+          app="$RUNNER_TEMP/Applications/mtats.app"
+          codesign --verify --deep --strict "$app"
+          got=$(codesign -dvvv "$app" 2>&1 | sed -n 's/^CDHash=//p')
+          [[ -n "$BUILT" && "$got" == "$BUILT" ]] || { echo "not the build of probe-build: $got, not $BUILT"; exit 1; }
+      - name: Start it and record 60 s
+        env:
+          SPEED: ${{ inputs.speed || '1' }}
+          LAYOUT: ${{ inputs.layout || 'normal' }}
+        run: Scripts/ci/probe-app.sh "$RUNNER_TEMP/Applications/mtats.app" "$RUNNER_TEMP/probe" "$SPEED" "$LAYOUT"
+      - name: Check
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/probe"
+          Scripts/ci/probe-check.py "$out/probe/with-app.csv" "$out/facts.txt" docs/budgets.md "$out/probe/after-quit.csv" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ${{ matrix.job }}
+          path: ${{ runner.temp }}/probe
           if-no-files-found: error

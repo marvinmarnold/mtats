@@ -4,10 +4,12 @@ import SwiftUI
 public struct NetworkMenuBarView: View {
     @ObservedObject var source: NetworkMetricsSource
     public init(source: NetworkMetricsSource) { self.source = source }
+    var down: Double { source.latest?.rxBytesPerSec ?? 0 }
+    var up: Double { source.latest?.txBytesPerSec ?? 0 }
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            rateRow("arrow.down", .blue, source.latest?.rxBytesPerSec ?? 0)
-            rateRow("arrow.up", .orange, source.latest?.txBytesPerSec ?? 0)
+            rateRow("arrow.down", .blue, down)
+            rateRow("arrow.up", .orange, up)
         }
         .font(.system(size: 9, weight: .medium))
     }
@@ -23,6 +25,11 @@ public struct NetworkMenuBarView: View {
 public struct NetworkDetailView: View {
     @ObservedObject var source: NetworkMetricsSource
     public init(source: NetworkMetricsSource) { self.source = source }
+    func localIPText(_ s: NetworkSnapshot) -> String { s.localIPv4 ?? "unavailable" }
+    func publicIPText(_ s: NetworkSnapshot) -> String { source.publicIPLookupEnabled ? s.publicIP ?? "unavailable" : "lookup off" }
+    func interfaceRows(_ s: NetworkSnapshot) -> [(name: String, rate: String)] {
+        s.perInterface.keys.sorted().map { ($0, RateFormat.string(s.perInterface[$0] ?? 0)) }
+    }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Network", systemImage: "network").font(.headline)
@@ -30,17 +37,13 @@ public struct NetworkDetailView: View {
                 rateLine("arrow.down", .blue, "Download", s.rxBytesPerSec)
                 rateLine("arrow.up", .orange, "Upload", s.txBytesPerSec)
                 Divider()
-                infoRow("Local IP", s.localIPv4 ?? "unavailable")
+                infoRow("Local IP", localIPText(s))
+                infoRow("Public IP", publicIPText(s))
                 if source.publicIPLookupEnabled {
-                    infoRow("Public IP", s.publicIP ?? "unavailable")
                     Button("Refresh public IP") { source.refreshPublicIPNow() }
                         .controlSize(.small)
-                } else {
-                    infoRow("Public IP", "lookup off")
                 }
-                ForEach(Array(s.perInterface.keys.sorted()), id: \.self) { name in
-                    infoRow(name, RateFormat.string(s.perInterface[name] ?? 0))
-                }
+                ForEach(interfaceRows(s), id: \.name) { infoRow($0.name, $0.rate) }
             } else {
                 Text("Waiting for data…").foregroundStyle(.secondary)
             }

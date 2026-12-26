@@ -1,0 +1,42 @@
+{
+  "input": {
+    "sample": {
+      "wired_pages": 0,
+      "active_pages": 0,
+      "inactive_pages": 0,
+      "compressed_pages": 0,
+      "free_pages": 0,
+      "page_size": 16384,
+      "total_bytes": 17179869184
+    }
+  },
+  "menu_bar": [
+    "  0%"
+  ],
+  "dropdown": [
+    [
+      "Used",
+      "0%"
+    ],
+    [
+      "Wired",
+      "Zero KB"
+    ],
+    [
+      "Active",
+      "Zero KB"
+    ],
+    [
+      "Inactive",
+      "Zero KB"
+    ],
+    [
+      "Compressed",
+      "Zero KB"
+    ],
+    [
+      "Free",
+      "Zero KB"
+    ]
+  ]
+}

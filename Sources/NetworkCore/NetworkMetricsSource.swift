@@ -2,7 +2,7 @@
 import Foundation
 
 public final class NetworkMetricsSource: ObservableObject {
-    @Published public private(set) var latest: NetworkSnapshot?
+    @Published public internal(set) var latest: NetworkSnapshot?
     @Published public private(set) var publicIPLookupEnabled = true
 
     private var timer: Timer?
@@ -13,6 +13,7 @@ public final class NetworkMetricsSource: ObservableObject {
     private var isFetchingPublicIP = false
 
     public init() {}
+    static func combined(_ perInterface: [String: (rx: Double, tx: Double)]) -> [String: Double] { perInterface.mapValues { $0.rx + $0.tx } }
 
     /// Restarting at a new interval only restarts sampling — the public-IP timer keeps its
     /// 5-minute cadence (spec §5) instead of re-hitting the service on every settings change.
@@ -75,7 +76,7 @@ public final class NetworkMetricsSource: ObservableObject {
         let now = Date()
         if let prevCounters = previousCounters, let prevTime = previousTimestamp {
             let result = ThroughputCalculator.throughput(previous: prevCounters, current: counters, elapsed: now.timeIntervalSince(prevTime))
-            let perInterface = result.perInterface.mapValues { $0.rx + $0.tx }
+            let perInterface = Self.combined(result.perInterface)
             latest = NetworkSnapshot(rxBytesPerSec: result.rxBytesPerSec, txBytesPerSec: result.txBytesPerSec, perInterface: perInterface, localIPv4: localIP, publicIP: currentPublicIP)
         }
         previousCounters = counters

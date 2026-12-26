@@ -1,0 +1,16 @@
+{
+  "input": {
+    "sample": {
+      "device_utilization_percent": 37.5
+    }
+  },
+  "menu_bar": [
+    " 38%"
+  ],
+  "dropdown": [
+    [
+      "Utilization",
+      "38%"
+    ]
+  ]
+}

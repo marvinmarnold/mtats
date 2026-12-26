@@ -16,10 +16,8 @@ public struct NetworkSnapshot: Equatable {
     public let perInterface: [String: Double] // combined rx+tx, for the detail view
     public let localIPv4: String?
     public let publicIP: String?
-    public let timestamp: Date
-    public init(rxBytesPerSec: Double, txBytesPerSec: Double, perInterface: [String: Double], localIPv4: String?, publicIP: String?, timestamp: Date = Date()) {
+    public init(rxBytesPerSec: Double, txBytesPerSec: Double, perInterface: [String: Double], localIPv4: String?, publicIP: String?) {
         self.rxBytesPerSec = rxBytesPerSec; self.txBytesPerSec = txBytesPerSec
         self.perInterface = perInterface; self.localIPv4 = localIPv4; self.publicIP = publicIP
-        self.timestamp = timestamp
     }
 }

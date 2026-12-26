@@ -21,11 +21,6 @@ public enum WidgetLifecycle {
     }
 
     public static let itemPadding: CGFloat = 4
-
-    /// Grow-only, so a value changing digit count doesn't shift every item to its left.
-    public static func itemWidth(current: CGFloat, measured: CGFloat) -> CGFloat {
-        max(current, (measured + itemPadding).rounded(.up))
-    }
 }
 
 /// Where the Settings window opens: hanging just under the menu bar beneath the ⚙ item (like a

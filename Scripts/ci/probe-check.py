@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Judges one recording of probe-app.sh. It reads files only, so it runs anywhere.
+
+  probe-check.py <with-app.csv> <facts.txt> <budgets.md> [<after-quit.csv>]
+
+Prints a markdown table of what was measured, then one FAIL line for each rule that is broken, and ends 1 if there
+is one. What is only recorded (CPU, footprint, threads, the system's processes) is never a reason to fail, and is
+also added to the facts file as "result <name> <value>" lines. Missing input is a failure, never a pass.
+"""
+import os, re, sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import probe  # noqa: E402  (the recorder: its CSV is read the way it writes it)
+
+APP = "mtats"
+WIDGETS = ("CPUWidget", "GPUWidget", "NetworkWidget", "RAMWidget")
+NETWORK = ("IPv4", "IPv6", "NPOLICY", "CHAN")  # what app.sh's network_lines keeps
+MENU_BAR = ("MenuBarAgent", "ControlCenter")  # macOS 27, then macOS 26
+TICK_SHARE = 0.8
+LOOKS = 7  # listings during the window, besides the one at its end
+
+
+class Unusable(Exception):
+    pass
+
+
+def read_facts(path):
+    """{key: [the rest of each line that starts with key]}"""
+    facts = {}
+    with open(path) as fh:
+        for line in fh:
+            key, _, value = line.rstrip("\n").partition(" ")
+            facts.setdefault(key, []).append(value)
+    return facts
+
+
+def one(facts, key):
+    values = facts.get(key, [])
+    if len(values) != 1 or not values[0]:
+        raise Unusable("the facts file must say %s once" % key)
+    return values[0]
+
+
+def whole(facts, key):
+    value = one(facts, key)
+    if not value.isdigit() or int(value) < 1:
+        raise Unusable("%s in the facts file must be a whole number above 0, not %s" % (key, value))
+    return int(value)
+
+
+def ceiling(path, interval):
+    """The ceiling for the speed of the recording; without a line for 2 s, the one for 1 s."""
+    with open(path) as fh:
+        text = fh.read()
+
+    def find(head):
+        found = re.findall(r"^%s: (\d+(?:\.\d+)?) interrupt wakeups a second\b" % head, text, re.M)
+        if len(found) > 1:
+            raise Unusable("%s has more than one line '%s: ...'" % (os.path.basename(path), head))
+        return float(found[0]) if found else None
+
+    value = find("CI ceiling at 2 s") if interval == 2 else None
+    if value is None:
+        value = find("CI ceiling")
+    if value is None:
+        raise Unusable("%s has no line 'CI ceiling: <n> interrupt wakeups a second'" % os.path.basename(path))
+    return value
+
+
+def app_rows(csv_path, pid, seconds):
+    rows = probe.load(csv_path).get(APP, [])
+    if len(rows) < 0.9 * seconds or rows[-1]["t"] - rows[0]["t"] < seconds - 2:
+        covered = rows[-1]["t"] - rows[0]["t"] if rows else 0
+        raise Unusable("the recording holds %d readings of the app over %.0f s, not the whole window of %d s"
+                       % (len(rows), covered, seconds))
+    if {int(r["pid"]) for r in rows} != {pid}:
+        raise Unusable("the recording is not of the app's process %d" % pid)
+    return rows
+
+
+def ticks(seen, expected):
+    """The rule about ticks. Where 'seen' comes from is the caller's business."""
+    if seen < TICK_SHARE * expected:
+        return "the app did not sample: %.0f ticks seen, under %d%% of the %.0f expected" % (seen, TICK_SHARE * 100, expected)
+    return None
+
+
+def cpu(path, names):
+    """CPU ms/s of the first of these processes that the file holds, or None."""
+    if path is None or not os.path.exists(path):
+        return None
+    processes = probe.load(path)
+    for name in names:
+        if name in processes:
+            return probe.rate(processes[name], "cpu_ms")
+    return None
+
+
+def check(csv_path, facts_path, budgets_path, after_path=None):
+    """(rows of the table, results to record, failures)"""
+    table, results, failures = [], [], []
+    facts = read_facts(facts_path)
+    interval, timers, seconds, pid = (whole(facts, k) for k in ("interval", "timers", "window_seconds", "pid"))
+    if seconds < 60:
+        raise Unusable("the window is %d s, not the 60 s a reading takes" % seconds)
+    app = one(facts, "app")
+    for key in ("version", "image", "layout"):
+        table.append((key, one(facts, key)))
+    table.append(("seconds between samples", str(interval)))
+
+    def record(label, name, value):
+        table.append((label, probe.number(value)))
+        results.append((name, probe.number(value)))
+
+    rows = app_rows(csv_path, pid, seconds)
+    span = rows[-1]["t"] - rows[0]["t"]
+    wakeups = probe.rate(rows, "interrupt_wakeups")
+    record("interrupt wakeups a second", "interrupt_wakeups_per_s", wakeups)
+    try:
+        limit = ceiling(budgets_path, interval)
+    except Unusable as problem:
+        failures.append(str(problem))
+    else:
+        table.append(("ceiling", "%g" % limit))
+        if wakeups > limit:
+            failures.append("%.2f interrupt wakeups a second, above the ceiling of %g" % (wakeups, limit))
+
+    source = one(facts, "ticks_from")
+    if source == "app":
+        seen = float(whole(facts, "ticks_reported"))
+    elif source == "interrupt_wakeups":  # each timer that fires is at least one of them
+        seen = rows[-1]["interrupt_wakeups"] - rows[0]["interrupt_wakeups"]
+    else:
+        raise Unusable("ticks_from in the facts file is app or interrupt_wakeups, not %s" % source)
+    expected = timers * span / interval
+    table.append(("ticks seen / expected", "%.0f / %.0f (from %s)" % (seen, expected, source)))
+    problem = ticks(seen, expected)
+    if problem:
+        failures.append(problem)
+
+    shown = [v for v in facts.get("instrument", []) if v in NETWORK]
+    table.append(("instrument saw, of a process that made a request", ", ".join(shown) or "nothing"))
+    if not shown:
+        failures.append("the instrument is blind: the listing of a process that made a request showed none of %s"
+                        % ", ".join(NETWORK))
+    looks = [re.match(r"(\S+) files (\d+)$", v) for v in facts.get("look", [])]
+    good = [m.group(1) for m in looks if m and int(m.group(2)) > 0]
+    if len(good) != len(looks) or "end" not in good or len(good) < LOOKS + 1:
+        failures.append("the app was not listed throughout: %d of %d listings saw it, and %d with one at the end are needed"
+                        % (len(good), len(looks), LOOKS + 1))
+    network = facts.get("network", [])
+    table.append(("network lines in %d listings" % len(looks), "; ".join(sorted(set(network))) or "none"))
+    if network:
+        failures.append("the app opened the network: %s" % "; ".join(sorted(set(network))))
+
+    loaded = sorted(facts.get("bundle", []))
+    wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/Contents/MacOS/%s" % (app, w, w) for w in WIDGETS)
+    inside = app + "/Contents/Resources/Plugins/"
+    names = [os.path.basename(p) if p.startswith(inside) else p for p in loaded]
+    table.append(("loaded plugin bundles", ", ".join(names) or "none"))
+    if loaded != wanted:
+        failures.append("the loaded bundles are not exactly %s from inside the app, but: %s"
+                        % (", ".join(WIDGETS), ", ".join(names) or "none"))
+    table.append(("menu bar items", one(facts, "menubar_items")))
+
+    record("CPU ms a second", "cpu_ms_per_s", probe.rate(rows, "cpu_ms"))
+    record("footprint MB", "footprint_mb", rows[-1]["footprint_mb"])
+    record("threads", "threads", rows[-1].get("threads"))
+    record("WindowServer CPU ms/s, with the app", "windowserver_with_app", cpu(csv_path, ("WindowServer",)))
+    record("WindowServer CPU ms/s, after quit", "windowserver_after_quit", cpu(after_path, ("WindowServer",)))
+    record("menu bar process CPU ms/s, with the app", "menubar_process_with_app", cpu(csv_path, MENU_BAR))
+    record("menu bar process CPU ms/s, after quit", "menubar_process_after_quit", cpu(after_path, MENU_BAR))
+    return table, results, failures
+
+
+def main(argv):
+    if len(argv) not in (3, 4):
+        sys.exit(__doc__)
+    try:
+        table, results, failures = check(*argv)
+    except (Unusable, OSError, ValueError, KeyError, TypeError) as problem:
+        print("FAIL: %s" % problem)
+        return 1
+    print("| Measured | |\n|---|---|")
+    for label, value in table:
+        print("| %s | %s |" % (label, value))
+    print("")
+    for failure in failures:
+        print("FAIL: %s" % failure)
+    if not failures:
+        print("PASS")
+    with open(argv[1], "a") as fh:
+        for name, value in results:
+            fh.write("result %s %s\n" % (name, value))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

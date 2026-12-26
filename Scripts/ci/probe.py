@@ -10,13 +10,19 @@ The CSV holds running totals, so a rate is always (last - first) / time and neve
 """
 import csv, ctypes, os, statistics, sys, time
 
-FIELDS = ["t", "process", "pid", "cpu_ms", "interrupt_wakeups", "idle_wakeups", "footprint_mb"]
+FIELDS = ["t", "process", "pid", "cpu_ms", "interrupt_wakeups", "idle_wakeups", "footprint_mb", "threads"]
 
 
 class RUsageV0(ctypes.Structure):
     _fields_ = [("uuid", ctypes.c_uint8 * 16)] + [(f, ctypes.c_uint64) for f in (
         "user_time system_time pkg_idle_wkups interrupt_wkups pageins wired_size resident_size phys_footprint "
         "proc_start_abstime proc_exit_abstime").split()]
+
+
+class TaskInfo(ctypes.Structure):
+    _fields_ = [(f, ctypes.c_uint64) for f in "virtual_size resident_size total_user total_system threads_user threads_system".split()] + [
+        (f, ctypes.c_int32) for f in ("policy faults pageins cow_faults messages_sent messages_received syscalls_mach "
+                                      "syscalls_unix csw threadnum numrunning priority").split()]
 
 
 class Timebase(ctypes.Structure):
@@ -33,8 +39,11 @@ def reader():
         usage = RUsageV0()
         if libproc.proc_pid_rusage(pid, 0, ctypes.byref(usage)) != 0:
             return None
+        task, size = TaskInfo(), ctypes.sizeof(TaskInfo)
+        if libproc.proc_pidinfo(pid, 4, ctypes.c_uint64(0), ctypes.byref(task), size) != size:  # PROC_PIDTASKINFO
+            return None
         return [round((usage.user_time + usage.system_time) * to_ms, 3), usage.interrupt_wkups,
-                usage.pkg_idle_wkups, round(usage.phys_footprint / 1048576, 2)]
+                usage.pkg_idle_wkups, round(usage.phys_footprint / 1048576, 2), task.threadnum]
     return read
 
 

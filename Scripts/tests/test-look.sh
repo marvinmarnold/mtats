@@ -224,9 +224,9 @@ is "$(rows elsewhere "Clicks again, with the usual animations")" ''
 grep -qF 'Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is.' "$T/elsewhere/out/results.md"
 is "$(grep -c universalaccess "$T/elsewhere/defaults")" 0
 
-# The hosted look is started by hand only, sees no secret and may only read.
+# The hosted look is started by hand only (the file's other triggers are the probe's), sees no secret and may only read.
 W=.github/workflows/hosted-look.yml
-is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]')" "  workflow_dispatch:"
+is "$(grep -A1 '^  look:$' "$W" | tail -1)" "    if: github.event_name == 'workflow_dispatch' && inputs.run == 'look'"
 is "$(grep -ciE 'secrets|environment:' "$W")" 0
 is "$(grep -c 'permissions:' "$W")" 1
 is "$(grep -A2 '^permissions:$' "$W")" $'permissions:\n  contents: read\njobs:'
