@@ -223,6 +223,8 @@ unread "no CPU reading" missing.csv
 cpu 13 -1; unread "no CPU reading"
 cpu 13 0; unread "cut short: 1 readings"
 cpu 13 2; unread "cut short: 3 readings over 2.0 s"
+cpu 13; sed 's/^0\.000,/0.400,/' "$T/cpu.csv" >"$T/late.csv"; checked late.csv; is "$STATUS" 0
+cpu 13; sed 's/^0\.000,/1.000,/' "$T/cpu.csv" >"$T/span.csv"; unread "cut short: 4 readings over 2.0 s" span.csv
 cpu 13; echo 3.5,mtats,42 >>"$T/cpu.csv"; unread "no CPU reading"
 cpu 13; sed 's/^1\.000,mtats/1.000,other/' "$T/cpu.csv" >"$T/two.csv"; unread "no one process" two.csv
 grep -qF 'probe.py record 3 "$T/cpu.csv" "mtats=$PID"' Scripts/smoke-test.sh || fail "the smoke test does not record the CPU"

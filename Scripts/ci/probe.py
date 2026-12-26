@@ -96,8 +96,9 @@ def check(path, seconds, limit):
         sys.exit("no CPU reading: %s" % error)
     if not rows:
         sys.exit("no CPU reading: the recording holds no one process")
-    # A row for each second and one for the start; the first and last may be read a few ms late.
-    if len(rows) != seconds + 1 or covered < seconds - 0.1:
+    # A row for each second and one for the start. A loaded machine may read the first one late, which shortens the
+    # time covered without cutting anything: half a second of that is let through.
+    if len(rows) != seconds + 1 or covered < seconds - 0.5:
         sys.exit("the CPU recording was cut short: %d readings over %.1f s, not %d over %d s" % (
             len(rows), covered, seconds + 1, seconds))
     if not 0 <= value <= limit:
