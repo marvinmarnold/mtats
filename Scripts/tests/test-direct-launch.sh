@@ -22,6 +22,11 @@ Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.buil
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/probe-app.sh|EXE="$APP/@$NAME"
+Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -F '.bundle/@' | grep -v '^/System/' |
+Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)
+Scripts/tests/test-probe.sh|for w in CPU GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/@${w}Widget"; done
+Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Plugins/More.bundle/@More'
 Scripts/session.sh|APP_EXEC="$APP/@mtats"
 Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
 Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"

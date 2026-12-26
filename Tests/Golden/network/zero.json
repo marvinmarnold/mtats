@@ -1,0 +1,49 @@
+{
+  "input": {
+    "sample": {
+      "interfaces": [
+        {
+          "name": "en0",
+          "before": {
+            "rx_bytes": 1000,
+            "tx_bytes": 2000
+          },
+          "after": {
+            "rx_bytes": 1000,
+            "tx_bytes": 2000
+          }
+        }
+      ],
+      "seconds": 1,
+      "local_address": "192.0.2.10",
+      "lookup": false,
+      "public_address": null
+    }
+  },
+  "menu_bar": [
+    "  0.0 B/s  ",
+    "  0.0 B/s  "
+  ],
+  "dropdown": [
+    [
+      "Download",
+      "  0.0 B/s  "
+    ],
+    [
+      "Upload",
+      "  0.0 B/s  "
+    ],
+    [
+      "Local IP",
+      "192.0.2.10"
+    ],
+    [
+      "Public IP",
+      "lookup off"
+    ],
+    [
+      "en0",
+      "  0.0 B/s  "
+    ]
+  ]
+}

@@ -4,11 +4,12 @@ import SwiftUI
 public struct CPUMenuBarView: View {
     @ObservedObject var source: CPUMetricsSource
     public init(source: CPUMetricsSource) { self.source = source }
+    var usage: Double { source.latest?.totalUsage ?? 0 }
+    static func percentText(_ fraction: Double) -> String { String(format: "%3.0f%%", fraction * 100) }
     public var body: some View {
-        let usage = source.latest?.totalUsage ?? 0
         HStack(spacing: 3) {
             Image(systemName: "cpu")
-            Text(String(format: "%3.0f%%", usage * 100))
+            Text(Self.percentText(usage))
                 .monospacedDigit()
                 .frame(width: 34, alignment: .trailing)
         }
@@ -20,17 +21,18 @@ public struct CPUMenuBarView: View {
 public struct CPUDetailView: View {
     @ObservedObject var source: CPUMetricsSource
     public init(source: CPUMetricsSource) { self.source = source }
+    static func totalText(_ fraction: Double) -> String { String(format: "Total  %.0f%%", fraction * 100) }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("CPU", systemImage: "cpu").font(.headline)
             if let snapshot = source.latest {
-                Text(String(format: "Total  %.0f%%", snapshot.totalUsage * 100))
+                Text(Self.totalText(snapshot.totalUsage))
                     .monospacedDigit()
                 ForEach(Array(snapshot.perCoreUsage.enumerated()), id: \.offset) { index, usage in
                     HStack(spacing: 8) {
                         Text("Core \(index + 1)").frame(width: 52, alignment: .leading)
                         ProgressView(value: usage).tint(usageTint(usage))
-                        Text(String(format: "%3.0f%%", usage * 100)).monospacedDigit().frame(width: 36, alignment: .trailing)
+                        Text(CPUMenuBarView.percentText(usage)).monospacedDigit().frame(width: 36, alignment: .trailing)
                     }
                     .font(.system(size: 11))
                 }

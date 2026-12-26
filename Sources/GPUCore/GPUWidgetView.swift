@@ -25,10 +25,11 @@ struct GPUGlyph: View {
 public struct GPUMenuBarView: View {
     @ObservedObject var source: GPUMetricsSource
     public init(source: GPUMetricsSource) { self.source = source }
+    var text: String { source.latest?.utilization.map { String(format: "%3.0f%%", $0 * 100) } ?? "  — " }
     public var body: some View {
         HStack(spacing: 3) {
             GPUGlyph().frame(width: 13, height: 13)
-            Text(source.latest?.utilization.map { String(format: "%3.0f%%", $0 * 100) } ?? "  — ")
+            Text(text)
                 .monospacedDigit()
                 .frame(width: 34, alignment: .trailing)
         }
@@ -39,11 +40,12 @@ public struct GPUMenuBarView: View {
 public struct GPUDetailView: View {
     @ObservedObject var source: GPUMetricsSource
     public init(source: GPUMetricsSource) { self.source = source }
+    static func utilizationText(_ fraction: Double) -> String { String(format: "Utilization  %.0f%%", fraction * 100) }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) { GPUGlyph().frame(width: 15, height: 15); Text("GPU") }.font(.headline)
             if let utilization = source.latest?.utilization {
-                Text(String(format: "Utilization  %.0f%%", utilization * 100)).monospacedDigit()
+                Text(Self.utilizationText(utilization)).monospacedDigit()
             } else {
                 Text("Not reported on this Mac.")
                 Text("macOS did not expose GPU counters here. This is common inside virtual machines, which use a virtual GPU. It can also happen after a macOS update changes the counter name.")
