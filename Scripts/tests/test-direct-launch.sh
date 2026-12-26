@@ -12,7 +12,10 @@ EXE=Contents/MacOS # with the slash after it, this is what the test looks for
 # <file>|<the whole line, without its indentation>; @ stands for the folder and its slash.
 allowed() { sed "s|@|$EXE/|" <<'LIST'
 Scripts/package-app.sh|HOST="$APP/@mtats"
+Scripts/build-plugin.sh|cp "${MTATS_BIN_DIR:?package-app.sh sets it}/lib${NAME}Widget.dylib" "$BUNDLE/@${NAME}Widget"
+Scripts/build-plugin.sh|Scripts/set-rpaths.sh "$BUNDLE/@${NAME}Widget"
 Scripts/check-bundle.sh|HOST="$APP/@mtats"
+Scripts/check-bundle.sh|bin="$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")"
 Scripts/check-bundle.sh|OURS+=("$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 Scripts/check-package.sh|for w in CPU RAM GPU Network; do OURS+=("Resources/Plugins/${w}Widget.bundle/@${w}Widget"); done
 Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.build/mtats\.app/@mtats"

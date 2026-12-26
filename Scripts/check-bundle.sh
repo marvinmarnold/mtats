@@ -40,6 +40,24 @@ for bin in "${OURS[@]}"; do
     [[ -z "$ABSOLUTE" ]] || fail "$bin has an absolute load path: $ABSOLUTE"
   done
 done
+# A widget, as the Host loads it: a library that reaches the shared kit through the Host's one load path,
+# has its Core inside it and holds the class its Info.plist names. Each of these fails without an error.
+for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
+  PLIST="$b/Contents/Info.plist"; name=$(basename "$b")
+  bin="$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")"
+  class=$(/usr/libexec/PlistBuddy -c 'Print :NSPrincipalClass' "$PLIST")
+  for arch in $(archs "$bin"); do
+    header=$(otool -arch "$arch" -hv "$bin")
+    grep -qw DYLIB <<<"$header" || fail "$name is not a dynamic library"
+    [[ -z "$(rpaths "$bin" "$arch")" ]] || fail "$name has a load path of its own: $(rpaths "$bin" "$arch")"
+    own=$(otool -arch "$arch" -D "$bin" | awk 'NR > 1')
+    named=$(otool -arch "$arch" -L "$bin" | awk -v own="$own" 'NR > 1 && $1 != own && $1 ~ /^@/ { print $1 }')
+    [[ "$named" == "@rpath/libMTatsPluginKit.dylib" ]] || fail "$name must name the kit and no other library of ours, got: $named"
+    shares_kit "$bin" "$arch" || fail "$name does not import the kit's PluginEntry descriptor (it carries its own copy)"
+    symbols=$(nm -arch "$arch" "$bin")
+    grep -qE " [DS] _OBJC_CLASS_\\\$_${class}\$" <<<"$symbols" || fail "$name has no class $class, its NSPrincipalClass"
+  done
+done
 [[ -f "$APP/Contents/Resources/AppIcon.icns" ]] || fail "AppIcon.icns missing from Contents/Resources"
 PB=/usr/libexec/PlistBuddy
 [[ "$($PB -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == com.mtats.app ]] || fail "CFBundleIdentifier must be com.mtats.app"

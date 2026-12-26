@@ -10,7 +10,7 @@ PAGE=site/src/pages/index.astro; KIT=Sources/MTatsPluginKit/Package.swift; EXAMP
 FILES=(Scripts/min-macos.txt Scripts/Host-Info.plist.template Package.swift "$KIT" README.md "$RELEASE" "$EXAMPLE" "$PAGE")
 # Copied once: macOS checks a script that it has not seen before, which takes longer than running it.
 mkdir "$T/repo"
-tar -cf - Scripts/{min-macos,render-info-plist,version,build-plugin,check-min-macos}.sh | tar -xf - -C "$T/repo"
+tar -cf - Scripts/{min-macos,render-info-plist,version,check-min-macos}.sh | tar -xf - -C "$T/repo"
 
 copy() { # a fresh copy of the files, to run and edit
   rm -rf "$T"/repo/{out,step.sh,Info.plist}
@@ -75,7 +75,7 @@ EDITS
 # A value file that is empty or holds something else stops every script that reads it, before it builds.
 for value in '' 1 1.0.1 'macOS 1.0' $'1.0\n1.0'; do
   copy; printf '%s\n' "$value" >"$T/repo/Scripts/min-macos.txt"
-  for reader in "build-plugin.sh CPU CPUPluginMain" "render-info-plist.sh $T/out.plist release" "check-min-macos.sh /bin/ls"; do
+  for reader in "render-info-plist.sh $T/out.plist release" "check-min-macos.sh /bin/ls"; do
     # shellcheck disable=SC2086  # intentional word splitting: a script and its arguments
     OUT=$(cd "$T/repo" && MTATS_VERSION=1.2.3 MTATS_BUILD=4 Scripts/$reader 2>&1) && fail "$reader should stop at the value '$value'"
     [[ "$OUT" == "min-macos: "* ]] || fail "$reader stopped at the value '$value' for another reason: $OUT"

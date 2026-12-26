@@ -14,7 +14,7 @@ swift build "${FLAGS[@]}"
 BIN_DIR=$(swift build "${FLAGS[@]}" --show-bin-path)
 export MTATS_BIN_DIR="$BIN_DIR"
 for widget in CPU RAM GPU Network; do
-  Scripts/build-plugin.sh "$widget" "${widget}PluginMain" "$CONFIG"
+  Scripts/build-plugin.sh "$widget"
 done
 
 SPARKLE_FW=$(find .build/artifacts -type d -path '*Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework' 2>/dev/null | head -1)
