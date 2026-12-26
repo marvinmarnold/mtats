@@ -34,6 +34,6 @@ let package = Package(
             checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
         ),
         .executableTarget(name: "mtats", dependencies: [kit, "Sparkle"]),
-        .testTarget(name: "mtatsTests", dependencies: ["mtats", "CPUCore", kit, "Sparkle"]),
+        .testTarget(name: "mtatsTests", dependencies: ["mtats", "CPUCore", "RAMCore", "GPUCore", kit, "Sparkle"]),
     ]
 )

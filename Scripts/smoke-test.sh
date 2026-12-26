@@ -60,6 +60,9 @@ NETWORK=$(awk '$5 ~ /^(IPv4|IPv6|NPOLICY|CHAN)$/' <<<"$FILES" | sort -u)
 LOADED_IDS=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_IDS: //p' "$LOG")
 echo "Loaded widget IDs: ${LOADED_IDS}"
 [[ "$LOADED_IDS" == cpu,gpu,network,ram ]] || fail "expected exactly the four built-in widgets"
+NAMES=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_NAMES: //p' "$LOG")
+echo "Loaded widget names: ${NAMES}"
+[[ ",$NAMES," == *,ram=Memory,* ]] || fail "the widget 'ram' is not named Memory"
 if grep -q "^SMOKE_TEST_DIAGNOSTIC: " "$LOG"; then fail "PluginLoader reported a skip"; fi
 
 RSS_MB=$((RSS_KB / 1024))

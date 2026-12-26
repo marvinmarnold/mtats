@@ -6,7 +6,9 @@ import Sparkle
 import SwiftUI
 import XCTest
 @testable import CPUCore
+@testable import GPUCore
 @testable import mtats
+@testable import RAMCore
 
 /// The host's drawing, from fixed values and with no store.
 final class WidgetViewsTests: XCTestCase {
@@ -40,10 +42,11 @@ final class WidgetViewsTests: XCTestCase {
 
     func test_unknownIcon_drawsNothing() throws {
         let none = try picture(label([Line("5%")], icon: nil))
-        XCTAssertEqual(try picture(label([Line("5%")], icon: "mtats.gpu")), none)
+        XCTAssertEqual(try picture(label([Line("5%")], icon: "mtats.none")), none)
         XCTAssertEqual(try picture(label([Line("5%")], icon: "no.such.symbol")), none)
         XCTAssertNotEqual(try picture(label([Line("5%")])), none)
         XCTAssertNotEqual(try picture(label([Line("5%")], icon: "mtats.down")), none)
+        XCTAssertNotEqual(try picture(label([Line("5%")], icon: "mtats.gpu")), none)
     }
 
     func test_oneLineLabel_hasOneWidthAt5_50And100Percent() throws {
@@ -74,57 +77,107 @@ final class WidgetViewsTests: XCTestCase {
                                      with: on as NSNumber, with: "AXEnhancedUserInterface")
     }
 
-    func test_panel_fromAFixedReading_withAnUpdateWaiting_holdsTheUpdateRowABarANoteAndTheSettingsLink() {
+    /// What an assistive client reads in the panel of these rows, with an update waiting.
+    private func panelTree(_ name: String, _ icon: String, _ rows: [Row]) -> [String] {
         // Never started: no request is made and no window opens.
         let driver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
         let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
         let reminder = UpdateReminder {}
         reminder.willShow(updaterShowsIt: false)
-        let rows = [Row("Core 1", " 80%", fraction: 0.8), Row("", "A note across the panel")]
-        let panel = PanelFrame(title: (name: "CPU", icon: "cpu"), updates: UpdateControls(updater: updater, reminder: reminder), openSettings: {}) {
+        let panel = PanelFrame(title: (name: name, icon: icon), updates: UpdateControls(updater: updater, reminder: reminder), openSettings: {}) {
             PanelRows(rows: rows)
         }
         setAssistiveClient(true)
         defer { setAssistiveClient(false) }
         let view = host(panel)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        let found = tree(view)
-        for text in ["CPU", "Update available", "Core 1", " 80%", "A note across the panel", "Settings…", "AXProgressIndicator"] {
-            XCTAssertTrue(found.contains(text), "no '\(text)' in \(found)")
+        return tree(view)
+    }
+
+    private func assertHolds(_ found: [String], _ texts: [String], file: StaticString = #filePath, line: UInt = #line) {
+        for text in texts {
+            XCTAssertTrue(found.contains(text), "no '\(text)' in \(found)", file: file, line: line)
         }
     }
 
-    // MARK: - Pictures
+    func test_panel_fromAFixedReading_withAnUpdateWaiting_holdsTheUpdateRowABarANoteAndTheSettingsLink() {
+        let found = panelTree("CPU", "cpu", [Row("Core 1", " 80%", fraction: 0.8), Row("", "A note across the panel")])
+        assertHolds(found, ["CPU", "Update available", "Core 1", " 80%", "A note across the panel", "Settings…", "AXProgressIndicator"])
+    }
 
-    /// The reading that CPU's own function makes of one golden case.
+    func test_panel_memorysDropdown_holdsItsRowsTheUpdateRowAndTheSettingsLink() throws {
+        let rows = try reading(golden("ram/in-gb")).rows
+        XCTAssertEqual(rows.count, 6)
+        assertHolds(panelTree("Memory", "memorychip", rows),
+                    ["Memory", "Update available", "Settings…", "AXProgressIndicator"] + rows.flatMap { [$0.label, $0.value] })
+    }
+
+    func test_panel_gpusDropdown_holdsItsRowsTheUpdateRowAndTheSettingsLink() throws {
+        for name in ["gpu/half-way-37-5", "gpu/not-reported"] {
+            let rows = try reading(golden(name)).rows
+            XCTAssertEqual(rows.count, name.hasSuffix("not-reported") ? 2 : 1, name)
+            let found = panelTree("GPU", "mtats.gpu", rows)
+            assertHolds(found, ["GPU", "Update available", "Settings…"] + rows.flatMap { [$0.label, $0.value] }.filter { !$0.isEmpty })
+            XCTAssertFalse(found.contains("AXProgressIndicator"), "GPU has no bar: \(found)")
+        }
+    }
+
+    // MARK: - Golden readings and pictures
+
+    private var goldenFolder: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Golden")
+    }
+
+    private func golden(_ name: String) -> URL { goldenFolder.appendingPathComponent("\(name).json") }
+
+    /// The reading that a widget's own function makes of one golden case; the folder names the widget.
     private func reading(_ url: URL) throws -> Reading {
         let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        guard let cores = (file["input"] as? [String: Any])?["cores"] as? [[String: [UInt32]]] else {
-            return CPUWidget.reading(previous: nil, current: [])
+        let input = try XCTUnwrap(file["input"] as? [String: Any])
+        let sample = input["sample"] as? [String: Any]
+        switch url.deletingLastPathComponent().lastPathComponent {
+        case "ram":
+            guard let sample else { return RAMWidget.reading(nil) }
+            func number(_ key: String) throws -> UInt64 { try XCTUnwrap(sample[key] as? UInt64, key) }
+            var stats = vm_statistics64()
+            stats.wire_count = natural_t(try number("wired_pages"))
+            stats.active_count = natural_t(try number("active_pages"))
+            stats.inactive_count = natural_t(try number("inactive_pages"))
+            stats.compressor_page_count = natural_t(try number("compressed_pages"))
+            stats.free_count = natural_t(try number("free_pages"))
+            return RAMWidget.reading(RAMWidget.snapshot(stats: stats, pageSize: try number("page_size"),
+                                                            totalPhysicalBytes: try number("total_bytes")))
+        case "gpu":
+            let percent = sample?["device_utilization_percent"] as? NSNumber
+            let statistics: [String: Any] = percent.map { ["Device Utilization %": $0] } ?? [:]
+            return GPUWidget.reading(utilization: GPUWidget.utilization(fromPerformanceStatistics: statistics))
+        default:
+            guard let cores = input["cores"] as? [[String: [UInt32]]] else { return CPUWidget.reading(previous: nil, current: []) }
+            func load(_ ticks: [UInt32]) -> host_cpu_load_info {
+                var info = host_cpu_load_info()
+                info.cpu_ticks = (ticks[0], ticks[1], ticks[2], ticks[3])
+                return info
+            }
+            return CPUWidget.reading(previous: cores.map { load($0["before"]!) }, current: cores.map { load($0["after"]!) })
         }
-        func load(_ ticks: [UInt32]) -> host_cpu_load_info {
-            var info = host_cpu_load_info()
-            info.cpu_ticks = (ticks[0], ticks[1], ticks[2], ticks[3])
-            return info
-        }
-        return CPUWidget.reading(previous: cores.map { load($0["before"]!) }, current: cores.map { load($0["after"]!) })
     }
 
-    /// The host's label and panel for every CPU golden case, drawn from the data and never from this Mac.
-    /// Does nothing unless MTATS_GOLDEN_PICTURES names a folder.
-    func test_writesPicturesOfTheCPUCasesWhenAskedTo() throws {
+    /// The host's label and panel for every golden case of the converted widgets, drawn from the data and never
+    /// from this Mac. Does nothing unless MTATS_GOLDEN_PICTURES names a folder.
+    func test_writesPicturesOfTheGoldenCasesWhenAskedTo() throws {
         guard let path = ProcessInfo.processInfo.environment["MTATS_GOLDEN_PICTURES"], !path.isEmpty else { return }
         let target = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-        let golden = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Golden/cpu")
-        for url in try FileManager.default.contentsOfDirectory(at: golden, includingPropertiesForKeys: nil) where url.pathExtension == "json" {
-            let reading = try reading(url)
-            let name = url.deletingPathExtension().lastPathComponent
-            try picture(WidgetLabel(icon: "cpu", lines: reading.lines, severity: reading.severity))
-                .write(to: target.appendingPathComponent("cpu-\(name)-menu-bar.png"))
-            try picture(PanelFrame(title: (name: "CPU", icon: "cpu"), updates: nil, openSettings: {}) { PanelRows(rows: reading.rows) })
-                .write(to: target.appendingPathComponent("cpu-\(name)-dropdown.png"))
+        for (folder, title, icon) in [("cpu", "CPU", "cpu"), ("ram", "Memory", "memorychip"), ("gpu", "GPU", "mtats.gpu")] {
+            let cases = try FileManager.default.contentsOfDirectory(at: goldenFolder.appendingPathComponent(folder), includingPropertiesForKeys: nil)
+            for url in cases where url.pathExtension == "json" {
+                let reading = try reading(url)
+                let name = "\(folder)-\(url.deletingPathExtension().lastPathComponent)"
+                try picture(WidgetLabel(icon: icon, lines: reading.lines, severity: reading.severity))
+                    .write(to: target.appendingPathComponent("\(name)-menu-bar.png"))
+                try picture(PanelFrame(title: (name: title, icon: icon), updates: nil, openSettings: {}) { PanelRows(rows: reading.rows) })
+                    .write(to: target.appendingPathComponent("\(name)-dropdown.png"))
+            }
         }
     }
 }

@@ -10,6 +10,15 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.isEnabled(widgetID: "cpu"))
     }
 
+    // The key hangs on the widget's id, which stays `ram` whatever the widget is called.
+    func test_storedRamSwitch_stillApplies() {
+        for stored in [false, true] {
+            let defaults = temporaryDefaults()
+            defaults.set(stored, forKey: "widget.ram.enabled")
+            XCTAssertEqual(SettingsStore(defaults: defaults).isEnabled(widgetID: "ram"), stored)
+        }
+    }
+
     func test_disablingAWidget_persists() {
         let defaults = temporaryDefaults()
         let store = SettingsStore(defaults: defaults)

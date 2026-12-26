@@ -83,6 +83,7 @@ if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-t
     // plugin silently failing its PluginEntry cast while the process ran fine). A GUI
     // LSUIElement app has no console in normal use, so this output only appears here.
     print("SMOKE_TEST_LOADED_WIDGET_IDS: \(widgets.map(\.id).sorted().joined(separator: ","))")
+    print("SMOKE_TEST_LOADED_WIDGET_NAMES: \(widgets.sorted { $0.id < $1.id }.map { "\($0.id)=\($0.displayName)" }.joined(separator: ","))")
     for message in loader.diagnosticMessages {
         print("SMOKE_TEST_DIAGNOSTIC: \(message)")
     }
