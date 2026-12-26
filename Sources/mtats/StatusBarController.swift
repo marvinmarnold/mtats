@@ -34,6 +34,8 @@ public final class StatusBarController: NSObject {
     /// Interval each widget was last started at; absent means stopped.
     private var runningIntervals: [String: TimeInterval] = [:]
     private var settingsItem: NSStatusItem?
+    /// The app is quitting: the items are gone and none may come back.
+    private var isLeaving = false
     private var settingsWindow: NSWindow?
     private let settings: SettingsStore
     private let loader: PluginLoader
@@ -156,6 +158,7 @@ public final class StatusBarController: NSObject {
 
     /// Decides the mode, then lays everything out. Cheap; called on any change.
     private func refreshLayout() {
+        guard !isLeaving else { return }
         let want = settings.compactMenuBar || autoCombined
         if want != isCombined { setCombined(want) } else { relayout() }
     }
@@ -255,6 +258,8 @@ public final class StatusBarController: NSObject {
     /// Takes the items off the bar and calls `done` 0.3 s later. macOS 27 often starts an app again when it quits with
     /// items on the bar, or right after they went. Removing an item also deletes the place a person gave it, so that is put back.
     func leaveMenuBar(then done: @escaping () -> Void) {
+        guard !isLeaving else { return } // a second quit: the first one's `done` ends the app
+        isLeaving = true
         let defaults = UserDefaults.standard
         let places = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("NSStatusItem ") }
         PopoverShower.shared.closeAll()

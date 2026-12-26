@@ -61,10 +61,17 @@ final class ItemReuseTests: XCTestCase {
             for (index, key) in keys.enumerated() { UserDefaults.standard.set(400.0 + Double(index), forKey: key) }
 
             let left = expectation(description: "done is called")
-            controller.leaveMenuBar { left.fulfill() }
+            let start = ProcessInfo.processInfo.systemUptime
+            controller.leaveMenuBar {
+                XCTAssertGreaterThan(ProcessInfo.processInfo.systemUptime - start, 0.25)
+                left.fulfill()
+            }
             XCTAssertTrue(controller.statusItemIdentities.isEmpty)
             // macOS does this to a running app when its items go, though not to a test process.
             keys.forEach(UserDefaults.standard.removeObject)
+            controller.leaveMenuBar { XCTFail("a second quit must not start over: the places are deleted by now") }
+            settings.compactMenuBar.toggle(); controller.applyEnabledState()
+            XCTAssertTrue(controller.statusItemIdentities.isEmpty, "no item may come back")
             wait(for: [left], timeout: 5)
             XCTAssertEqual(keys.map { UserDefaults.standard.double(forKey: $0) }, keys.indices.map { 400.0 + Double($0) })
         }
