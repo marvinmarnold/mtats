@@ -1,265 +1,264 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Usage: look.sh <mtats.app> <out-dir>
-# Starts a packaged mtats the way a user does, looks at the menu bar, clicks every item and measures the cost.
-# Leaves screenshots, logs, probe CSVs and results.md in <out-dir>. It is evidence, not a gate: it exits 0 when
-# the look was completed, whatever it saw. It writes the app's preferences and clicks, so it runs in CI only. On a
-# GitHub-hosted runner, and only there, it also switches Reduce Motion off for one pass.
-set -euo pipefail
-[[ "${CI:-}" == true ]] || { echo "look.sh: writes mtats' preferences and posts clicks; runs in CI only" >&2; exit 1; }
+# Throwaway experiments on the status items (phase 3, item 3): the press, the places, the address. Never merged.
+# $2 is the out folder; the released app in $1 is not used.
+set -uo pipefail
+[[ "${CI:-}" == true ]] || { echo "runs in CI only" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
-APP=$(cd "$1" && pwd)
-plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
-ID=$(plist CFBundleIdentifier)
-EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
-# A running copy means that this is somebody's Mac, and the preferences are theirs.
-[[ -z "$(lsappinfo find "bundleid=$ID")" ]] || { echo "look.sh: $ID is already running here; not touching its preferences" >&2; exit 1; }
-mkdir -p "$2/shots" "$2/data" "$2/logs" "$2/probe"
+mkdir -p "$2/press" "$2/places" "$2/address"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-WINDOW=60 # seconds in each probe window
-PY=/usr/bin/python3
-# shellcheck source=Scripts/ci/app.sh
-source "$HERE/app.sh" # launch, quit_app, probe, sockets
+PARTS=${PARTS:-press places address}
 
 say() { printf '%s\n' "$*" | tee -a "$OUT/results.md"; }
-section() { say ""; say "## $*"; say ""; }
-limited() { /usr/bin/perl -e 'alarm shift; exec @ARGV' "$@"; } # seconds, command: a dialog must not hang the job
+xcrun swiftc -O "$HERE/exp-standin.swift" -o "$T/standin" || exit 1
+xcrun swiftc -O "$HERE/exp-drive.swift" -o "$T/drive" || exit 1
+xcrun swiftc -O "$HERE/menubar.swift" -o "$T/menubar" || exit 1
 
-xcrun swiftc -O "$HERE/menubar.swift" -o "$T/menubar"
-"$T/menubar" system >"$OUT/data/system.json"
-read -r BAR_W SCREEN_H BAR_H < <($PY -c 'import json, sys
-s = json.load(open(sys.argv[1]))["screens"][0]; print("%d %d %d" % (s["frame"]["w"], s["frame"]["h"], s["menuBarHeight"]))' "$OUT/data/system.json")
-
-# The whole screen, and the menu bar alone (also as a bitmap look.py can read).
-shot() {
-  screencapture -x "$OUT/shots/$1.png"
-  screencapture -x -R"0,0,$BAR_W,$BAR_H" "$OUT/shots/$1-bar.png"
-  sips -s format bmp "$OUT/shots/$1-bar.png" --out "$T/$1.bmp" >/dev/null
+# bundle <name> <identifier> [<variant>]
+bundle() {
+  local c="$T/$1.app/Contents"
+  mkdir -p "$c/MacOS"; cp "$T/standin" "$c/MacOS/$1"
+  cat >"$c/Info.plist" <<P
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>$2</string>
+<key>CFBundleName</key><string>$1</string><key>CFBundleExecutable</key><string>$1</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>26.0</string><key>Variant</key><string>${3:-none}</string></dict></plist>
+P
+  codesign -s - "$T/$1.app"
 }
 
-# What the window server and accessibility say about the app now, kept under a name.
-snapshot() {
-  "$T/menubar" windows >"$OUT/data/$1-windows.json"
-  "$T/menubar" items "$PID" >"$OUT/data/$1-ax.json" 2>"$OUT/data/$1-ax-error.txt" || echo '{}' >"$OUT/data/$1-ax.json"
-  [[ -s "$OUT/data/$1-ax-error.txt" ]] || rm -f "$OUT/data/$1-ax-error.txt"
+# start <name> <log> <mode>: sets PID
+start() {
+  open "$T/$1.app" --args "$2" "$3" || { sleep 3; open "$T/$1.app" --args "$2" "$3"; }
+  PID=""
+  for _ in $(seq 20); do PID=$(pgrep -x "$1" | head -1); [[ -n "$PID" ]] && return 0; sleep 0.5; done
+  say "$1 did not start"; return 1
 }
-
-# Quits the app and says whether it runs again by itself: 3 s in quit_app, then 5 more. If it does, who started it is
-# kept (and the first two times the system's log), and the new process is quit too, so that the next pass starts its own.
-RELAUNCHED=0
-quit_for_good() {
-  local since again
-  since=$(date '+%Y-%m-%d %H:%M:%S')
-  quit_app
-  for _ in 1 2 3 4 5; do again=$(pgrep -f "^$EXE" || true); [[ -n "$again" ]] && break; sleep 1; done
-  [[ -n "$again" ]] || return 0
-  RELAUNCHED=$((RELAUNCHED + 1))
-  say "NOT A PASS: after the quit of process $PID ($1), mtats runs as: $(ps -o pid=,ppid=,lstart= -p "${again//$'\n'/,}" | tr -s ' ' | tr '\n' ';' || true)"
-  ((RELAUNCHED > 2)) || limited 30 log show --start "$since" --info --debug --style compact --predicate 'eventMessage CONTAINS[c] "com.mtats.app" OR eventMessage CONTAINS "mtats.app" OR process == "mtats"' >"$OUT/logs/relaunch-$1.txt" 2>&1 || true
-  for again in $again; do "$T/menubar" quit "$again" 2>/dev/null || kill "$again" 2>/dev/null || true; done
-  sleep 5
-}
-
-start() { launch || { say "The app did not start."; shot no-start; host_log no-start; exit 1; }; }
-
-# Where the items are, and a picture. The verdict waits until the app has quit and the bar is empty again.
-look_at() {
-  snapshot "$1"; shot "$1"
-  $PY "$HERE/look.py" items "$OUT/data/$1-windows.json" "$OUT/data/$1-ax.json" "$PID" >"$T/$1.tsv"
-}
-verdict() {
-  shot "$1-after-quit"
-  section "Drawn or not, $2"
-  say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$OUT/data/$1-ax.json" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" "$T/$1-after-quit.bmp")"
-}
-
-# press <name> <x> <y>: one click, about 2 s, a picture; prints what the app has open afterwards.
-press() {
-  "$T/menubar" click "$2" "$3" "$PID" >"$OUT/data/$1-timeline.txt" 2>"$T/click-error" || {
-    echo "click refused: $(cat "$T/click-error")"; return; }
-  sleep 1
-  screencapture -x "$OUT/shots/$1.png"
-  snapshot "$1"
-  $PY "$HERE/look.py" panel "$OUT/data/$1-ax.json"
-}
-
-host_log() {
-  local file name
-  # The system's own list of apps allowed in the menu bar (System Settings, Menu Bar).
-  for file in "$HOME/Library/Group Containers"/*/Library/Preferences/*controlcenter*.plist \
-              "$HOME/Library/Group Containers"/*/Library/Preferences/*[mM]enu[bB]ar*.plist; do
-    [[ -f "$file" ]] || continue
-    name=$(basename "$file" .plist)
-    limited 10 plutil -p "$file" >"$OUT/data/$1-list-$name.txt" 2>&1 || true
-    limited 10 plutil -extract trackedApplications raw -o "$T/tracked" "$file" >/dev/null 2>&1 || continue
-    base64 -D <"$T/tracked" | plutil -p - >"$OUT/data/$1-allowed-$name.txt" 2>&1 || true
-  done
-  local ours="eventMessage CONTAINS[c] \"$ID\" OR process == \"${EXE##*/}\""
-  local host='process IN {"ControlCenter", "MenuBarAgent", "SystemUIServer"}'
-  log show --start "$T0" --info --style compact --predicate "$ours" >"$OUT/logs/$1-mtats.txt" 2>&1 || true
-  log show --start "$T0" --info --style compact --predicate "$host" >"$OUT/logs/$1-host.txt" 2>&1 || true
-}
-
-say "# The menu bar, seen from outside: $(basename "$APP") $(plist CFBundleShortVersionString) on ${ImageOS:-unknown image}"
-section "Machine"
-say "- Image: ${ImageOS:-?} ${ImageVersion:-?}; macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)); $(xcodebuild -version | paste -sd' ' -)"
-say "- Hardware: $(sysctl -n hw.model), $(sysctl -n hw.ncpu) cores, $(($(sysctl -n hw.memsize) / 1073741824)) GB"
-say "- Displays and permissions: $(tr -d ' \n' <"$OUT/data/system.json")"
-MANAGERS=$( { ls /Applications ~/Applications 2>/dev/null; ps -Ao comm= | sed 's:.*/::'; } |
-  grep -iE '^(bartender.*|ice|thaw|hidden bar|vanilla|dozer|barbee|ibar|tidybar)(\.app)?$' | sort -u | paste -sd, - || true)
-say "- Menu bar managers: ${MANAGERS:-none found}"
-
-section "App"
-say '```'
-say "$(spctl -a -vv "$APP" 2>&1 || true)"
-say "$(vtool -show-build "$EXE" 2>&1 | sed 1d || true)"
-say '```'
-
-# Quiet before the first launch: no public IP lookup, no update check.
-defaults write "$ID" publicIPLookupEnabled -bool false
-defaults write "$ID" SUEnableAutomaticChecks -bool false
+stop() { "$T/menubar" quit "$1" 2>/dev/null || kill "$1" 2>/dev/null; }
 
 caffeinate -dimsu -w $$ &
-sleep 20 # the compiler and the download are still settling
-shot 0-not-running
-probe 1-not-running
+say "# Status item experiments on ${ImageOS:-?} ${ImageVersion:-?}, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+"$T/menubar" system >"$OUT/system.json"
+say "$(tr -d ' \n' <"$OUT/system.json")"
+read -r W H < <("$T/drive" screen)
+DESK_X=$((W / 4)); DESK_Y=$((H * 3 / 4))
+sleep 15
 
-section "First launch"
-start
-sockets "$PID" 60 "$OUT/data/sockets.txt" &
-SOCKETS=$!
-sleep 20
-look_at 1-normal
-wait "$SOCKETS"
-host_log 1-first-launch
-say "Sockets from launch on: $(grep -c "^${EXE##*/}" "$OUT/data/sockets.txt" || true) in $(grep -cE '^[0-9:]{8}$' "$OUT/data/sockets.txt" || true) looks, one a second (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); its own log lines about the network: $(grep -cE " ${EXE##*/}\[[^]]*\] .*com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
-probe 2-normal "$PID"
-
-section "Clicks, normal layout"
-# With Reduce Motion on, a panel closes without its animation, and then a second click can end differently.
-motion() { "$T/menubar" system | $PY -c 'import json, sys; print("on" if json.load(sys.stdin)["reduceMotion"] else "off")'; }
-DESKTOP="$((BAR_W / 4)) $((SCREEN_H * 3 / 4))"
-centre() { bc <<<"$1 + $2 / 2"; }
-# click_twice <name> <label> <x> <y> [<x2> <y2>]: the second click lands on the same place unless told otherwise.
-# Whatever is still open afterwards is sent away by a click on the desktop, so each item starts from nothing.
-click_twice() {
-  local first second
-  first=$(press "$1-first" "$3" "$4"); second=$(press "$1-second" "${5:-$3}" "${6:-$4}")
-  say "| $2 | $first | $($PY "$HERE/look.py" answer "$OUT/data/$1-second-timeline.txt"): $second |"
-  # shellcheck disable=SC2086  # two numbers
-  if [[ "$second" != nothing ]]; then press "$1-cleared" $DESKTOP >/dev/null; fi
+# ---- 1. the press ----
+# item_at: sets X Y to the middle of the stand-in's item, as accessibility reports it now.
+item_at() {
+  read -r X Y < <("$T/menubar" items "$PID" | /usr/bin/python3 -I -c 'import json,sys
+f = json.load(sys.stdin)["items"][0]["frame"]; print(int(f["x"] + f["w"] / 2), int(f["y"] + f["h"] / 2))')
 }
-# click_items <name> <items>: each item of $T/<items>.tsv twice. The gear opens a window that stays, so it is left
-# to the caller: GEAR is its place, LAST that of the last item clicked.
-click_items() {
-  local n=0 label x y w h place
-  GEAR=""; LAST=""
-  say "Reduce Motion: $(motion)"
-  say ""
-  say "| Item | Open after the first click | A second click |"
-  say "|---|---|---|"
-  while IFS=$'\t' read -r -u 3 label x y w h _; do
-    n=$((n + 1)); place="$(centre "$x" "$w") $(centre "$y" "$h")"
-    if [[ $(bc <<<"$x < 0 || $x + $w > $BAR_W || $y < 0 || $y + $h > $SCREEN_H") == 1 ]]; then
-      say "| $label | not clicked: outside the screen | |"; continue; fi
-    case "$label" in *settings | ⚙) GEAR="$place"; continue ;; esac
-    LAST="$place"
-    # shellcheck disable=SC2086
-    click_twice "$1-$n" "$label" $place
-  done 3<"$T/$2.tsv"
+# trial <tag> <x> <y> <hold ms>: one posted press; a row of trials.tsv: tag down up windows. Then the app logs its state.
+trial() {
+  printf '%s %s\n' "$1" "$("$T/drive" press "$2" "$3" "$4" "$PID")" >>"$TRIALS"
+  kill -USR1 "$PID"; sleep 0.2
 }
-click_items 2-click 1-normal
-# shellcheck disable=SC2086
-if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a click on the desktop" $LAST $DESKTOP; fi
-# shellcheck disable=SC2086
-if [[ -n "$GEAR" ]]; then click_twice 2-gear "the gear" $GEAR; fi
-quit_for_good normal
-verdict 1-normal "normal layout"
-
-section "Clicks, compact layout"
-# compact_click <name> <label> <x>: one click, its place written with x and w, the item's left end and width.
-# They are the app's own on both images (the item's window on 26 is 7 points wider a side) and are read right
-# before the click, because the item moves with its figures.
-echo '[]' >"$T/no-windows.json"
-compact_click() {
-  local x y w h at
-  "$T/menubar" items "$PID" >"$T/now.json" || echo '{}' >"$T/now.json"
-  IFS=$'\t' read -r _ x y w h _ < <($PY "$HERE/look.py" items "$T/no-windows.json" "$T/now.json" "$PID") || {
-    say "No click $2: the app's own frame was not read."; return; }
-  at=$(bc <<<"x = $x; w = $w; $3")
-  say "One click $2, at x $at (the item: x $x, $w wide), opened: $(press "$1" "$at" "$(centre "$y" "$h")")"
-  say ""
+pairs() { # <motion> <hold ms> <count>: a press on a closed panel, then one on the open panel
+  local n
+  for n in $(seq "$3"); do
+    item_at
+    trial "$1 $2 closed $n" "$X" "$Y" "$2"
+    trial "$1 $2 open $n" "$X" "$Y" "$2"
+    # whatever is still open goes, so that the next pair starts closed
+    if [[ "$("$T/drive" windows "$PID")" != 0 ]]; then trial "$1 $2 cleanup $n" "$DESK_X" "$DESK_Y" 80; fi
+  done
 }
-defaults write "$ID" compactMenuBar -bool true
-start
-sleep 20
-look_at 3-compact
-host_log 3-compact
-probe 3-compact "$PID"
-compact_click 3-compact-left "near the left end (the CPU indicator)" "x + 16"
-# shellcheck disable=SC2086
-press 3-compact-cleared $DESKTOP >/dev/null
-compact_click 3-compact-right "near the right end (the middle of the gear)" "x + w - 7"
-quit_for_good compact
-verdict 3-compact "compact layout"
-probe 4-not-running-again
-
-section "Quits"
-# Ten more quits, every other one with the Settings window open (a second open of a running app shows it).
-defaults write "$ID" compactMenuBar -bool false
-for n in $(seq 10); do
-  start; sleep 6
-  if (( n % 2 == 0 )); then open "$APP" || true; sleep 3; fi
-  quit_for_good "round-$n"
-done
-say "Of these 10 quits and the two before them, mtats ran again by itself after $RELAUNCHED of them."
-
-section "Clicks again, with the usual animations"
-# GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.
-# It is a setting of the machine, so it is written on a runner that is thrown away afterwards and nowhere else.
-if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
-  say "Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is."
-elif [[ "$(motion)" == off ]]; then
-  say "Not repeated: Reduce Motion is off here, so the first table shows it already."
-else
-  say "Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false"
-  say ""
-  defaults write com.apple.universalaccess reduceMotion -bool false || say "The system refused it."
-  if [[ "$(motion)" == off ]]; then
-    defaults write "$ID" compactMenuBar -bool false
-    start # a new process, so that the app starts with the setting as it is now
-    sleep 20
-    look_at 5-animated
-    click_items 5-click 5-animated
-    quit_app
+press_mode() { # <mode> <motion on|off> <count>
+  local dir="$OUT/press" tag="$1-motion-$2" n
+  defaults write com.apple.universalaccess reduceMotion -bool "$([[ $2 == on ]] && echo true || echo false)"
+  sleep 2
+  TRIALS="$dir/$tag.trials"; : >"$TRIALS"
+  start Press "$dir/$tag.log" "$1" || return
+  sleep 5
+  if [[ $1 == press-up ]]; then
+    item_at
+    for n in 1 2 3; do
+      trial "$2 1000 closed $n" "$X" "$Y" 1000
+      trial "$2 1000 open $n" "$X" "$Y" 1000
+      if [[ "$("$T/drive" windows "$PID")" != 0 ]]; then trial "$2 1000 cleanup $n" "$DESK_X" "$DESK_Y" 80; fi
+    done
   else
-    say "Reduce Motion is still on, so this look only shows what a person who has it on sees."
+    pairs "$2" 80 "$3"
+    pairs "$2" 1000 "$3"
+    # control for the monitor: open, then press on the desktop
+    for n in 1 2 3; do
+      item_at
+      trial "$2 80 clickaway-open $n" "$X" "$Y" 80
+      trial "$2 80 clickaway-desktop $n" "$DESK_X" "$DESK_Y" 80
+    done
+    for n in $(seq "$3"); do
+      printf '%s\n' "$2 ax closed $n $("$T/drive" axpress "$PID")" >>"$TRIALS"; kill -USR1 "$PID"; sleep 0.2
+      printf '%s\n' "$2 ax open $n $("$T/drive" axpress "$PID")" >>"$TRIALS"; kill -USR1 "$PID"; sleep 0.2
+      if [[ "$("$T/drive" windows "$PID")" != 0 ]]; then trial "$2 80 axcleanup $n" "$DESK_X" "$DESK_Y" 80; fi
+    done
   fi
-  defaults write com.apple.universalaccess reduceMotion -bool true || true
-  say ""
-  say "Written back to true. Reduce Motion: $(motion)"
+  screencapture -x "$dir/$tag.png"
+  stop "$PID"; sleep 2; pkill -x Press; sleep 1
+  say "press: $tag done, $(wc -l <"$TRIALS" | tr -d ' ') rows, $SECONDS s"
+}
+if [[ " $PARTS " == *" press "* ]]; then
+  bundle Press test.exp.press
+  for motion in on off; do
+    press_mode press-down $motion 10
+    press_mode press-up $motion 3
+  done
+  press_mode press-fallback off 10
+  press_mode press-fallback on 5
+  defaults write com.apple.universalaccess reduceMotion -bool true
 fi
 
-section "Cost"
-say "$($PY "$HERE/probe.py" compare "$OUT/probe/1-not-running.csv" "$OUT/probe/4-not-running-again.csv" "$OUT/probe/2-normal.csv" "$OUT/probe/3-compact.csv")"
-say ""
-say "$($PY "$HERE/probe.py" summary "$OUT"/probe/*.csv)"
+# ---- 2. the places ----
+read_order() { # <pid>: the titles from left to right
+  "$T/menubar" items "$1" | /usr/bin/python3 -I -c 'import json,sys
+print("".join(i.get("title", "?")[:1] for i in sorted(json.load(sys.stdin)["items"], key=lambda i: i["frame"]["x"])))'
+}
+if [[ " $PARTS " == *" places "* ]]; then
+  VARIANTS="none now later"
+  for v in $VARIANTS; do bundle "P$v" "test.exp.places.$v" "$v"; done
+  dir="$OUT/places"
+  end=$((SECONDS + 600))
+  for round in $(seq 20); do
+    ((SECONDS < end)) || { say "places: out of time before round $round"; break; }
+    for v in $VARIANTS; do
+      id="test.exp.places.$v"
+      defaults delete "$id" >/dev/null 2>&1
+      n=700; for i in A B C D E; do defaults write "$id" "NSStatusItem Preferred Position $i" -float $n; n=$((n - 90)); done
+    done
+    for v in $VARIANTS; do start "P$v" "$dir/$v-$round-a.log" places; eval "PID_$v=\$PID"; done
+    sleep 3
+    for v in $VARIANTS; do p="PID_$v"; eval "start_$v=\$(read_order ${!p})"; done
+    for v in $VARIANTS; do p="PID_$v"; kill -USR1 "${!p}"; done
+    sleep 1; p=PID_none; echo "$round hidden $(read_order "${!p}")" >>"$dir/hidden.txt"
+    sleep 3
+    for v in $VARIANTS; do p="PID_$v"; eval "shown_$v=\$(read_order ${!p})"; done
+    for v in $VARIANTS; do p="PID_$v"; stop "${!p}"; done
+    sleep 2
+    for v in $VARIANTS; do
+      if pgrep -x "P$v" >/dev/null; then echo "$round $v came back" >>"$dir/relaunch.txt"; stop "$(pgrep -x "P$v" | head -1)"; sleep 1; pkill -x "P$v"; fi
+      defaults export "test.exp.places.$v" - >"$dir/$v-$round-between.plist"
+    done
+    for v in $VARIANTS; do start "P$v" "$dir/$v-$round-b.log" places; eval "PID_$v=\$PID"; done
+    sleep 3
+    for v in $VARIANTS; do
+      p="PID_$v"; s="start_$v"; h="shown_$v"
+      echo "$round $v start=${!s} shown=${!h} restarted=$(read_order "${!p}")" >>"$dir/order.txt"
+    done
+    for v in $VARIANTS; do p="PID_$v"; stop "${!p}"; done
+    sleep 2
+    for v in $VARIANTS; do pkill -x "P$v" && echo "$round $v came back after the second quit" >>"$dir/relaunch.txt"; done
+  done
+  say "places: order.txt, after $SECONDS s"
+  say '```'
+  say "$(sed 's/^[0-9]* //' "$dir/order.txt" | sort | uniq -c)"
+  say '```'
+  say "Came back after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
+  say "Keys, round 1:"
+  say '```'
+  say "$(for f in "$dir"/*-1-a.log "$dir"/*-1-b.log; do echo "== ${f##*/}"; grep ' keys ' "$f"; done)"
+  say '```'
+fi
 
-section "What the menu bar host logged"
-say "Its list of apps allowed in the menu bar, after the first launch:"
-say '```'
-say "$(cat "$OUT"/data/1-first-launch-allowed-*.txt 2>/dev/null | head -60 || true)"
-say '```'
-REFUSED='blocked|blocking|block ?list|(^|[^a-z])moving |isAllowed: false|not allowed' # not "Removing"
-for LAUNCH in 1-first-launch 3-compact; do
-  HOST="$OUT/logs/$LAUNCH-host.txt"
-  say "Lines about blocking, moving or not allowing an item, $LAUNCH: $(grep -ciE "$REFUSED" "$HOST" || true)"
+# cmd <pid> <log> <line>...: the stand-in of mode script runs these lines in one turn of its run loop.
+cmd() {
+  local p=$1 log=$2; shift 2
+  printf '%s\n' "$@" >"$log.cmd"; kill -USR1 "$p"
+}
+# note <file> <round> <label> <pid>: the order on the bar now.
+note() { sleep 1.5; echo "$2 $3 $(read_order "$4")" >>"$1"; }
+if [[ " $PARTS " == *" places "* ]]; then
+  # (a) items that nobody dragged: no saved place
+  dir="$OUT/fresh"; mkdir -p "$dir"
+  bundle Fresh test.exp.fresh
+  for round in $(seq 6); do
+    defaults delete test.exp.fresh >/dev/null 2>&1
+    how=show; ((round > 3)) && how=spaced
+    log="$dir/$round.log"
+    start Fresh "$log" script || break
+    sleep 1
+    cmd "$PID" "$log" "make A B C D E"; note "$dir/order.txt" "$how" made-ABCDE "$PID"
+    cmd "$PID" "$log" "hide A B C D E"; sleep 1
+    cmd "$PID" "$log" "$how A B C D E"; sleep 1; note "$dir/order.txt" "$how" shown-ABCDE "$PID"
+    cmd "$PID" "$log" "hide A B C D E"; sleep 1
+    cmd "$PID" "$log" "$how C A E B D"; sleep 1; note "$dir/order.txt" "$how" shown-CAEBD "$PID"
+    cmd "$PID" "$log" "keys end"; sleep 0.3
+    stop "$PID"; sleep 2; pkill -x Fresh && sleep 1
+  done
+  say "never dragged: order on the bar, left to right (how shown, step, order), count of rounds first"
   say '```'
-  say "$(grep -iE "$REFUSED" "$HOST" | cut -c1-300 | head -20 || true)"
+  say "$(sort "$dir/order.txt" | uniq -c)"
   say '```'
-done
-say "Lines about taking the app and its items in, first launch:"
-say '```'
-say "$(grep -E '\[com\.apple\.(menubar:(statusItems|statusItemApplications|scenes)|controlcenter:appStatusItems|ControlCenter:SystemItemMenuBarPreferences)\]' "$OUT/logs/1-first-launch-host.txt" | cut -c1-300 | head -40 || true)"
-say '```'
+  say "Keys, round 1:"
+  say '```'
+  say "$(grep ' keys ' "$dir/1.log" | cut -c1-600)"
+  say '```'
+
+  # (b) the restart path: places, compact, quit, start in compact, switch to separate
+  dir="$OUT/compact"; mkdir -p "$dir"
+  for v in after first; do bundle "C$v" "test.exp.compact.$v"; done
+  for round in $(seq 5); do
+    for v in after first; do
+      id="test.exp.compact.$v"; f="$dir/order.txt"
+      defaults delete "$id" >/dev/null 2>&1
+      n=700; for i in A B C D E; do defaults write "$id" "NSStatusItem Preferred Position $i" -float $n; n=$((n - 90)); done
+      log="$dir/$v-$round-1.log"
+      start "C$v" "$log" script || continue
+      sleep 1
+      cmd "$PID" "$log" "make A B C D E"; note "$f" "$v" 1-separate "$PID"
+      cmd "$PID" "$log" "save" "make Z" "hide A B C D E" "restore"; note "$f" "$v" 2-compact "$PID"
+      stop "$PID"; sleep 2; pkill -x "C$v" && { echo "$round $v came back" >>"$dir/relaunch.txt"; sleep 1; }
+      defaults export "$id" - >"$dir/$v-$round-between.plist"
+      log="$dir/$v-$round-2.log"
+      start "C$v" "$log" script || continue
+      sleep 1
+      if [[ $v == after ]]; then
+        cmd "$PID" "$log" "make Z"; note "$f" "$v" 3-restarted-compact "$PID"
+        cmd "$PID" "$log" "save" "hide Z" "make A B C D E" "show A B C D E" "restore"
+      else
+        cmd "$PID" "$log" "make Z A B C D E"; note "$f" "$v" 3-restarted-compact "$PID"
+        cmd "$PID" "$log" "save" "hide Z" "show A B C D E" "restore"
+      fi
+      note "$f" "$v" 4-switched "$PID"
+      stop "$PID"; sleep 2; pkill -x "C$v" && { echo "$round $v came back" >>"$dir/relaunch.txt"; sleep 1; }
+      log="$dir/$v-$round-3.log"
+      start "C$v" "$log" script || continue
+      sleep 1
+      cmd "$PID" "$log" "make A B C D E"; note "$f" "$v" 5-next-start "$PID"
+      stop "$PID"; sleep 2; pkill -x "C$v" && sleep 1
+    done
+  done
+  say "restart path: variant, step, order on the bar; written order is ABCDE; count of rounds first"
+  say '```'
+  say "$(sort "$dir/order.txt" | sed 's/^/ /' | uniq -c | sort -k2,3)"
+  say '```'
+  say "Came back after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
+  say "Keys, round 1:"
+  say '```'
+  say "$(for f in "$dir"/*-1-[123].log; do echo "== ${f##*/}"; grep ' keys \| command ' "$f" | cut -c1-600; done)"
+  say '```'
+fi
+
+# ---- 4. the address ----
+settings_front() { # <tag> <address>
+  pkill -x "System Settings"; sleep 2
+  open "$2"; echo "open exit $?" >"$OUT/address/$1.txt"
+  sleep 10
+  local p; p=$(pgrep -x "System Settings" | head -1)
+  if [[ -n "$p" ]]; then "$T/drive" front "$p" >>"$OUT/address/$1.txt"; else echo "System Settings is not running" >>"$OUT/address/$1.txt"; fi
+  screencapture -x "$OUT/address/$1.png"
+  say "address $1: $(grep -m1 'FRONT WINDOW TITLE\|not running\|no window' "$OUT/address/$1.txt")"
+}
+if [[ " $PARTS " == *" address "* ]]; then
+  bundle Standin test.exp.address
+  start Standin "$OUT/address/standin.log" places
+  settings_front control-displays "x-apple.systempreferences:com.apple.Displays-Settings.extension"
+  settings_front control-bogus "x-apple.systempreferences:com.apple.NoSuchPane-Settings.extension"
+  settings_front menubar "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension"
+  say '```'
+  say "$(head -60 "$OUT/address/menubar.txt" | cut -c1-200)"
+  say '```'
+  pkill -x "System Settings"; stop "$PID"
+fi
+say "Done after $SECONDS s."
