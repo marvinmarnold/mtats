@@ -11,7 +11,7 @@ One release, 0.3.0, in which the status items are rebuilt: one panel for every i
 
 ## Terms
 - The terms of phases 0 to 2 hold. The panel: from item 3 on, the one that every item opens. The hosted look: phase 0's workflow (`gh workflow run hosted-look.yml -f tag=<tag>`); it starts that release on the hosted macOS 26 and 27 images, looks, clicks and measures, and from item 3 on a checker fails the run on a miss.
-- The status item code: `StatusBarController.swift`, `MenuBarFit.swift`, `StatusItemIdentity.swift` and `WidgetLifecycle.swift`, and whatever replaces them. The SDK stamp: the `sdk` value that `vtool -show-build` prints. The package manager writes the floor there, 26.0, whichever SDK built the binary; a bare compiler call writes the SDK it used. macOS reads it: with a 14.0 stamp it drew Settings in its old style.
+- The status item code: `StatusBarController.swift`, `MenuBarFit.swift` and `StatusItemIdentity.swift`, and whatever replaces them. The SDK stamp: the `sdk` value that `vtool -show-build` prints. The package manager writes the floor there, 26.0, whichever SDK built the binary; a bare compiler call writes the SDK it used. macOS reads it: with a 14.0 stamp it drew Settings in its old style.
 
 ## Work, in order
 One pull request at a time, each through the gate, one independent review of the diff, CI and a check against this page. The next one merges once the proof copy has taken the candidate before it.

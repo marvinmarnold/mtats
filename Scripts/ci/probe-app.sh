@@ -21,6 +21,7 @@ mkdir -p "$2/probe"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 WINDOW=60 # seconds in the recording
+RECORD=120 # samples of the connections, one a second: from before the helper's request until after the window
 PY=/usr/bin/python3
 TIMERS=1  # the app's one sampling clock, whose ticks it counts itself
 # shellcheck source=Scripts/ci/app.sh
@@ -62,6 +63,16 @@ done
 caffeinate -dimsu -w $$ &
 sleep 20 # the compiler and the download are still settling
 
+# Every connection, from before the app: a helper's one request to the project's site shows that it is seen.
+"$HERE/net-record.sh" "$RECORD" "$OUT/net.csv" &
+RECORDER=$!
+sleep 3
+"$T/request" https://mtats.app/ >"$T/site" &
+fact "helper_pid $!"
+for _ in $(seq 20); do [[ -s "$T/site" ]] && break; sleep 1; done
+[[ -s "$T/site" ]] || fail "the helper's request was not answered"
+fact "record_seconds $RECORD"
+
 SETTINGS=(-publicIPLookupEnabled '<false/>' -refreshInterval "<integer>$INTERVAL</integer>" -compactMenuBar "$COMPACT")
 OPEN_OPTIONS=(-n --stdout "$OUT/app.out" --stderr "$OUT/app.err") # what the app prints is kept from the start
 # --print-ticks comes after the last pair: before one, it could be read as a key.
@@ -94,6 +105,8 @@ probe with-app "$PID" # waits 10 s, then records the app and the menu bar's proc
 wait "$LOOKS"
 listing end
 kill -0 "$PID" 2>/dev/null || fail "the app did not live to the end of the recording"
+kill -0 "$RECORDER" 2>/dev/null || fail "the recording of connections ended before the window did"
+wait "$RECORDER"
 
 # The plugin bundles the process has mapped, from outside; macOS's own are not plugins of ours.
 lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -F '.bundle/Contents/MacOS/' | grep -v '^/System/' |

@@ -30,6 +30,7 @@ struct WidgetIcon: View {
             .accessibilityHidden(true)
         } else if name == "mtats.down" || name == "mtats.up" {
             Image(systemName: name == "mtats.up" ? "arrow.up" : "arrow.down").foregroundStyle(name == "mtats.up" ? .orange : .blue)
+                .frame(width: 8)
         } else if let name, NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
             Image(systemName: name)
         }
@@ -62,17 +63,14 @@ struct WidgetLabel: View {
 
 /// The frame of every dropdown: title, the update row, the content and the way to Settings.
 struct PanelFrame<Content: View>: View {
-    /// nil for a widget that draws its own title.
-    var title: (name: String, icon: String?)?
+    let title: (name: String, icon: String?)
     let updates: UpdateControls?
     let openSettings: () -> Void
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
-            if let title {
-                HStack(spacing: 6) { WidgetIcon(name: title.icon, side: 15); Text(title.name); Spacer() }
-                    .font(.headline).padding([.horizontal, .top], 12)
-            }
+            HStack(spacing: 6) { WidgetIcon(name: title.icon, side: 15); Text(title.name); Spacer() }
+                .font(.headline).padding([.horizontal, .top], 12)
             if let updates { UpdateRow(controls: updates, reminder: updates.reminder).padding(.vertical, 6) }
             content()
             Divider()

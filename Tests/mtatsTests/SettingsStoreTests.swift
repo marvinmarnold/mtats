@@ -28,9 +28,30 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertFalse(reloaded.isEnabled(widgetID: "cpu"))
     }
 
-    func test_refreshIntervalDefaultsToOneSecond() {
-        let store = SettingsStore(defaults: temporaryDefaults())
-        XCTAssertEqual(store.refreshInterval, 1.0, accuracy: 0.001)
+    func test_refreshIntervalDefaultsToTwoSeconds() {
+        XCTAssertEqual(SettingsStore(defaults: temporaryDefaults()).refreshInterval, 2)
+    }
+
+    func test_speeds_areExactly1_2And5() {
+        XCTAssertEqual(SettingsStore.speeds, [1, 2, 5])
+    }
+
+    func test_storedSpeeds_0_5_1_5And3_readAs1_2And5() {
+        let defaults = temporaryDefaults()
+        for (stored, read) in [(0.5, 1.0), (1.5, 2), (3, 5), (2.5, 5), (4.5, 5), (1, 1), (2, 2), (5, 5)] {
+            defaults.set(stored, forKey: "refreshInterval")
+            XCTAssertEqual(SettingsStore(defaults: defaults).refreshInterval, read, "stored \(stored)")
+        }
+    }
+
+    func test_lookup_isOffWithNoStoredChoice() {
+        XCTAssertFalse(SettingsStore(defaults: temporaryDefaults()).publicIPLookupEnabled)
+    }
+
+    func test_lookup_storedTrue_staysOn() {
+        let defaults = temporaryDefaults()
+        defaults.set(true, forKey: "publicIPLookupEnabled")
+        XCTAssertTrue(SettingsStore(defaults: defaults).publicIPLookupEnabled)
     }
 
     // SettingsStore is an ObservableObject that SwiftUI views observe via @ObservedObject —

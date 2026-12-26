@@ -1,6 +1,9 @@
 {
   "input": {
     "sample": {
+      "names": {
+        "en0": "Wi-Fi"
+      },
       "interfaces": [
         {
           "name": "utun3",
@@ -53,12 +56,8 @@
       "lookup off"
     ],
     [
-      "en0",
+      "Wi-Fi",
       "300.0 B/s  "
-    ],
-    [
-      "utun3",
-      " 30.0 B/s  "
     ]
   ]
 }

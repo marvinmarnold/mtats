@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: MIT
 import XCTest
-import SwiftUI
 import MTatsPluginKit
 @testable import mtats
 
-private final class StubWidget: LegacyWidget {
+private final class StubWidget: MTatsWidget {
     let id: String
     var displayName: String { id }
+    let icon: String? = nil
     init(_ id: String) { self.id = id }
-    func start(interval: TimeInterval) {}
-    func stop() {}
-    func menuBarView() -> AnyView { AnyView(Text("12%").frame(width: 40)) }
-    func detailView() -> AnyView { AnyView(Text("detail")) }
+    func sample(_ context: SampleContext) -> Reading? { Reading(lines: [Line("12%")]) }
 }
 
 final class ItemReuseTests: XCTestCase {

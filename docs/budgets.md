@@ -2,7 +2,11 @@
 
 What the app may cost. Each proposal names the row it spends from, and rows 3 to 19 come on top of row 1. All figures are kernel counters read for the app's own process and averaged over at least 30 s after a 10 s warm-up, on Apple silicon. Wakeups are interrupt wakeups a second.
 
-CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measured on the build that completes phase 2 (`docs/plans/phase-2.md`), set after that build has merged and been measured, by a pull request that changes only this file.
+CI ceiling: 15 interrupt wakeups a second. It is the ceiling at 1 s.
+
+CI ceiling at 2 s: 15 interrupt wakeups a second
+
+Each becomes 1.3 times the figure measured on the build that completes phase 2 (`docs/plans/phase-2.md`), set after that build has merged and been measured, by a pull request that changes only this file.
 
 ## Rows
 
@@ -30,9 +34,20 @@ CI ceiling: 15 interrupt wakeups a second. It becomes 1.3 times the figure measu
 
 ## The probe
 
-The workflow `hosted-look.yml` measures every pull request and every push to `main`. The job `probe-build` packages the app once on the macOS 27 image, and `probe-macos-26` and `probe-macos-27` start that one build and record it for 60 s. A job fails when the app is above the ceiling, samples less than 80% of its expected ticks, opens the network, or has other plugin bundles loaded than its four. The app counts the ticks of its one sampling clock and prints one line for each when started with `--print-ticks`; the probe takes the count at both ends of its window and expects one tick for each interval. A recording without a count fails on that rule, which includes every build from before the count, and a run on an image where `open` does not keep the app's output: the other figures are recorded all the same. The count covers the one clock only, so a widget that still runs a timer of its own can stop sampling unnoticed. A change that costs wakeups names its row. The launch is `Scripts/ci/probe-app.sh`, the rules are `Scripts/ci/probe-check.py`.
+The workflow `hosted-look.yml` measures every pull request and every push to `main`. The job `probe-build` packages the app once on the macOS 27 image, and `probe-macos-26` and `probe-macos-27` start that one build and record it for 60 s. On a pull request and a push each job records twice, at 2 s and then at 1 s, each a fresh start, and a run started by hand records at its one speed. A job fails when the app is above the ceiling for the speed, samples less than 80% of its expected ticks, makes a connection, or has other plugin bundles loaded than its four. Connections are recorded for the whole run by the system's per-process counters (`Scripts/ci/net-record.sh`), which keep a process's line after its connection has closed; a helper's one request shows each time that they are seen, and a listing of the app's files is a second witness. The job `probe-lookup-quiet` starts the same build with the public IP lookup on, opens no panel and fails on any connection in ten minutes. Each launch job also checks that the app's read of the interface counters is neither cut nor rounded on its macOS (`Scripts/ci/counters-check.sh`). The app counts the ticks of its one sampling clock and prints one line for each when started with `--print-ticks`; the probe takes the count at both ends of its window and expects one tick for each interval. A recording without a count fails on that rule, which includes every build from before the count, and a run on an image where `open` does not keep the app's output: the other figures are recorded all the same. The count covers the one clock only, so a widget that still runs a timer of its own can stop sampling unnoticed. A change that costs wakeups names its row. The launch is `Scripts/ci/probe-app.sh`, the rules are `Scripts/ci/probe-check.py`.
 
 A reading is the median of three runs of one commit on each image at a stated speed, and the higher image counts. To take one of `main`: start three runs with `gh workflow run hosted-look.yml --ref main -f run=probe -f speed=1`, fetch each with `gh run download <run id> --dir <new folder>`, and take the median per image of the `result` lines in the `facts.txt` files (`-f app=v0.1.3` measures a release instead). A run whose `menubar_items` does not fit its layout (5 in normal, the four indicators and the gear; 1 in compact) is not used.
+
+## CPU and footprint: the comparison before 0.2.0
+
+Identical runs on the build machine differ by up to 2.3 times, so the verdict is a comparison in one session: stable 0.1.5 against the new build. It is taken on the last commit that changes product code, by someone other than the author of that change; after any fix it is all taken again.
+
+- **The two builds.** The old one is the published 0.1.5. The new one is the archive that `probe-build` uploaded for the commit judged (`gh run download <run id> -n probe-build`), so that both sides were built in CI.
+- **The copies.** Each side is a copy made by `Scripts/smoke-copy.sh`, started with `open -n <copy> --stdout <log> --args --smoke-test-exit-after=<seconds> -publicIPLookupEnabled '<false/>' -refreshInterval <1 or 2>`, the seconds set beyond the whole recording (600 for one of 120 s with its settling time). A recording is void unless the log's `SMOKE_TEST_LOADED_WIDGET_IDS` line reads exactly `cpu,gpu,network,ram`. Settings is never opened. Update checks are off by themselves: such a copy does not start the updater. Quit each copy by its pid.
+- **The recordings.** 0.1.5 and the new build in turns, three recordings of 120 s each at each speed, in one session (`Scripts/ci/probe.py record 120 <out.csv> mtats=<pid>`). No other heavy job runs on the build machine during the session.
+- **The verdict**, by the medians: the new build costs no more than 0.1.5 at 2 s, and at 1 s at most 0.86 of what 0.1.5 costs. One repeat session is allowed; the verdict is then taken over all the recordings of both sessions, and nothing else is repeated. The 0.86 may be re-set once, to the ratio read after one pull request has tried to close the gap, never above 1.0. The rule at 2 s and the footprint's limit are never re-set.
+- **Footprint:** the largest footprint at the end of the new build's recordings, at most 25 MB (the updater is not started in such a copy).
+- **Targets:** the medians are recorded beside 1.8 ms of CPU a second at 2 s and 3.0 at 1 s; one above its target while the comparison passes is recorded and stops nothing.
 
 ## Measured
 

@@ -3,6 +3,10 @@
 """Judges one recording of probe-app.sh. It reads files only, so it runs anywhere.
 
   probe-check.py <with-app.csv> <facts.txt> <budgets.md> [<after-quit.csv>]
+  probe-check.py --quiet <facts.txt> <net.csv>
+
+The recording of connections, net.csv of net-record.sh, is read from beside the facts file. --quiet judges that
+recording alone, for lookup-quiet.sh's ten minutes.
 
 Prints a markdown table of what was measured, then one FAIL line for each rule that is broken, and ends 1 if there
 is one. What is only recorded (CPU, footprint, threads, the system's processes) is never a reason to fail, and is
@@ -20,6 +24,7 @@ NETWORK = ("IPv4", "IPv6", "NPOLICY", "CHAN")  # what app.sh's network_lines kee
 MENU_BAR = ("MenuBarAgent", "ControlCenter")  # macOS 27, then macOS 26
 TICK_SHARE = 0.8
 LOOKS = 7  # listings during the window, besides the one at its end
+QUIET_SECONDS = 600
 
 
 class Unusable(Exception):
@@ -98,6 +103,37 @@ def cpu(path, names):
     return None
 
 
+def connections(path, facts):
+    """The failures that the recording of connections gives. nettop has a line for a process only once it has had one."""
+    seconds, pid, helper = (whole(facts, k) for k in ("record_seconds", "pid", "helper_pid"))
+    with open(path) as fh:
+        text = fh.read()
+    samples = len(re.findall(r"^,bytes_in,bytes_out,$", text, re.M))
+
+    def lines(process):
+        return re.findall(r"^[^,\n]*\.%d,.*$" % process, text, re.M)
+
+    failures = []
+    if samples < 0.9 * seconds:
+        failures.append("the recording of connections holds %d samples, not the %d of the whole window" % (samples, seconds))
+    if not lines(helper):
+        failures.append("the recording of connections does not show the helper's request, so it says nothing of the app")
+    if lines(pid):
+        failures.append("the app made a connection: %s" % lines(pid)[-1])
+    return failures
+
+
+def quiet(facts_path, net_path):
+    facts = read_facts(facts_path)
+    alive = whole(facts, "alive_seconds")
+    if alive < QUIET_SECONDS:
+        raise Unusable("the app was watched for %d s, not %d" % (alive, QUIET_SECONDS))
+    if whole(facts, "record_seconds") < alive:
+        raise Unusable("the recording is shorter than the time the app was watched")
+    table = [("version", one(facts, "version")), ("seconds watched, the lookup on and no panel opened", str(alive))]
+    return table, [], connections(net_path, facts)
+
+
 def check(csv_path, facts_path, budgets_path, after_path=None):
     """(rows of the table, results to record, failures)"""
     table, results, failures = [], [], []
@@ -155,6 +191,9 @@ def check(csv_path, facts_path, budgets_path, after_path=None):
     table.append(("network lines in %d listings" % len(looks), "; ".join(sorted(set(network))) or "none"))
     if network:
         failures.append("the app opened the network: %s" % "; ".join(sorted(set(network))))
+    recorded = connections(os.path.join(os.path.dirname(os.path.abspath(facts_path)), "net.csv"), facts)
+    table.append(("recording of connections", "the helper seen, none of the app" if not recorded else "see below"))
+    failures += recorded
 
     loaded = sorted(facts.get("bundle", []))
     wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/Contents/MacOS/%s" % (app, w, w) for w in WIDGETS)
@@ -177,10 +216,12 @@ def check(csv_path, facts_path, budgets_path, after_path=None):
 
 
 def main(argv):
-    if len(argv) not in (3, 4):
+    alone = argv[:1] == ["--quiet"]
+    argv = argv[1:] if alone else argv
+    if len(argv) not in ((2,) if alone else (3, 4)):
         sys.exit(__doc__)
     try:
-        table, results, failures = check(*argv)
+        table, results, failures = (quiet if alone else check)(*argv)
     except (Unusable, OSError, ValueError, KeyError, TypeError) as problem:
         print("FAIL: %s" % problem)
         return 1
@@ -192,7 +233,7 @@ def main(argv):
         print("FAIL: %s" % failure)
     if not failures:
         print("PASS")
-    with open(argv[1], "a") as fh:
+    with open(argv[0 if alone else 1], "a") as fh:
         for name, value in results:
             fh.write("result %s %s\n" % (name, value))
     return 1 if failures else 0

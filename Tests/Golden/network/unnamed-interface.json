@@ -1,0 +1,63 @@
+{
+  "input": {
+    "sample": {
+      "names": {
+        "en0": "Wi-Fi"
+      },
+      "interfaces": [
+        {
+          "name": "en0",
+          "before": {
+            "rx_bytes": 1000,
+            "tx_bytes": 1000
+          },
+          "after": {
+            "rx_bytes": 2024,
+            "tx_bytes": 1000
+          }
+        },
+        {
+          "name": "utun3",
+          "before": {
+            "rx_bytes": 8589934592,
+            "tx_bytes": 0
+          },
+          "after": {
+            "rx_bytes": 8591031296,
+            "tx_bytes": 512
+          }
+        }
+      ],
+      "seconds": 1,
+      "local_address": "192.0.2.10",
+      "lookup": false,
+      "public_address": null
+    }
+  },
+  "menu_bar": [
+    "  1.0 MB/s ",
+    "512.0 B/s  "
+  ],
+  "dropdown": [
+    [
+      "Download",
+      "  1.0 MB/s "
+    ],
+    [
+      "Upload",
+      "512.0 B/s  "
+    ],
+    [
+      "Local IP",
+      "192.0.2.10"
+    ],
+    [
+      "Public IP",
+      "lookup off"
+    ],
+    [
+      "Wi-Fi",
+      "  1.0 KB/s "
+    ]
+  ]
+}

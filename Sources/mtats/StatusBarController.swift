@@ -30,8 +30,6 @@ public final class StatusBarController: NSObject {
     private var screensAsleep = false
     private var displaySettle = DisplaySettle()
     private var revertWork: DispatchWorkItem?
-    /// Interval each widget was last started at; absent means stopped.
-    private var runningIntervals: [String: TimeInterval] = [:]
     private var settingsItem: NSStatusItem?
     /// The app is quitting: the items are gone and none may come back.
     private var isLeaving = false
@@ -65,9 +63,8 @@ public final class StatusBarController: NSObject {
             // built-in knowledge of specific widgets (spec §4.1), and third-party widgets
             // need room too. NSStatusItem.squareLength/.variableLength are sentinels (-2/-1),
             // never usable as view dimensions.
-            // A widget with views of its own brings them; for any other the host draws what the store holds.
-            let state = store.add(widget), legacy = widget as? LegacyWidget
-            let hosting = PassthroughHostingView(rootView: legacy?.menuBarView() ?? AnyView(Observed {
+            let state = store.add(widget)
+            let hosting = PassthroughHostingView(rootView: AnyView(Observed {
                 WidgetLabel(icon: widget.icon, lines: state.label.lines, severity: state.label.severity)
             }))
             let slot = Slot(widget: widget, hosting: hosting)
@@ -82,9 +79,9 @@ public final class StatusBarController: NSObject {
 
             // Every dropdown carries a Settings button: if macOS hides the ⚙ item, any visible indicator
             // is still a way in.
-            let title = legacy == nil ? (name: widget.displayName, icon: widget.icon) : nil
+            let title = (name: widget.displayName, icon: widget.icon)
             let detail = NSHostingController(rootView: PanelFrame(title: title, updates: updateControls, openSettings: { [weak self] in self?.openSettings() }) {
-                if let legacy { legacy.detailView() } else { Observed { PanelRows(rows: state.rows) } }
+                Observed { PanelRows(rows: state.rows) }
             })
             // Let the popover take the detail view's size, so content isn't clipped and the
             // arrow sits over the status item instead of drifting to a fixed default size.
@@ -97,47 +94,16 @@ public final class StatusBarController: NSObject {
             slotOrder.append(widget.id)
             slot.contentWidth = hosting.fittingSize.width.rounded(.up)
             attach(slot)
-            // Apply the public-IP toggle before start() — start() can fire an immediate
-            // lookup, and doing that before the toggle is applied would ignore a user who
-            // has it turned off (a privacy-relevant external call per spec §6).
-            if let toggleable = widget as? PublicIPToggleable {
-                toggleable.setPublicIPLookupEnabled(settings.publicIPLookupEnabled)
-            }
-            apply(to: widget)
         }
 
         if settingsItem == nil { presentSettingsMenuItem(); startVisibilityMonitor() }
         refreshLayout()
     }
 
-    /// spec §6: disabling a Widget must make it disappear from the menu bar, not just stop
-    /// updating. Only widgets whose enabled state or the refresh interval actually changed are
-    /// touched — restarting everything on any toggle wipes sampling baselines and makes the
-    /// Network widget re-hit the public-IP service.
+    /// spec §6: disabling a Widget must make it disappear from the menu bar, not just stop updating.
     public func applyEnabledState() {
-        for widget in widgets {
-            if let toggleable = widget as? PublicIPToggleable {
-                toggleable.setPublicIPLookupEnabled(settings.publicIPLookupEnabled)
-            }
-            apply(to: widget)
-        }
         store.settingsChanged()
         refreshLayout()
-    }
-
-    private func apply(to widget: MTatsWidget) {
-        guard let widget = widget as? LegacyWidget else { return }
-        let enabled = settings.isEnabled(widgetID: widget.id)
-        switch WidgetLifecycle.action(runningInterval: runningIntervals[widget.id], enabled: enabled, interval: settings.refreshInterval) {
-        case .start(let interval):
-            widget.start(interval: interval)
-            runningIntervals[widget.id] = interval
-        case .stop:
-            widget.stop()
-            runningIntervals[widget.id] = nil
-        case .none:
-            break
-        }
     }
 
     private func makeSettingsView() -> SettingsView {
@@ -237,9 +203,9 @@ public final class StatusBarController: NSObject {
             for slot in slots.values {
                 let enabled = settings.isEnabled(widgetID: slot.widget.id)
                 slot.item?.isVisible = enabled
-                let width = slot.contentWidth + WidgetLifecycle.itemPadding
+                let width = slot.contentWidth + MenuBarFit.itemPadding
                 if slot.item?.length != width { slot.item?.length = width }
-                let frame = NSRect(x: WidgetLifecycle.itemPadding / 2, y: 0, width: slot.contentWidth, height: height)
+                let frame = NSRect(x: MenuBarFit.itemPadding / 2, y: 0, width: slot.contentWidth, height: height)
                 if slot.hosting.frame != frame { slot.hosting.frame = frame }
             }
         }
