@@ -27,7 +27,6 @@ public final class StatusBarController: NSObject {
     private var autoCombined = false
     private var isCombined = false
     private var hiddenDebounce = HiddenDebounce()
-    private var visibilityTimer: Timer?
     private var screensAsleep = false
     private var displaySettle = DisplaySettle()
     private var revertWork: DispatchWorkItem?
@@ -84,7 +83,7 @@ public final class StatusBarController: NSObject {
             // Every dropdown carries a Settings button: if macOS hides the ⚙ item, any visible indicator
             // is still a way in.
             let title = legacy == nil ? (name: widget.displayName, icon: widget.icon) : nil
-            let detail = NSHostingController(rootView: PanelFrame(title: title, updates: updateControls, openSettings: { [weak self] in self?.showSettings() }) {
+            let detail = NSHostingController(rootView: PanelFrame(title: title, updates: updateControls, openSettings: { [weak self] in self?.openSettings() }) {
                 if let legacy { legacy.detailView() } else { Observed { PanelRows(rows: state.rows) } }
             })
             // Let the popover take the detail view's size, so content isn't clipped and the
@@ -142,7 +141,7 @@ public final class StatusBarController: NSObject {
     }
 
     private func makeSettingsView() -> SettingsView {
-        SettingsView(settings: settings, widgets: widgets, loader: loader, updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() })
+        SettingsView(settings: settings, loader: loader, widgets: widgets, updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() })
     }
 
     /// Every status item this controller has created, for tests asserting items are reused.
@@ -281,7 +280,6 @@ public final class StatusBarController: NSObject {
     private func startVisibilityMonitor() {
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in self?.checkVisibility() }
         RunLoop.main.add(timer, forMode: .common)
-        visibilityTimer = timer
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.displaysChanged()
@@ -315,7 +313,8 @@ public final class StatusBarController: NSObject {
         guard let screen = window.screen ?? NSScreen.main else { return true }
         // No menu bar on this screen right now (full-screen app, auto-hide): nothing to judge.
         guard screen.frame.maxY - screen.visibleFrame.maxY >= 1 else { return nil }
-        let usable = MenuBarFit.usableArea(screenFrame: screen.frame, rightOfNotch: screen.auxiliaryTopRightArea)
+        // Where status items can actually appear: right of the notch when there is one.
+        let usable = screen.auxiliaryTopRightArea ?? screen.frame
         return MenuBarFit.isHidden(itemFrame: window.frame, hasScreen: window.screen != nil, usable: usable)
     }
 
@@ -353,9 +352,7 @@ public final class StatusBarController: NSObject {
     }
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running.
-    public func showSettings() { openSettings() }
-
-    @objc private func openSettings() {
+    @objc func openSettings() {
         if settingsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "mtats Settings"
@@ -438,7 +435,6 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
 
     func track(_ popover: NSPopover, shown: @escaping (Bool) -> Void) {
         onShown[ObjectIdentifier(popover)] = shown
-        guard !tracked.contains(where: { $0 === popover }) else { return }
         tracked.append(popover)
         popover.delegate = self
     }

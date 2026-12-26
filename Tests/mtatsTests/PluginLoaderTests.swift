@@ -25,7 +25,7 @@ final class PluginLoaderTests: XCTestCase {
         XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: ["MTatsPluginAPIVersion": 1]))
     }
 
-    func test_ensureDirectoryExists_createsAMissingDirectoryRatherThanSkippingItSilently() {
+    func test_loadAll_createsAMissingUserDirectoryRatherThanSkippingItSilently() {
         // Review Focus: a fresh install has never written to ~/Library/Application Support/mtats/Plugins —
         // the Host must create it, so that a person has a place to put a bundle.
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -33,7 +33,7 @@ final class PluginLoaderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: pluginsDir.path))
-        PluginLoader().ensureDirectoryExists(pluginsDir)
+        _ = PluginLoader().loadAll(builtInDirectory: tempRoot.appendingPathComponent("builtin"), userDirectory: pluginsDir)
         var isDirectory: ObjCBool = false
         XCTAssertTrue(FileManager.default.fileExists(atPath: pluginsDir.path, isDirectory: &isDirectory))
         XCTAssertTrue(isDirectory.boolValue)

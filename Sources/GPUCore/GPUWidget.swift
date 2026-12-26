@@ -15,8 +15,7 @@ public final class GPUWidget: MTatsWidget {
     public func sample(_ context: SampleContext) -> Reading? { Self.reading(utilization: read()) }
 
     static func utilization(fromPerformanceStatistics dict: [String: Any]) -> Double? {
-        guard let raw = dict["Device Utilization %"] else { return nil }
-        guard let number = raw as? NSNumber else { return nil }
+        guard let number = dict["Device Utilization %"] as? NSNumber else { return nil }
         return min(max(number.doubleValue / 100.0, 0.0), 1.0)
     }
 

@@ -4,16 +4,7 @@ import XCTest
 
 final class MenuBarFitTests: XCTestCase {
     // Notched 1512pt-wide display: the usable status area is right of the notch.
-    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
     let rightOfNotch = CGRect(x: 860, y: 950, width: 652, height: 32)
-
-    func test_usableArea_isTheRightOfNotchRegion_whenThereIsANotch() {
-        XCTAssertEqual(MenuBarFit.usableArea(screenFrame: screen, rightOfNotch: rightOfNotch), rightOfNotch)
-    }
-
-    func test_usableArea_isTheWholeScreen_withoutANotch() {
-        XCTAssertEqual(MenuBarFit.usableArea(screenFrame: screen, rightOfNotch: nil), screen)
-    }
 
     func test_itemInsideUsableArea_isNotHidden() {
         let item = CGRect(x: 1200, y: 950, width: 60, height: 24)
