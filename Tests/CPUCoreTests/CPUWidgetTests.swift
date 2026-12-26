@@ -32,6 +32,15 @@ final class CPUWidgetTests: XCTestCase {
         XCTAssertEqual(widget.sample(context(.tick))?.lines, [Line(" 30%")])
     }
 
+    /// The golden data holds texts alone, so what draws the tint and the bars is held here.
+    func test_reading_hasTheSeverityOfTheTotal_andAFractionForEachCore() {
+        let previous = ticks(busy: 0, idle: 0) + ticks(busy: 0, idle: 0)
+        let reading = CPUWidget.reading(previous: previous, current: ticks(busy: 10, idle: 0) + ticks(busy: 6, idle: 4))
+        XCTAssertEqual(reading.severity, .warning)
+        XCTAssertEqual(reading.load, 0.8)
+        XCTAssertEqual(reading.rows.map(\.fraction), [nil, 1.0, 0.6])
+    }
+
     func test_failedRead_returnsNil_andKeepsTheBaseline() {
         var counters: [host_cpu_load_info]? = ticks(busy: 0, idle: 0)
         let widget = CPUWidget(read: { counters })

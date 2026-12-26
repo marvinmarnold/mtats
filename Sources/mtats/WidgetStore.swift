@@ -12,7 +12,7 @@ struct LabelContent: Equatable { var lines: [Line] = []; var severity = Severity
     let widget: MTatsWidget
     fileprivate(set) var label = LabelContent()
     fileprivate(set) var rows: [Row] = []
-    @ObservationIgnored fileprivate(set) var reading: Reading?
+    @ObservationIgnored fileprivate(set) var held: (reading: Reading, arrived: Date)?
     @ObservationIgnored fileprivate var isOn = false
     @ObservationIgnored fileprivate var isOpen = false
     /// The intervals of the ticks since the last call.
@@ -73,7 +73,7 @@ final class WidgetStore {
         guard let state = states.first(where: { $0.widget.id == id }) else { return }
         state.isOpen = isOpen
         guard isOpen else { return }
-        if let held = state.reading?.rows, held != state.rows { state.rows = held }
+        if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
         call(state, .panelOpened)
     }
 
@@ -93,7 +93,7 @@ final class WidgetStore {
         let context = SampleContext(reason: reason, now: now(), lowPower: lowPower(),
                                     lookupAllowed: settings.publicIPLookupEnabled)
         guard let reading = state.widget.sample(context) else { return }
-        state.reading = reading
+        state.held = (reading, context.now)
         let label = LabelContent(lines: reading.lines, severity: reading.severity)
         if label != state.label { state.label = label }
         if state.isOpen, reading.rows != state.rows { state.rows = reading.rows }

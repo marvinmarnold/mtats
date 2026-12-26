@@ -54,6 +54,20 @@ final class WidgetStoreCallTests: XCTestCase {
         XCTAssertEqual(fast.calls.last?.reason, .tick)
     }
 
+    /// A reading carries no time: the store notes when it arrived.
+    func test_store_notesWhenAReadingArrived() {
+        let fixture = StoreFixture(self), widget = CountingWidget()
+        widget.next = Reading(lines: [Line("1")])
+        let state = fixture.store.add(widget)
+        fixture.now = Date(timeIntervalSinceReferenceDate: 7)
+        fixture.store.tick()
+        XCTAssertEqual(state.held?.arrived, fixture.now)
+        widget.next = nil
+        fixture.now += 1
+        fixture.store.tick()
+        XCTAssertEqual(state.held?.arrived, fixture.now - 1, "nil is nothing new")
+    }
+
     func test_openingAPanel_callsThatWidgetAloneOnce_withPanelOpened() {
         let fixture = StoreFixture(self), a = CountingWidget("a"), b = CountingWidget("b", .pushed)
         _ = fixture.store.add(a)
