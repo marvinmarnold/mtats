@@ -12,11 +12,13 @@ if isSmokeTest {
         FileHandle.standardError.write(Data("mtats: --smoke-test-exit-after needs a copy made by Scripts/smoke-copy.sh\n".utf8))
         exit(64)
     }
-    // stdout is fully buffered (not line-buffered) once redirected to a file/pipe instead of
-    // a terminal — without this, the prints below wouldn't reach smoke-test.sh's log file
-    // until the process actually exits, but the script reads the log while still running.
-    setbuf(stdout, nil)
 }
+/// Scripts/ci/probe-app.sh asks for one line on each tick of the sampling clock.
+let printsTicks = CommandLine.arguments.contains("--print-ticks")
+// stdout is fully buffered (not line-buffered) once redirected to a file/pipe instead of
+// a terminal — without this, the prints below wouldn't reach smoke-test.sh's log file
+// until the process actually exits, but the script reads the log while still running.
+if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
@@ -51,7 +53,7 @@ if widgets.isEmpty {
     // held by Scripts/check-bundle.sh). A plain `swift build` shares the kit but assembles no bundle.
     FileHandle.standardError.write("mtats: loaded zero widgets — the built-in widgets are bundles inside the app: build it with Scripts/package-app.sh (see ADR-0005).\n".data(using: .utf8)!)
 }
-// Held at top level for the process lifetime, like `watcher`.
+// Held at top level for the process lifetime.
 let updaterDelegate = UpdaterDelegate(defaults: .standard)
 let userDriverDelegate = UserDriverDelegate()
 let updaterController: SPUStandardUpdaterController? =
@@ -59,25 +61,24 @@ let updaterController: SPUStandardUpdaterController? =
     ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: updaterDelegate, userDriverDelegate: userDriverDelegate)
     : nil
 let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder) }
-let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls)
+let store = WidgetStore(settings: settings, printsTicks: printsTicks)
+let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
 statusBar.present(widgets: widgets)
 
 /// Opening mtats again (Spotlight, Finder, Dock-less relaunch) opens Settings, so Settings stays
 /// reachable even when macOS hides every status item behind the notch.
 final class ReopenDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        statusBar.showSettings()
+        statusBar.openSettings()
         return true
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        statusBar.leaveMenuBar { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 }
 let reopenDelegate = ReopenDelegate()
 app.delegate = reopenDelegate
-
-// spec §4.2: third-party plugins hot-load without a relaunch. Held at top level so it
-// isn't deallocated (which would stop the FSEventStream) — main.swift has no owner above it.
-let watcher = userDirectory.map {
-    loader.watchForNewPlugins(in: $0, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) { statusBar.present(widgets: $0) }
-}
 
 if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-test-exit-after=") }),
    let seconds = Double(CommandLine.arguments[index].split(separator: "=")[1]) {
@@ -86,10 +87,11 @@ if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-t
     // plugin silently failing its PluginEntry cast while the process ran fine). A GUI
     // LSUIElement app has no console in normal use, so this output only appears here.
     print("SMOKE_TEST_LOADED_WIDGET_IDS: \(widgets.map(\.id).sorted().joined(separator: ","))")
+    print("SMOKE_TEST_LOADED_WIDGET_NAMES: \(widgets.sorted { $0.id < $1.id }.map { "\($0.id)=\($0.displayName)" }.joined(separator: ","))")
     for message in loader.diagnosticMessages {
         print("SMOKE_TEST_DIAGNOSTIC: \(message)")
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { app.terminate(nil) }
 }
 
 app.run()

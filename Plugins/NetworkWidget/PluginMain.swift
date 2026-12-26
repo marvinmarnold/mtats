@@ -5,7 +5,7 @@ import SwiftUI
 import MTatsPluginKit
 import NetworkCore
 
-@objc(NetworkWidgetAdapter) class NetworkWidgetAdapter: NSObject, MTatsWidget, PublicIPToggleable {
+@objc(NetworkWidgetAdapter) class NetworkWidgetAdapter: NSObject, LegacyWidget, PublicIPToggleable {
     let id = "network"
     let displayName = "Network"
     private let source = NetworkMetricsSource()

@@ -27,28 +27,31 @@ public final class StatusBarController: NSObject {
     private var autoCombined = false
     private var isCombined = false
     private var hiddenDebounce = HiddenDebounce()
-    private var visibilityTimer: Timer?
     private var screensAsleep = false
     private var displaySettle = DisplaySettle()
     private var revertWork: DispatchWorkItem?
     /// Interval each widget was last started at; absent means stopped.
     private var runningIntervals: [String: TimeInterval] = [:]
     private var settingsItem: NSStatusItem?
+    /// The app is quitting: the items are gone and none may come back.
+    private var isLeaving = false
     private var settingsWindow: NSWindow?
     private let settings: SettingsStore
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
+    private let store: WidgetStore
 
-    public init(settings: SettingsStore, loader: PluginLoader, updateControls: UpdateControls? = nil) {
+    init(settings: SettingsStore, loader: PluginLoader, updateControls: UpdateControls? = nil, store: WidgetStore? = nil) {
         self.settings = settings
+        self.store = store ?? WidgetStore(settings: settings)
         self.loader = loader
         self.updateControls = updateControls
         super.init()
     }
 
-    /// Call again with an expanded widget list (e.g. after the FSEvents watcher in
-    /// PluginLoader reports a newly-installed third-party plugin) — existing items for
-    /// widgets already presented are left alone; only genuinely new widgets get a new item.
+    /// Gives each widget not presented yet its status item. A further call with an
+    /// expanded widget list leaves the existing items for widgets already presented
+    /// alone; only genuinely new widgets get a new item.
     public func present(widgets: [MTatsWidget]) {
         let alreadyPresentedIDs = Set(self.widgets.map(\.id))
         let newWidgets = widgets.filter { !alreadyPresentedIDs.contains($0.id) }
@@ -62,7 +65,11 @@ public final class StatusBarController: NSObject {
             // built-in knowledge of specific widgets (spec §4.1), and third-party widgets
             // need room too. NSStatusItem.squareLength/.variableLength are sentinels (-2/-1),
             // never usable as view dimensions.
-            let hosting = PassthroughHostingView(rootView: widget.menuBarView())
+            // A widget with views of its own brings them; for any other the host draws what the store holds.
+            let state = store.add(widget), legacy = widget as? LegacyWidget
+            let hosting = PassthroughHostingView(rootView: legacy?.menuBarView() ?? AnyView(Observed {
+                WidgetLabel(icon: widget.icon, lines: state.label.lines, severity: state.label.severity)
+            }))
             let slot = Slot(widget: widget, hosting: hosting)
             hosting.onLayout = { [weak self, weak slot, weak hosting] in
                 guard let self, let slot, let hosting else { return }
@@ -75,21 +82,16 @@ public final class StatusBarController: NSObject {
 
             // Every dropdown carries a Settings button: if macOS hides the ⚙ item, any visible indicator
             // is still a way in.
-            let detail = NSHostingController(rootView: VStack(spacing: 0) {
-                if let updateControls {
-                    UpdateRow(controls: updateControls, reminder: updateControls.reminder).padding(.vertical, 6)
-                }
-                widget.detailView()
-                Divider()
-                HStack { Button("Settings…") { [weak self] in self?.showSettings() }.buttonStyle(.link); Spacer() }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
+            let title = legacy == nil ? (name: widget.displayName, icon: widget.icon) : nil
+            let detail = NSHostingController(rootView: PanelFrame(title: title, updates: updateControls, openSettings: { [weak self] in self?.openSettings() }) {
+                if let legacy { legacy.detailView() } else { Observed { PanelRows(rows: state.rows) } }
             })
             // Let the popover take the detail view's size, so content isn't clipped and the
             // arrow sits over the status item instead of drifting to a fixed default size.
             detail.sizingOptions = [.preferredContentSize]
             slot.popover.contentViewController = detail
             slot.popover.behavior = .transient
-            PopoverShower.shared.track(slot.popover)
+            PopoverShower.shared.track(slot.popover) { [weak store] in store?.panel(widget.id, isOpen: $0) }
 
             slots[widget.id] = slot
             slotOrder.append(widget.id)
@@ -106,9 +108,6 @@ public final class StatusBarController: NSObject {
 
         if settingsItem == nil { presentSettingsMenuItem(); startVisibilityMonitor() }
         refreshLayout()
-        // An already-open Settings window captured the old widget list; rebuild it so a
-        // hot-loaded plugin gets its toggle immediately.
-        settingsWindow?.contentView = NSHostingView(rootView: makeSettingsView())
     }
 
     /// spec §6: disabling a Widget must make it disappear from the menu bar, not just stop
@@ -122,10 +121,12 @@ public final class StatusBarController: NSObject {
             }
             apply(to: widget)
         }
+        store.settingsChanged()
         refreshLayout()
     }
 
     private func apply(to widget: MTatsWidget) {
+        guard let widget = widget as? LegacyWidget else { return }
         let enabled = settings.isEnabled(widgetID: widget.id)
         switch WidgetLifecycle.action(runningInterval: runningIntervals[widget.id], enabled: enabled, interval: settings.refreshInterval) {
         case .start(let interval):
@@ -140,7 +141,7 @@ public final class StatusBarController: NSObject {
     }
 
     private func makeSettingsView() -> SettingsView {
-        SettingsView(settings: settings, widgets: widgets, loader: loader, updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() })
+        SettingsView(settings: settings, loader: loader, widgets: widgets, updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() })
     }
 
     /// Every status item this controller has created, for tests asserting items are reused.
@@ -159,6 +160,7 @@ public final class StatusBarController: NSObject {
 
     /// Decides the mode, then lays everything out. Cheap; called on any change.
     private func refreshLayout() {
+        guard !isLeaving else { return }
         let want = settings.compactMenuBar || autoCombined
         if want != isCombined { setCombined(want) } else { relayout() }
     }
@@ -255,12 +257,29 @@ public final class StatusBarController: NSObject {
         if case .indicator(let i) = hit { PopoverShower.shared.toggle(popover: enabled[i].popover, relativeTo: enabled[i].hosting) }
     }
 
+    /// Takes the items off the bar and calls `done` 0.3 s later. macOS 27 often starts an app again when it quits with
+    /// items on the bar, or right after they went. Removing an item also deletes the place a person gave it, so that is put back.
+    func leaveMenuBar(then done: @escaping () -> Void) {
+        guard !isLeaving else { return } // a second quit: the first one's `done` ends the app
+        isLeaving = true
+        let defaults = UserDefaults.standard
+        let places = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("NSStatusItem ") }
+        PopoverShower.shared.closeAll()
+        for item in slots.values.map(\.item) + [combinedItem, settingsItem] { item.map(NSStatusBar.system.removeStatusItem) }
+        slots.values.forEach { $0.item = nil }
+        (combinedItem, settingsItem) = (nil, nil)
+        let timer = Timer(timeInterval: 0.3, repeats: false) { _ in
+            places.forEach { defaults.set($0.value, forKey: $0.key) }
+            done()
+        }
+        RunLoop.main.add(timer, forMode: .common) // AppKit waits for the reply in a mode of its own
+    }
+
     // MARK: - Noticing that macOS hid us
 
     private func startVisibilityMonitor() {
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in self?.checkVisibility() }
         RunLoop.main.add(timer, forMode: .common)
-        visibilityTimer = timer
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.displaysChanged()
@@ -294,7 +313,8 @@ public final class StatusBarController: NSObject {
         guard let screen = window.screen ?? NSScreen.main else { return true }
         // No menu bar on this screen right now (full-screen app, auto-hide): nothing to judge.
         guard screen.frame.maxY - screen.visibleFrame.maxY >= 1 else { return nil }
-        let usable = MenuBarFit.usableArea(screenFrame: screen.frame, rightOfNotch: screen.auxiliaryTopRightArea)
+        // Where status items can actually appear: right of the notch when there is one.
+        let usable = screen.auxiliaryTopRightArea ?? screen.frame
         return MenuBarFit.isHidden(itemFrame: window.frame, hasScreen: window.screen != nil, usable: usable)
     }
 
@@ -332,9 +352,7 @@ public final class StatusBarController: NSObject {
     }
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running.
-    public func showSettings() { openSettings() }
-
-    @objc private func openSettings() {
+    @objc func openSettings() {
         if settingsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "mtats Settings"
@@ -379,6 +397,12 @@ private final class PassthroughHostingView<Content: View>: NSHostingView<Content
     }
 }
 
+/// Draws again when something that `content` reads from the store has changed.
+private struct Observed<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 /// What a click does, apart from AppKit so that tests can hold it. Interim: removed in 0.3.0.
 enum PanelClicks {
     static let reopenGuard: TimeInterval = 0.5
@@ -407,9 +431,10 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
     private var byButton: [ObjectIdentifier: (popover: NSPopover, anchor: NSView)] = [:]
     private var clickAwayMonitor: Any?
     private var lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?
+    private var onShown: [ObjectIdentifier: (Bool) -> Void] = [:]
 
-    func track(_ popover: NSPopover) {
-        guard !tracked.contains(where: { $0 === popover }) else { return }
+    func track(_ popover: NSPopover, shown: @escaping (Bool) -> Void) {
+        onShown[ObjectIdentifier(popover)] = shown
         tracked.append(popover)
         popover.delegate = self
     }
@@ -430,6 +455,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         }
         guard PanelClicks.mayShow(ObjectIdentifier(popover), lastClosed: lastClosed, now: ProcessInfo.processInfo.systemUptime) else { return }
         closeAll() // one open at a time
+        onShown[ObjectIdentifier(popover)]?(true) // before it is shown, so that it opens at the size of its rows
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         installClickAwayMonitor()
     }
@@ -438,6 +464,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         if let panel = notification.object as? NSPopover { lastClosed = (ObjectIdentifier(panel), ProcessInfo.processInfo.systemUptime) }
     }
     func popoverDidClose(_ notification: Notification) {
+        if let panel = notification.object as? NSPopover, !panel.isShown { onShown[ObjectIdentifier(panel)]?(false) }
         if !tracked.contains(where: \.isShown) { removeClickAwayMonitor() }
     }
 

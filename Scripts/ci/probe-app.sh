@@ -22,7 +22,7 @@ OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 WINDOW=60 # seconds in the recording
 PY=/usr/bin/python3
-TIMERS=4  # each of the four widgets samples on a repeating timer of its own
+TIMERS=1  # the app's one sampling clock, whose ticks it counts itself
 # shellcheck source=Scripts/ci/app.sh
 source "$HERE/app.sh" # launch, quit_app, probe, network_lines
 
@@ -42,7 +42,7 @@ fact "interval $INTERVAL"
 fact "layout $LAYOUT"
 fact "window_seconds $WINDOW"
 fact "timers $TIMERS"
-fact "ticks_from interrupt_wakeups" # until the app reports its own count
+fact "ticks_from app"
 fact "app $APP"
 
 # The instrument first: a process that has made a request like the app's must show in the listing.
@@ -64,11 +64,12 @@ sleep 20 # the compiler and the download are still settling
 
 SETTINGS=(-publicIPLookupEnabled '<false/>' -refreshInterval "<integer>$INTERVAL</integer>" -compactMenuBar "$COMPACT")
 OPEN_OPTIONS=(-n --stdout "$OUT/app.out" --stderr "$OUT/app.err") # what the app prints is kept from the start
-if launch "${SETTINGS[@]}"; then
+# --print-ticks comes after the last pair: before one, it could be read as a key.
+if launch "${SETTINGS[@]}" --print-ticks; then
   fact "open_output kept"
 else
   OPEN_OPTIONS=(-n)
-  launch "${SETTINGS[@]}" || fail "the app did not start"
+  launch "${SETTINGS[@]}" --print-ticks || fail "the app did not start"
   fact "open_output refused"
 fi
 [[ $(pgrep -f "^$EXE" | wc -l) -eq 1 ]] || fail "more than one copy of the app runs"
@@ -81,9 +82,15 @@ listing() {
   fact "look $1 files $(grep -c "^$NAME " <<<"$files" || true)"
   network_lines <<<"$files" | awk '{ print "network", $4, $5 }' >>"$FACTS" || true
 }
+# The app's last count when the recording of it opens and when it closes: their difference is the ticks seen.
+last_tick() { sed -n 's/^MTATS_TICKS: \([0-9][0-9]*\)$/\1/p' "$OUT/app.out" 2>/dev/null | tail -1 || true; }
+AT_OPEN="" AT_CLOSE=""
+window_edge() { case "$1 $2" in "open with-app") AT_OPEN=$(last_tick) ;; "close with-app") AT_CLOSE=$(last_tick) ;; esac; }
+
 ( for n in 1 2 3 4 5 6 7; do listing "$n"; sleep 10; done ) &
 LOOKS=$!
 probe with-app "$PID" # waits 10 s, then records the app and the menu bar's processes
+[[ -z "$AT_OPEN" || -z "$AT_CLOSE" ]] || fact "ticks_reported $((AT_CLOSE - AT_OPEN))"
 wait "$LOOKS"
 listing end
 kill -0 "$PID" 2>/dev/null || fail "the app did not live to the end of the recording"

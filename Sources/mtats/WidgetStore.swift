@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+import AppKit
+import MTatsPluginKit
+import Observation
+
+/// What the menu bar draws of a reading.
+struct LabelContent: Equatable { var lines: [Line] = []; var severity = Severity.normal }
+
+/// One widget and what it last handed over. Views read it; only the store writes it. Label and rows are compared
+/// here before they are assigned, so that an equal value notifies nobody on every toolchain.
+@Observable final class WidgetState {
+    let widget: MTatsWidget
+    fileprivate(set) var label = LabelContent()
+    fileprivate(set) var rows: [Row] = []
+    @ObservationIgnored fileprivate(set) var held: (reading: Reading, arrived: Date)?
+    @ObservationIgnored fileprivate var isOn = false
+    @ObservationIgnored fileprivate var isOpen = false
+    /// The intervals of the ticks since the last call.
+    @ObservationIgnored fileprivate var waited: TimeInterval = 0
+    fileprivate init(_ widget: MTatsWidget) { self.widget = widget }
+}
+
+/// Every widget, and the app's one sampling clock. All of it runs on the main thread: the clock is on the main
+/// run loop and the notices are delivered on the main queue.
+final class WidgetStore {
+    private(set) var states: [WidgetState] = []
+    private(set) var tickCount = 0
+    private(set) var timer: Timer?
+    private var displayAsleep = false
+    private let settings: SettingsStore
+    private let printsTicks: Bool
+    private let lowPower: () -> Bool
+    private let now: () -> Date
+
+    init(settings: SettingsStore, printsTicks: Bool = false,
+         lowPower: @escaping () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+         now: @escaping () -> Date = Date.init) {
+        (self.settings, self.printsTicks, self.lowPower, self.now) = (settings, printsTicks, lowPower, now)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.displayAsleep = true
+            self?.setClock()
+        }
+        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.displayAsleep = false
+            self?.setClock()
+        }
+        // The system posts this one on a global queue.
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.setClock()
+        }
+    }
+
+    func add(_ widget: MTatsWidget) -> WidgetState {
+        let state = WidgetState(widget)
+        states.append(state)
+        settingsChanged()
+        return state
+    }
+
+    /// A widget that is switched on is called at once; that call is not a tick.
+    func settingsChanged() {
+        for state in states {
+            let wasOn = state.isOn
+            state.isOn = settings.isEnabled(widgetID: state.widget.id)
+            if state.isOn, !wasOn, state.widget.cadence != .pushed { call(state, .tick) }
+        }
+        setClock()
+    }
+
+    /// An opened panel shows the rows held, then what one call brings; a closed one is written no more.
+    func panel(_ id: String, isOpen: Bool) {
+        guard let state = states.first(where: { $0.widget.id == id }) else { return }
+        state.isOpen = isOpen
+        guard isOpen else { return }
+        if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
+        call(state, .panelOpened)
+    }
+
+    /// One firing of the clock. The timer calls it, and so does a test.
+    func tick() {
+        guard let interval = timer?.timeInterval else { return }
+        for state in states where state.isOn && state.widget.cadence != .pushed {
+            state.waited += interval
+            if state.widget.cadence == .fast || state.waited >= 60 { call(state, .tick) }
+        }
+        tickCount += 1
+        if printsTicks { print("MTATS_TICKS: \(tickCount)") }
+    }
+
+    private func call(_ state: WidgetState, _ reason: SampleContext.Reason) {
+        state.waited = 0
+        let context = SampleContext(reason: reason, now: now(), lowPower: lowPower(),
+                                    lookupAllowed: settings.publicIPLookupEnabled)
+        guard let reading = state.widget.sample(context) else { return }
+        state.held = (reading, context.now)
+        let label = LabelContent(lines: reading.lines, severity: reading.severity)
+        if label != state.label { state.label = label }
+        if state.isOpen, reading.rows != state.rows { state.rows = reading.rows }
+    }
+
+    /// The timer exists only with something to sample on a display that is awake, at 5 s in Low Power Mode.
+    private func setClock() {
+        let sampled = !displayAsleep && states.contains { $0.isOn && $0.widget.cadence != .pushed }
+        let interval = sampled ? (lowPower() ? 5 : settings.refreshInterval) : nil
+        guard interval != timer?.timeInterval else { return }
+        timer?.invalidate()
+        timer = nil
+        guard let interval else { return }
+        let clock = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
+        clock.tolerance = interval / 10
+        RunLoop.main.add(clock, forMode: .common)
+        timer = clock
+    }
+}
