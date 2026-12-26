@@ -9,11 +9,6 @@ public enum MenuBarFit {
     public static let edgePadding: CGFloat = 2
     public static let slotGap: CGFloat = 3
 
-    /// Where status items can actually appear: right of the notch when there is one.
-    public static func usableArea(screenFrame: CGRect, rightOfNotch: CGRect?) -> CGRect {
-        rightOfNotch ?? screenFrame
-    }
-
     /// `itemFrame` is the status item's window frame in screen coordinates (nil when it has no window).
     public static func isHidden(itemFrame: CGRect?, hasScreen: Bool, usable: CGRect) -> Bool {
         guard let itemFrame, hasScreen else { return true }
@@ -43,7 +38,6 @@ public enum MenuBarFit {
 public struct HiddenDebounce {
     public static let threshold = 3
     private var streak = 0
-    public init() {}
 
     /// Returns true once `threshold` consecutive readings were hidden.
     public mutating func record(hidden: Bool) -> Bool {

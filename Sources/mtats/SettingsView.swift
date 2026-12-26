@@ -11,14 +11,6 @@ public struct SettingsView: View {
     let updateControls: UpdateControls?
     let onToggle: () -> Void
 
-    public init(settings: SettingsStore, widgets: [MTatsWidget], loader: PluginLoader, updateControls: UpdateControls? = nil, onToggle: @escaping () -> Void) {
-        self.settings = settings
-        self.widgets = widgets
-        self.loader = loader
-        self.updateControls = updateControls
-        self.onToggle = onToggle
-    }
-
     public var body: some View {
         TabView {
             settingsForm.tabItem { Text("Settings") }
@@ -71,10 +63,6 @@ public struct SettingsView: View {
 /// reason in a diagnostics view" — this is that view, reading PluginLoader's published log.
 public struct DiagnosticsView: View {
     @ObservedObject var loader: PluginLoader
-
-    public init(loader: PluginLoader) {
-        self.loader = loader
-    }
 
     public var body: some View {
         VStack(alignment: .leading) {

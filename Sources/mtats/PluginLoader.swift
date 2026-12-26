@@ -41,12 +41,6 @@ public final class PluginLoader: ObservableObject {
         return SecStaticCodeCheckValidity(code, [], nil) == errSecSuccess
     }
 
-    /// Review Focus: the third-party directory may not exist yet on a fresh install.
-    /// Create it, so that a person has a place to put a bundle.
-    public func ensureDirectoryExists(_ directory: URL) {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    }
-
     /// spec §4.2: third-party plugins get a one-time warning naming the signing identity
     /// before first load. "One-time" means ever, not just this run, so it's persisted.
     public func hasWarnedAboutThirdPartyPlugin(identifier: String) -> Bool {
@@ -101,7 +95,9 @@ public final class PluginLoader: ObservableObject {
         var widgets = bundles(in: builtInDirectory)
             .flatMap { load(bundleAt: $0, isThirdParty: false, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
         if let userDirectory {
-            ensureDirectoryExists(userDirectory)
+            // Review Focus: the third-party directory may not exist yet on a fresh install.
+            // Create it, so that a person has a place to put a bundle.
+            try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
             widgets += bundles(in: userDirectory)
                 .flatMap { load(bundleAt: $0, isThirdParty: true, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
         }

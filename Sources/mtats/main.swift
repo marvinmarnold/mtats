@@ -69,7 +69,7 @@ statusBar.present(widgets: widgets)
 /// reachable even when macOS hides every status item behind the notch.
 final class ReopenDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        statusBar.showSettings()
+        statusBar.openSettings()
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
