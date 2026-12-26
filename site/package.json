@@ -8,9 +8,9 @@
     "test": "node --test scripts/lint-claims.test.mjs"
   },
   "dependencies": {
-    "astro": "7.3.5"
+    "astro": "7.5.3"
   },
   "devDependencies": {
-    "firebase-tools": "15.31.0"
+    "firebase-tools": "16.0.1"
   }
 }
