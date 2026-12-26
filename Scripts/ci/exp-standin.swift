@@ -9,7 +9,8 @@
 //                        written back 0.3 s later), then <seconds> (the rest runs that much later), give <a> <b>
 //                        (a gets the saved place of b), quit
 //                        And: layout compact|separate, by the way of Info.plist "Variant": A hide and show in one
-//                        turn, B hide, 0.3 s, places, show, C remove, 0.3 s, places, make anew
+//                        turn, B hide, 0.3 s, places, show, C remove, 0.3 s, places, make anew,
+//                        D as B, but the items are made before the 0.3 s
 //   mode places          five items; SIGUSR1 hides the middle one for 2 s. Info.plist "Variant": none | now | later
 import AppKit
 
@@ -259,8 +260,10 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
         pending.merge(saved().filter { $0.key.hasPrefix("NSStatusItem Preferred Position ") }) { held, _ in held }
-        if variant == "B" {
+        if variant == "B" || variant == "D" {
             hideOthers(true)
+            // D: making an item whose stored visibility is hidden deletes its saved place, so make before the write.
+            if variant == "D" { for name in wanted where named[name] == nil { make(name) } }
         } else {
             log("gone")
             items.forEach(NSStatusBar.system.removeStatusItem)

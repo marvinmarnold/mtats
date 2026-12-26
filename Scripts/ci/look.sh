@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2/press" "$2/places" "$2/address"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-PARTS=${PARTS:-layouts}
+PARTS=${PARTS:-startover}
 
 say() { printf '%s\n' "$*" | tee -a "$OUT/results.md"; }
 xcrun swiftc -O "$HERE/exp-standin.swift" -o "$T/standin" || exit 1
@@ -401,6 +401,52 @@ for i in json.load(sys.stdin)["items"]:
   say "$(grep '^end ' "$order")"
   say "$(cat "$dir/clicks.txt")"
   say "$(cat "$dir/host.txt")"
+  say '```'
+  say "Still or again running after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
+fi
+
+# ---- 2, over a start: compact, quit, start, separate ----
+if [[ " $PARTS " == *" startover "* ]]; then
+  dir="$OUT/startover"; mkdir -p "$dir"; order="$dir/order.txt"
+  WAYS="after B C D"; KINDS="dragged never"; ALL="A B C D E"
+  for way in $WAYS; do for kind in $KINDS; do
+    v=$way; [[ $way == after ]] && v=A
+    bundle "S$way$kind" "test.exp.start.$way.$kind" "$v"
+  done; done
+  begin() { log="$dir/$app-$round-$1.log"; start "$app" "$log" script; sleep 0.8; }
+  end_app() {
+    local n
+    stop "$PID"
+    for n in $(seq 15); do pgrep -x "$app" >/dev/null || break; sleep 0.2; done
+    sleep 1
+    pkill -x "$app" && { echo "$round $app still or again running" >>"$dir/relaunch.txt"; sleep 1; }
+  }
+  see() { sleep 1.2; echo "$round $way $kind $1 $(read_order "$PID")" >>"$order"; }
+  for round in $(seq 12); do
+    ((SECONDS < 1300)) || { say "startover: out of time before round $round"; break; }
+    for way in $WAYS; do for kind in $KINDS; do
+      app="S$way$kind"; id="test.exp.start.$way.$kind"
+      defaults delete "$id" >/dev/null 2>&1
+      if [[ $kind == dragged ]]; then
+        n=700; for i in $ALL; do defaults write "$id" "NSStatusItem Preferred Position $i" -float $n; n=$((n - 90)); done
+      fi
+      begin 1; cmd "$PID" "$log" "make $ALL"; see 1-first-start
+      if [[ $way == after ]]; then cmd "$PID" "$log" keep "make Z" "hide $ALL"; else cmd "$PID" "$log" "layout compact"; fi
+      see 2-compact; end_app
+      begin 2; cmd "$PID" "$log" "make Z"; sleep 0.8
+      if [[ $way == after ]]; then
+        cmd "$PID" "$log" "make $ALL"; sleep 0.5
+        cmd "$PID" "$log" keep "hide Z" "show $ALL"
+      else
+        cmd "$PID" "$log" "layout separate"
+      fi
+      see 3-separate; end_app
+      begin 3; cmd "$PID" "$log" "make $ALL"; see 4-next-start; end_app
+    done; done
+  done
+  say "over a start: way, kind of items, step, order on the bar; count first; after $SECONDS s"
+  say '```'
+  say "$(sed 's/^[0-9]* //' "$order" | sort | uniq -c)"
   say '```'
   say "Still or again running after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
 fi
