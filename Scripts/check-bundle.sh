@@ -12,15 +12,7 @@ fail() { echo "check-bundle: $*" >&2; exit 1; }
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
 ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
 otool -L "$HOST" | grep -q "@rpath/libMTatsPluginKit.dylib" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
-archs() { lipo -archs "$1" 2>/dev/null || fail "$1 is not a Mach-O file"; }
-rpaths() { otool -arch "$2" -l "$1" | awk '$2 == "LC_RPATH" { getline; getline; print $2 }'; } # <binary> <arch>
-# The kit's descriptor is imported: a binary that carries its own copy of the kit casts nothing across the seam.
-shares_kit() { # <binary> <arch>
-  local symbols
-  # Captured first: `grep -q` closing the pipe early would SIGPIPE nm and fail under pipefail.
-  symbols=$(nm -arch "$2" "$1" | xcrun swift-demangle)
-  grep -Eq '^[[:space:]]+U protocol descriptor for MTatsPluginKit.PluginEntry$' <<<"$symbols"
-}
+source Scripts/lib-binary.sh
 # Assigned first: a `for` list swallows the failure of a command substitution.
 HOST_ARCHS=$(archs "$HOST")
 for arch in $HOST_ARCHS; do
@@ -38,27 +30,15 @@ Scripts/check-min-macos.sh "${OURS[@]}" || fail "a binary is not built as Script
 # No load path into a build or toolchain folder, in any of the six.
 for bin in "${OURS[@]}"; do
   for arch in $(archs "$bin"); do
-    ABSOLUTE=$( { rpaths "$bin" "$arch" | grep -vx /usr/lib/swift; otool -arch "$arch" -L "$bin" | awk 'NR > 1 { print $1 }' | grep -vE '^(/usr/lib/|/System/Library/)'; } | grep '^/' || true)
+    # Read first, filtered after: a filter that finds nothing may end in failure, a failed otool may not.
+    paths=$(rpaths "$bin" "$arch") || fail "otool cannot read the load paths of $bin"
+    libs=$(otool -arch "$arch" -L "$bin") || fail "otool cannot read the libraries of $bin"
+    ABSOLUTE=$( { grep -vx /usr/lib/swift <<<"$paths"; awk 'NR > 1 { print $1 }' <<<"$libs" | grep -vE '^(/usr/lib/|/System/Library/)'; } | grep '^/' || true)
     [[ -z "$ABSOLUTE" ]] || fail "$bin has an absolute load path: $ABSOLUTE"
   done
 done
-# A widget, as the Host loads it: a library that reaches the shared kit through the Host's one load path,
-# has its Core inside it and holds the class its Info.plist names. Each of these fails without an error.
 for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
-  PLIST="$b/Contents/Info.plist"; name=$(basename "$b")
-  bin="$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")"
-  class=$(/usr/libexec/PlistBuddy -c 'Print :NSPrincipalClass' "$PLIST")
-  for arch in $(archs "$bin"); do
-    header=$(otool -arch "$arch" -hv "$bin")
-    grep -qw DYLIB <<<"$header" || fail "$name is not a dynamic library"
-    [[ -z "$(rpaths "$bin" "$arch")" ]] || fail "$name has a load path of its own: $(rpaths "$bin" "$arch")"
-    own=$(otool -arch "$arch" -D "$bin" | awk 'NR > 1')
-    named=$(otool -arch "$arch" -L "$bin" | awk -v own="$own" 'NR > 1 && $1 != own && $1 ~ /^@/ { print $1 }')
-    [[ "$named" == "@rpath/libMTatsPluginKit.dylib" ]] || fail "$name must name the kit and no other library of ours, got: $named"
-    shares_kit "$bin" "$arch" || fail "$name does not import the kit's PluginEntry descriptor (it carries its own copy)"
-    symbols=$(nm -arch "$arch" "$bin")
-    grep -qE " [DS] _OBJC_CLASS_\\\$_${class}\$" <<<"$symbols" || fail "$name has no class $class, its NSPrincipalClass"
-  done
+  Scripts/check-widget.sh "$b" || fail "$(basename "$b") would not load as the Host loads it"
 done
 [[ -f "$APP/Contents/Resources/AppIcon.icns" ]] || fail "AppIcon.icns missing from Contents/Resources"
 PB=/usr/libexec/PlistBuddy
