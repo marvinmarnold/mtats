@@ -5,6 +5,9 @@
 //   mode press-up        control: the item acts at the release
 //   mode script          no items; SIGUSR1 runs the lines of <log file>.cmd: make|hide|show|spaced <names>, keys <label>,
 //                        save (remember the saved places), restore (write them back 0.3 s later)
+//                        Also: keep (first line: this turn is one change, its places are kept in one pending set and
+//                        written back 0.3 s later), then <seconds> (the rest runs that much later), give <a> <b>
+//                        (a gets the saved place of b), quit
 //   mode places          five items; SIGUSR1 hides the middle one for 2 s. Info.plist "Variant": none | now | later
 import AppKit
 
@@ -26,6 +29,8 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var held = false
     var named: [String: NSStatusItem] = [:]
     var places: [String: Any] = [:]
+    var pending: [String: Any] = [:] // read and not yet written back
+    var pendingTimer: Timer?
     let variant = Bundle.main.object(forInfoDictionaryKey: "Variant") as? String ?? "none"
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -158,7 +163,31 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func run() {
         let text = (try? String(contentsOfFile: logFile + ".cmd", encoding: .utf8)) ?? ""
-        for line in text.split(separator: "\n") {
+        turn(text.split(separator: "\n").map(String.init))
+    }
+
+    /// The design's `keepingPlaces` with its one pending set and one timer.
+    func keeping(_ change: () -> Void) {
+        let read = saved().filter { $0.key.hasPrefix("NSStatusItem Preferred Position ") }
+        pending.merge(read) { held, _ in held }
+        change()
+        keys("changed, \(pending.count) pending")
+        pendingTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.3, repeats: false) { [unowned self] _ in
+            pending.forEach { UserDefaults.standard.set($0.value, forKey: $0.key) }
+            pending = [:]
+            keys("pending written")
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pendingTimer = timer
+    }
+
+    func turn(_ lines: [String]) {
+        if lines.first == "keep" { keeping { each(Array(lines.dropFirst())) } } else { each(lines) }
+    }
+
+    func each(_ lines: [String]) {
+        for (at, line) in lines.enumerated() {
             var words = line.split(separator: " ").map(String.init)
             let verb = words.removeFirst()
             log("command \(line)")
@@ -188,6 +217,15 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     places.forEach { UserDefaults.standard.set($0.value, forKey: $0.key) }
                     keys("restored")
                 }
+            case "then":
+                let rest = Array(lines.dropFirst(at + 1))
+                after(Double(words[0]) ?? 0) { [unowned self] in turn(rest) }
+                return
+            case "give":
+                let from = "NSStatusItem Preferred Position \(words[1])"
+                UserDefaults.standard.set(saved()[from], forKey: "NSStatusItem Preferred Position \(words[0])")
+                keys("gave \(words[0]) the place of \(words[1])")
+            case "quit": NSApp.terminate(nil)
             default: keys(words.joined(separator: " "))
             }
         }
@@ -196,7 +234,9 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // The quit of 0.2.0: items off the bar, 0.3 s, every "NSStatusItem " key back, then exit.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         keys("quit, before")
-        let places = saved().filter { $0.key.hasPrefix("NSStatusItem ") }
+        var places = saved().filter { $0.key.hasPrefix("NSStatusItem ") }
+        places.merge(pending) { _, held in held }
+        pendingTimer?.invalidate()
         popover?.performClose(nil)
         items.forEach(NSStatusBar.system.removeStatusItem)
         items = []

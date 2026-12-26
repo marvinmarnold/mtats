@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2/press" "$2/places" "$2/address"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-PARTS=${PARTS:-press places address}
+PARTS=${PARTS:-rounds}
 
 say() { printf '%s\n' "$*" | tee -a "$OUT/results.md"; }
 xcrun swiftc -O "$HERE/exp-standin.swift" -o "$T/standin" || exit 1
@@ -237,6 +237,89 @@ if [[ " $PARTS " == *" places "* ]]; then
   say "Keys, round 1:"
   say '```'
   say "$(for f in "$dir"/*-1-[123].log; do echo "== ${f##*/}"; grep ' keys \| command ' "$f" | cut -c1-600; done)"
+  say '```'
+fi
+
+# ---- 2, the four extra rounds: the 0.3 s variant, with the pending set ----
+if [[ " $PARTS " == *" rounds "* ]]; then
+  dir="$OUT/rounds"; mkdir -p "$dir"; order="$dir/order.txt"
+  for b in never before after overlap quitsoon place noplace; do bundle "R$b" "test.exp.rounds.$b"; done
+  fresh() { # <scenario> [<name=position>...]
+    local id="test.exp.rounds.$1" p; shift
+    defaults delete "$id" >/dev/null 2>&1
+    for p in "$@"; do defaults write "$id" "NSStatusItem Preferred Position ${p%=*}" -float "${p#*=}"; done
+  }
+  begin() { log="$dir/$1-$round-$2.log"; start "R$1" "$log" script; sleep 0.8; } # <scenario> <process>
+  gone() { # <scenario>: waits for an app that was told to quit; kills one that stays or comes back
+    local n
+    for n in $(seq 15); do pgrep -x "R$1" >/dev/null || break; sleep 0.2; done
+    sleep 1.5
+    pkill -x "R$1" && { echo "$round $1 still or again running" >>"$dir/relaunch.txt"; sleep 1; }
+  }
+  end_app() { stop "$PID"; gone "$1"; }
+  see() { sleep 1.2; echo "$round $1 $2 $(read_order "$PID")" >>"$order"; }
+  PLACES="A=700 B=610 C=520 D=430 E=340"
+  ALL="A B C D E"
+  for round in $(seq 20); do
+    ((SECONDS < 1300)) || { say "rounds: out of time before round $round"; break; }
+    fresh never
+    begin never 1; cmd "$PID" "$log" "make $ALL"; see never 1-first-start
+    cmd "$PID" "$log" keep "make Z" "hide $ALL"; see never 2-compact
+    cmd "$PID" "$log" keep "hide Z" "show $ALL"; see never 3-shown-again
+    end_app never
+
+    for v in before after; do
+      # shellcheck disable=SC2086
+      fresh "$v" $PLACES
+      begin "$v" 1; cmd "$PID" "$log" "make $ALL"; see "$v" 1-separate
+      cmd "$PID" "$log" keep "make Z" "hide $ALL"; see "$v" 2-compact
+      end_app "$v"
+      begin "$v" 2; cmd "$PID" "$log" "make Z"; see "$v" 3-restarted-compact
+      if [[ $v == before ]]; then
+        cmd "$PID" "$log" keep "hide Z" "make $ALL" "show $ALL"
+      else
+        cmd "$PID" "$log" "make $ALL" "keys made, not yet read"
+        cmd "$PID" "$log" keep "hide Z" "show $ALL"
+      fi
+      see "$v" 4-separate; end_app "$v"
+      begin "$v" 3; cmd "$PID" "$log" "make $ALL"; see "$v" 5-next-start; end_app "$v"
+    done
+
+    # shellcheck disable=SC2086
+    fresh overlap $PLACES
+    begin overlap 1; cmd "$PID" "$log" "make $ALL"; see overlap 1-separate
+    cmd "$PID" "$log" keep "make Z" "hide $ALL"; sleep 1
+    cmd "$PID" "$log" keep "hide Z" "show $ALL" "then 0.1" keep "show Z" "hide $ALL"; sleep 1
+    cmd "$PID" "$log" keep "hide Z" "show $ALL"; see overlap 2-two-changes-then-separate
+    end_app overlap
+    begin overlap 2; cmd "$PID" "$log" "make $ALL"; see overlap 3-next-start; end_app overlap
+
+    # shellcheck disable=SC2086
+    fresh quitsoon $PLACES
+    begin quitsoon 1; cmd "$PID" "$log" "make $ALL"; see quitsoon 1-separate
+    cmd "$PID" "$log" keep "make Z" "hide $ALL" "then 0.1" quit; gone quitsoon
+    begin quitsoon 2; cmd "$PID" "$log" "make Z"; sleep 0.5
+    cmd "$PID" "$log" keep "hide Z" "make $ALL" "show $ALL"; see quitsoon 2-after-quit-separate
+    end_app quitsoon
+
+    ((SECONDS < 1050 || round <= 5)) || continue
+    for v in place noplace; do
+      # shellcheck disable=SC2086
+      fresh "$v" M=800 $PLACES N=270
+      begin "$v" 1; cmd "$PID" "$log" "make M $ALL N"; see "$v" 1-separate
+      if [[ $v == place ]]; then cmd "$PID" "$log" keep "give Z E" "make Z" "hide $ALL"
+      else cmd "$PID" "$log" keep "make Z" "hide $ALL"; fi
+      see "$v" 2-compact; end_app "$v"
+    done
+  done
+  say "rounds: order on the bar (scenario, step, order), count first; after $SECONDS s"
+  say '```'
+  say "$(sed 's/^[0-9]* //' "$order" | sort | uniq -c)"
+  say '```'
+  say "Still or again running after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
+  say "Keys, round 1:"
+  say '```'
+  say "$(for f in "$dir"/*-1-[123].log; do echo "== ${f##*/}"; grep ' keys \| command ' "$f" | cut -c1-500; done)"
   say '```'
 fi
 
