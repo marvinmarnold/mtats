@@ -21,7 +21,7 @@ A Plugin installed by the user into the Host's user-writable plugins directory, 
 _Avoid_: External plugin, add-on
 
 **Widget**:
-A single monitoring capability a Plugin exposes to the Host. It hands over a Reading when the Host calls it (`sample`), and the Host draws its menu bar label and dropdown; it schedules nothing (ADR-0006). Widgets not yet converted still run their own timers and draw their own views (`LegacyWidget`). One Plugin may expose more than one Widget architecturally, though every v1 Plugin exposes exactly one. The Swift protocol is named `MTatsWidget`, not `Widget` — `import SwiftUI` already declares a public `Widget` protocol (WidgetKit), which collides the instant a concrete widget needs both SwiftUI and this protocol (ADR-0005 addendum). The domain term stays "Widget"; only the Swift identifier differs.
+A single monitoring capability a Plugin exposes to the Host. It hands over a Reading when the Host calls it (`sample`), and the Host draws its menu bar label and dropdown; it schedules nothing (ADR-0006). One Plugin may expose more than one Widget architecturally, though every v1 Plugin exposes exactly one. The Swift protocol is named `MTatsWidget`, not `Widget` — `import SwiftUI` already declares a public `Widget` protocol (WidgetKit), which collides the instant a concrete widget needs both SwiftUI and this protocol (ADR-0005 addendum). The domain term stays "Widget"; only the Swift identifier differs.
 _Avoid_: Plugin (see above), sensor, monitor
 
 **Reading**:
@@ -36,9 +36,5 @@ The Host's one holder of every Widget and of the one sampling clock. It publishe
 _Avoid_: Scheduler, poller
 
 **Snapshot**:
-An immutable measurement inside a Widget (e.g. a CPUSnapshot carrying per-core and total usage). Internal to each concrete Widget's own implementation — the Host never sees a Snapshot type, only the Reading (or, for a Widget not yet converted, its views). See ADR-0005 and ADR-0006.
+An immutable measurement inside a Widget (e.g. a CPUSnapshot carrying per-core and total usage). Internal to each concrete Widget's own implementation — the Host never sees a Snapshot type, only the Reading. See ADR-0006.
 _Avoid_: metric (fine as a general term for "the thing being measured")
-
-**MetricsSource**:
-The internal-only counterpart to a Widget not yet converted that does the actual sensor reading and produces a stream of Snapshots on a cadence. Never crosses the Plugin↔Host seam; exists so a Widget's presentation logic can be tested with canned Snapshots instead of real hardware. See ADR-0005.
-_Avoid_: Poller, provider, sensor (sensor is fine informally, but the type name is MetricsSource)

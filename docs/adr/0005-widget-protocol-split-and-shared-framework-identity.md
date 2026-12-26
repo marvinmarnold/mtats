@@ -6,7 +6,7 @@ Separately: `MTatsPluginKit` must be loaded as exactly one shared image per proc
 
 **Validated 2026-10-11** via throwaway spike (branch `spike/plugin-loading-identity`, see `spikes/plugin-loading-identity/README.md` on that branch): a separately-built, separately-signed plugin bundle — with a deliberately broken rpath, simulating a third-party developer with no knowledge of the Host's file layout — correctly resolved `Widget`/`PluginEntry` protocol-conformance casts against the Host's already-loaded copy of the framework (that spike predates the `MTatsWidget` rename below and used the placeholder name `Widget` throughout; the finding stands under either name). Confirmed via `DYLD_PRINT_LIBRARIES=1`: exactly one load of the framework image, matched by its install-name string. The mechanism is simpler than "weak linking": dyld matches a dependency by install-name string against already-loaded images *before* attempting path resolution via the loading image's own rpaths. **Actionable requirement for the plan:** ship `MTatsPluginKit` to third-party developers as one frozen, versioned build artifact (e.g. an `.xcframework`) carrying a stable install-name string — never let an individual plugin build re-derive or override it.
 
-**Note (2026-12-26):** ADR-0006 replaces the half of this record about views: data crosses the Plugin↔Host seam, and the Host draws it. What is said here about the kit as one shared image stands.
+**Note (2026-12-26):** ADR-0006 replaces the half of this record about views: data crosses the Plugin↔Host seam, and the Host draws it. The `MetricsSource` types and `start()`/`stop()` are gone with it. What is said here about the kit as one shared image stands.
 
 ## Consequences
 

@@ -1,6 +1,9 @@
 {
   "input": {
     "sample": {
+      "names": {
+        "en0": "Wi-Fi"
+      },
       "interfaces": [
         {
           "name": "en0",
@@ -42,7 +45,7 @@
       "lookup off"
     ],
     [
-      "en0",
+      "Wi-Fi",
       "512.0 B/s  "
     ]
   ]

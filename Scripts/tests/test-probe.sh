@@ -29,6 +29,8 @@ version 0.1.3
 image macos26 1
 layout normal
 interval 1
+record_seconds 120
+helper_pid 77
 window_seconds 60
 timers 1
 ticks_from app
@@ -43,6 +45,13 @@ F
   for w in CPU GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
 }
 facts >"$T/good.txt"
+# The recording of connections as nettop writes it: <samples> [<a line of the last sample>...]
+connections() {
+  local n=$1; shift
+  for _ in $(seq "$n"); do printf ',bytes_in,bytes_out,\napsd.378,9869,198518,\nrequest.77,9749,2737,\n'; done
+  [[ $# == 0 ]] || printf '%s\n' "$@"
+}
+connections 120 >"$T/net.csv"
 recording "$T/ten.csv" 10
 recording "$T/twenty.csv" 20
 # A ceiling of the test's own: the number in docs/budgets.md changes without these fixtures changing.
@@ -70,6 +79,7 @@ spec = importlib.util.spec_from_file_location("check", "Scripts/ci/probe-check.p
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 assert check.ceiling("docs/budgets.md", 1) > 0 and check.ceiling("docs/budgets.md", 2) > 0
+assert "\nCI ceiling at 2 s: " in open("docs/budgets.md").read()
 P
 
 # Under a ceiling of 15, about 10 a second passes and 20 does not.
@@ -101,6 +111,8 @@ grep -qx "result interrupt_wakeups_per_s 10.00" "$T/facts.txt" || fail "no figur
 # At 2 s half as many are expected.
 passes "$T/ten.csv" 's/^interval 1/interval 2/
 s/^ticks_reported .*/ticks_reported 30/'
+refuses "20 ticks seen, under 80% of the 30 expected" "$T/ten.csv" 's/^interval 1/interval 2/
+s/^ticks_reported .*/ticks_reported 20/'
 # The wakeups stand in for nothing: a source that is not the app's count is refused.
 refuses "ticks_from in the facts file is app" "$T/ten.csv" 's/^ticks_from .*/ticks_from interrupt_wakeups/'
 
@@ -114,6 +126,41 @@ refuses "not listed throughout" "$T/ten.csv" '/^look end /d'
 refuses "not listed throughout" "$T/ten.csv" '/^look 3 /d'
 refuses "not listed throughout" "$T/ten.csv" 's/^look 3 files 90/look 3 files 0/'
 refuses "not listed throughout" "$T/ten.csv" '/^look /d'
+
+# The recording of connections, read from beside the facts: one connection of the app fails, however short, and so
+# does a recording that does not show the helper's request, or one that is cut off.
+connections 120 'mtats.42,4096,512,' >"$T/net.csv"
+refuses "the app made a connection: mtats.42,4096,512," "$T/ten.csv"
+connections 120 | grep -v '^request' >"$T/net.csv"
+refuses "does not show the helper's request" "$T/ten.csv"
+connections 80 >"$T/net.csv"
+refuses "holds 80 samples, not the 120" "$T/ten.csv"
+connections 120 'mtats.420,1,1,' 'x.142,1,1,' >"$T/net.csv"
+passes "$T/ten.csv"
+connections 120 >"$T/net.csv"
+refuses "must say helper_pid once" "$T/ten.csv" '/^helper_pid /d'
+
+# The ten minutes with the lookup on.
+printf '%s\n' 'version 0.2.0' 'pid 42' 'helper_pid 77' 'record_seconds 640' 'alive_seconds 600' \
+  'ticks_reported 300' 'bundle /tmp/a/mtats.app/Contents/Resources/Plugins/NetworkWidget.bundle/x' >"$T/quiet.txt"
+quiet() { STATUS=0; OUT=$($PY Scripts/ci/probe-check.py --quiet "$T/${1:-quiet.txt}" "$T/quiet.csv" 2>&1) || STATUS=$?; }
+connections 640 >"$T/quiet.csv"; quiet; is "$STATUS" 0; has "$OUT" PASS
+connections 640 'mtats.42,4096,512,' >"$T/quiet.csv"; quiet; is "$STATUS" 1; has "$OUT" "the app made a connection"
+connections 640 | grep -v '^request' >"$T/quiet.csv"; quiet; is "$STATUS" 1; has "$OUT" "does not show the helper's request"
+connections 640 >"$T/quiet.csv"
+sed 's/^ticks_reported .*/ticks_reported 240/' "$T/quiet.txt" >"$T/slow.txt"; quiet slow.txt; is "$STATUS" 0
+sed 's/^ticks_reported .*/ticks_reported 200/' "$T/quiet.txt" >"$T/slow.txt"; quiet slow.txt; is "$STATUS" 1; has "$OUT" "200 ticks seen, under 80% of the 300 expected"
+grep -v '^ticks' "$T/quiet.txt" >"$T/still.txt"; quiet still.txt; is "$STATUS" 1; has "$OUT" "holds no tick count"
+grep -v '^bundle' "$T/quiet.txt" >"$T/unloaded.txt"; quiet unloaded.txt; is "$STATUS" 1; has "$OUT" "Network's widget was not loaded"
+# A release from before the tick count still fails for its connection, named first.
+connections 640 'mtats.42,4096,512,' >"$T/quiet.csv"; quiet still.txt; is "$STATUS" 1
+has "$(grep -m1 '^FAIL: ' <<<"$OUT")" "the app made a connection"
+connections 640 >"$T/quiet.csv"
+grep -v '^alive' "$T/quiet.txt" >"$T/dead.txt"; quiet dead.txt; is "$STATUS" 1; has "$OUT" "must say alive_seconds once"
+sed 's/^alive_seconds .*/alive_seconds 60/' "$T/quiet.txt" >"$T/short.txt"; quiet short.txt; is "$STATUS" 1; has "$OUT" "watched for 60 s, not 600"
+rm "$T/quiet.csv"; quiet; is "$STATUS" 1; has "$OUT" "No such file"
+grep -qF -- '-publicIPLookupEnabled '"'"'<true/>'"'" Scripts/ci/lookup-quiet.sh || fail "lookup-quiet.sh does not switch the lookup on"
+has "$(CI='' Scripts/ci/lookup-quiet.sh "$T" "$T/q" 2>&1 || true)" "runs in CI only"
 
 # The bundles: a fifth, one missing, none, and one of the four from somewhere else.
 refuses "not exactly" "$T/ten.csv" '$a\
@@ -188,10 +235,11 @@ is "$(start CI=true RUNNING=none)" "got to the compiler"
 # The workflow: the three job names, one build for both launches, no secret, may only read, actions pinned.
 W=.github/workflows/hosted-look.yml
 is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]' | tr -d ' ' | paste -sd' ' -)" "pull_request: push: workflow_dispatch:"
-is "$(grep -cE '^  (probe-build|probe-launch):$' "$W")" 2
+is "$(grep -cE '^  (probe-build|probe-launch|probe-lookup-quiet):$' "$W")" 3
 is "$(grep -oE 'job: probe-macos-[0-9]+, image: [a-z0-9-]+' "$W" | paste -sd';' -)" \
   "job: probe-macos-26, image: macos-26;job: probe-macos-27, image: xcode-27"
-is "$(grep -cF 'needs: probe-build' "$W")" 1
+is "$(grep -cF 'needs: probe-build' "$W")" 2
+grep -qF "inputs.speed || '2 1'" "$W" || fail "a pull request records both speeds, 2 s first"
 is "$(grep -ciE 'secrets|environment:|pull_request_target' "$W")" 0
 is "$(grep -c 'permissions:' "$W")" 1
 is "$(grep -A2 '^permissions:$' "$W")" $'permissions:\n  contents: read\njobs:'

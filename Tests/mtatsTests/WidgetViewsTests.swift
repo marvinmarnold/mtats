@@ -8,6 +8,7 @@ import XCTest
 @testable import CPUCore
 @testable import GPUCore
 @testable import mtats
+@testable import NetworkCore
 @testable import RAMCore
 
 /// The host's drawing, from fixed values and with no store.
@@ -122,6 +123,32 @@ final class WidgetViewsTests: XCTestCase {
         }
     }
 
+    func test_panel_networksDropdown_holdsItsRowsTheUpdateRowAndTheSettingsLink() throws {
+        let rows = try reading(golden("network/longer-interval")).rows
+        XCTAssertEqual(rows.count, 5)
+        assertHolds(panelTree("Network", "network", rows),
+                    ["Network", "Update available", "Settings…"] + rows.flatMap { [$0.label, $0.value] })
+    }
+
+    /// Network's arrows stand in one column, whatever the two rates are.
+    func test_labelsArrows_standInOneColumn_withRatesOfDifferentWidths() throws {
+        let host = host(label([Line("  0.0 B/s  ", icon: "mtats.down"), Line("888.8 MB/s ", icon: "mtats.up")], icon: "network"))
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        /// The first and last pixel column that holds the arrow of this colour, the blue one or the orange one.
+        func columns(_ isArrow: (NSColor) -> Bool) -> [Int] {
+            let found = (0..<bitmap.pixelsWide).filter { x in
+                (0..<bitmap.pixelsHigh).contains { y in bitmap.colorAt(x: x, y: y).map(isArrow) ?? false }
+            }
+            return [found.first ?? -1, found.last ?? -1]
+        }
+        let blue = columns { $0.blueComponent - $0.redComponent > 0.5 }
+        let orange = columns { $0.redComponent - $0.blueComponent > 0.5 }
+        XCTAssertGreaterThanOrEqual(blue[0], 0, "no blue arrow")
+        // A pixel of play for the two glyphs' own edges; rows aligned otherwise stand many pixels apart.
+        for (down, up) in zip(blue, orange) { XCTAssertLessThanOrEqual(abs(down - up), 1, "blue \(blue), orange \(orange)") }
+    }
+
     // MARK: - Golden readings and pictures
 
     private var goldenFolder: URL {
@@ -151,6 +178,21 @@ final class WidgetViewsTests: XCTestCase {
             let percent = sample?["device_utilization_percent"] as? NSNumber
             let statistics: [String: Any] = percent.map { ["Device Utilization %": $0] } ?? [:]
             return GPUWidget.reading(utilization: GPUWidget.utilization(fromPerformanceStatistics: statistics))
+        case "network":
+            guard let sample else {
+                return NetworkWidget.reading(previous: nil, current: [:], seconds: 0, localAddress: nil, publicIP: nil, lookup: false, names: [:])
+            }
+            let interfaces = try XCTUnwrap(sample["interfaces"] as? [[String: Any]])
+            func counters(_ key: String) -> Counters {
+                interfaces.reduce(into: [:]) { found, interface in
+                    guard let bytes = interface[key] as? [String: UInt64] else { return }
+                    found[interface["name"] as! String] = (bytes["rx_bytes"]!, bytes["tx_bytes"]!)
+                }
+            }
+            return NetworkWidget.reading(previous: counters("before"), current: counters("after"),
+                                         seconds: (sample["seconds"] as! NSNumber).doubleValue,
+                                         localAddress: sample["local_address"] as? String, publicIP: sample["public_address"] as? String,
+                                         lookup: sample["lookup"] as! Bool, names: sample["names"] as! [String: String])
         default:
             guard let cores = input["cores"] as? [[String: [UInt32]]] else { return CPUWidget.reading(previous: nil, current: []) }
             func load(_ ticks: [UInt32]) -> host_cpu_load_info {
@@ -168,7 +210,8 @@ final class WidgetViewsTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["MTATS_GOLDEN_PICTURES"], !path.isEmpty else { return }
         let target = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-        for (folder, title, icon) in [("cpu", "CPU", "cpu"), ("ram", "Memory", "memorychip"), ("gpu", "GPU", "mtats.gpu")] {
+        for (folder, title, icon) in [("cpu", "CPU", "cpu"), ("ram", "Memory", "memorychip"), ("gpu", "GPU", "mtats.gpu"),
+                                      ("network", "Network", "network")] {
             let cases = try FileManager.default.contentsOfDirectory(at: goldenFolder.appendingPathComponent(folder), includingPropertiesForKeys: nil)
             for url in cases where url.pathExtension == "json" {
                 let reading = try reading(url)

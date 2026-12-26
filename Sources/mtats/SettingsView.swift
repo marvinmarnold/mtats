@@ -29,12 +29,12 @@ public struct SettingsView: View {
                     set: { settings.setEnabled($0, widgetID: widget.id); onToggle() }
                 ))
             }
-            Stepper(value: Binding(
+            Picker("Refresh every", selection: Binding(
                 get: { settings.refreshInterval },
                 set: { settings.refreshInterval = $0; onToggle() }
-            ), in: 0.5...5.0, step: 0.5) {
-                Text(String(format: "Refresh every %.1fs", settings.refreshInterval))
-            }
+            )) {
+                ForEach(SettingsStore.speeds, id: \.self) { Text("\(Int($0)) s").tag($0) }
+            }.pickerStyle(.segmented)
             Toggle("Launch at login", isOn: Binding(
                 get: { settings.launchAtLoginEnabled },
                 set: { settings.launchAtLoginEnabled = $0 }

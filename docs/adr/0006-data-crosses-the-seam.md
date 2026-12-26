@@ -7,5 +7,3 @@ A widget hands the Host plain values (`Reading`: the menu bar lines, a severity,
 - A change to a public type of the kit is a new plugin API version (ADR-0004). `Reading` is also the file format of widgets written as files.
 
 A widget can no longer draw something of its own; what it needs drawn is added to the kit and the Host, for every widget. We rejected keeping views beside the data as an option: the Host could then neither compare what changed nor give every dropdown the same parts.
-
-Until the other built-in widgets are converted, `LegacyWidget` in the kit keeps the old lifecycle and views for them. It is temporary.

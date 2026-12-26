@@ -22,6 +22,7 @@ Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.buil
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/lookup-quiet.sh|EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/probe-app.sh|EXE="$APP/@$NAME"
 Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -F '.bundle/@' | grep -v '^/System/' |
 Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)

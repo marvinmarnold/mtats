@@ -43,10 +43,12 @@ final class WidgetStoreClockTests: XCTestCase {
 
     func test_clock_followsAChangeOfSpeed() {
         let fixture = running()
-        XCTAssertEqual(fixture.store.timer?.timeInterval, 1)
-        fixture.settings.refreshInterval = 3
-        fixture.store.settingsChanged()
-        XCTAssertEqual(fixture.store.timer?.timeInterval, 3)
+        XCTAssertEqual(fixture.store.timer?.timeInterval, 2)
+        for speed in [1.0, 5] {
+            fixture.settings.refreshInterval = speed
+            fixture.store.settingsChanged()
+            XCTAssertEqual(fixture.store.timer?.timeInterval, speed)
+        }
     }
 
     func test_clock_toleranceIsATenthOfItsInterval() {
