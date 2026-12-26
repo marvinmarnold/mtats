@@ -94,5 +94,4 @@ if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-t
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
 }
 
-Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in }
 app.run()

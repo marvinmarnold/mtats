@@ -62,7 +62,7 @@ done
 caffeinate -dimsu -w $$ &
 sleep 20 # the compiler and the download are still settling
 
-SETTINGS=(-refreshInterval "<integer>$INTERVAL</integer>" -compactMenuBar "$COMPACT")
+SETTINGS=(-publicIPLookupEnabled '<false/>' -refreshInterval "<integer>$INTERVAL</integer>" -compactMenuBar "$COMPACT")
 OPEN_OPTIONS=(-n --stdout "$OUT/app.out" --stderr "$OUT/app.err") # what the app prints is kept from the start
 if launch "${SETTINGS[@]}"; then
   fact "open_output kept"
