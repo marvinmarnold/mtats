@@ -252,6 +252,22 @@ public final class StatusBarController: NSObject {
         if case .indicator(let i) = hit { PopoverShower.shared.toggle(popover: enabled[i].popover, relativeTo: enabled[i].hosting) }
     }
 
+    /// Takes the items off the bar and calls `done` 0.3 s later. macOS 27 often starts an app again when it quits with
+    /// items on the bar, or right after they went. Removing an item also deletes the place a person gave it, so that is put back.
+    func leaveMenuBar(then done: @escaping () -> Void) {
+        let defaults = UserDefaults.standard
+        let places = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("NSStatusItem ") }
+        PopoverShower.shared.closeAll()
+        for item in slots.values.map(\.item) + [combinedItem, settingsItem] { item.map(NSStatusBar.system.removeStatusItem) }
+        slots.values.forEach { $0.item = nil }
+        (combinedItem, settingsItem) = (nil, nil)
+        let timer = Timer(timeInterval: 0.3, repeats: false) { _ in
+            places.forEach { defaults.set($0.value, forKey: $0.key) }
+            done()
+        }
+        RunLoop.main.add(timer, forMode: .common) // AppKit waits for the reply in a mode of its own
+    }
+
     // MARK: - Noticing that macOS hid us
 
     private func startVisibilityMonitor() {

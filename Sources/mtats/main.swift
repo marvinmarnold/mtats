@@ -69,6 +69,10 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
         statusBar.showSettings()
         return true
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        statusBar.leaveMenuBar { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
 }
 let reopenDelegate = ReopenDelegate()
 app.delegate = reopenDelegate
