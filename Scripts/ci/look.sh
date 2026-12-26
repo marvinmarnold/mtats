@@ -45,6 +45,22 @@ snapshot() {
   [[ -s "$OUT/data/$1-ax-error.txt" ]] || rm -f "$OUT/data/$1-ax-error.txt"
 }
 
+# Quits the app and says whether it runs again by itself: 3 s in quit_app, then 5 more. If it does, who started it is
+# kept (and the first two times the system's log), and the new process is quit too, so that the next pass starts its own.
+RELAUNCHED=0
+quit_for_good() {
+  local since again
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  quit_app
+  for _ in 1 2 3 4 5; do again=$(pgrep -f "^$EXE" || true); [[ -n "$again" ]] && break; sleep 1; done
+  [[ -n "$again" ]] || return 0
+  RELAUNCHED=$((RELAUNCHED + 1))
+  say "NOT A PASS: after the quit of process $PID ($1), mtats runs as: $(ps -o pid=,ppid=,lstart= -p "${again//$'\n'/,}" | tr -s ' ' | tr '\n' ';' || true)"
+  ((RELAUNCHED > 2)) || limited 30 log show --start "$since" --info --debug --style compact --predicate 'eventMessage CONTAINS[c] "com.mtats.app" OR eventMessage CONTAINS "mtats.app" OR process == "mtats"' >"$OUT/logs/relaunch-$1.txt" 2>&1 || true
+  for again in $again; do "$T/menubar" quit "$again" 2>/dev/null || kill "$again" 2>/dev/null || true; done
+  sleep 5
+}
+
 start() { launch || { say "The app did not start."; shot no-start; host_log no-start; exit 1; }; }
 
 # Where the items are, and a picture. The verdict waits until the app has quit and the bar is empty again.
@@ -158,7 +174,7 @@ click_items 2-click 1-normal
 if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a click on the desktop" $LAST $DESKTOP; fi
 # shellcheck disable=SC2086
 if [[ -n "$GEAR" ]]; then click_twice 2-gear "the gear" $GEAR; fi
-quit_app
+quit_for_good normal
 verdict 1-normal "normal layout"
 
 section "Clicks, compact layout"
@@ -185,9 +201,19 @@ compact_click 3-compact-left "near the left end (the CPU indicator)" "x + 16"
 # shellcheck disable=SC2086
 press 3-compact-cleared $DESKTOP >/dev/null
 compact_click 3-compact-right "near the right end (the middle of the gear)" "x + w - 7"
-quit_app
+quit_for_good compact
 verdict 3-compact "compact layout"
 probe 4-not-running-again
+
+section "Quits"
+# Ten more quits, every other one with the Settings window open (a second open of a running app shows it).
+defaults write "$ID" compactMenuBar -bool false
+for n in $(seq 10); do
+  start; sleep 6
+  if (( n % 2 == 0 )); then open "$APP" || true; sleep 3; fi
+  quit_for_good "round-$n"
+done
+say "Of these 10 quits and the two before them, mtats ran again by itself after $RELAUNCHED of them."
 
 section "Clicks again, with the usual animations"
 # GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.

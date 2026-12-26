@@ -5,5 +5,5 @@
   <key>CFBundleIdentifier</key><string>com.mtats.plugin.network</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
   <key>NSPrincipalClass</key><string>NetworkPluginMain</string>
-  <key>MTatsPluginAPIVersion</key><integer>1</integer>
+  <key>MTatsPluginAPIVersion</key><integer>2</integer>
 </dict></plist>

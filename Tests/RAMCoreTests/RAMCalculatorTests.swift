@@ -15,7 +15,7 @@ final class RAMCalculatorTests: XCTestCase {
         let pageSize: UInt64 = 4096
         let totalPhysical: UInt64 = 400 * 4096 // exactly matches the pages above
 
-        let snapshot = RAMCalculator.snapshot(stats: stats, pageSize: pageSize, totalPhysicalBytes: totalPhysical)
+        let snapshot = RAMWidget.snapshot(stats: stats, pageSize: pageSize, totalPhysicalBytes: totalPhysical)
 
         XCTAssertEqual(snapshot.wiredBytes, 100 * 4096)
         XCTAssertEqual(snapshot.activeBytes, 200 * 4096)
@@ -30,7 +30,7 @@ final class RAMCalculatorTests: XCTestCase {
     }
 
     func test_zeroTotalBytes_doesNotDivideByZero() {
-        let snapshot = RAMCalculator.snapshot(stats: vm_statistics64(), pageSize: 4096, totalPhysicalBytes: 0)
+        let snapshot = RAMWidget.snapshot(stats: vm_statistics64(), pageSize: 4096, totalPhysicalBytes: 0)
         XCTAssertEqual(snapshot.usedFraction, 0.0)
     }
 }
