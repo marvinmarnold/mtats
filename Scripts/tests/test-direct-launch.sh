@@ -11,14 +11,23 @@ EXE=Contents/MacOS # with the slash after it, this is what the test looks for
 
 # <file>|<the whole line, without its indentation>; @ stands for the folder and its slash.
 allowed() { sed "s|@|$EXE/|" <<'LIST'
-Scripts/package-app.sh|swiftc -target "arm64-apple-macosx$MIN_MACOS" -o "$APP/@mtats" \
+Scripts/package-app.sh|HOST="$APP/@mtats"
+Scripts/build-plugin.sh|cp "${MTATS_BIN_DIR:?package-app.sh sets it}/lib${NAME}Widget.dylib" "$BUNDLE/@${NAME}Widget"
+Scripts/build-plugin.sh|Scripts/set-rpaths.sh "$BUNDLE/@${NAME}Widget"
 Scripts/check-bundle.sh|HOST="$APP/@mtats"
-Scripts/check-bundle.sh|bin="$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")"
+Scripts/check-widget.sh|bin="$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")"
+Scripts/check-bundle.sh|OURS+=("$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 Scripts/check-package.sh|for w in CPU RAM GPU Network; do OURS+=("Resources/Plugins/${w}Widget.bundle/@${w}Widget"); done
 Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.build/mtats\.app/@mtats"
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/lookup-quiet.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/probe-app.sh|EXE="$APP/@$NAME"
+Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -F '.bundle/@' | grep -v '^/System/' |
+Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)
+Scripts/tests/test-probe.sh|for w in CPU GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/@${w}Widget"; done
+Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Plugins/More.bundle/@More'
 Scripts/session.sh|APP_EXEC="$APP/@mtats"
 Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
 Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"

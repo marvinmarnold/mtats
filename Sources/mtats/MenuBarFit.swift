@@ -8,11 +8,8 @@ import CoreGraphics
 public enum MenuBarFit {
     public static let edgePadding: CGFloat = 2
     public static let slotGap: CGFloat = 3
-
-    /// Where status items can actually appear: right of the notch when there is one.
-    public static func usableArea(screenFrame: CGRect, rightOfNotch: CGRect?) -> CGRect {
-        rightOfNotch ?? screenFrame
-    }
+    /// What a widget's own item holds beside its content, half on each side.
+    public static let itemPadding: CGFloat = 4
 
     /// `itemFrame` is the status item's window frame in screen coordinates (nil when it has no window).
     public static func isHidden(itemFrame: CGRect?, hasScreen: Bool, usable: CGRect) -> Bool {
@@ -43,7 +40,6 @@ public enum MenuBarFit {
 public struct HiddenDebounce {
     public static let threshold = 3
     private var streak = 0
-    public init() {}
 
     /// Returns true once `threshold` consecutive readings were hidden.
     public mutating func record(hidden: Bool) -> Bool {
@@ -52,4 +48,17 @@ public struct HiddenDebounce {
     }
 
     public mutating func reset() { streak = 0 }
+}
+
+/// Where the Settings window opens: hanging just under the menu bar beneath the ⚙ item (like a
+/// dropdown), not centered on screen, which left it far from the menu it was opened from.
+public enum SettingsPlacement {
+    public static let gap: CGFloat = 4
+
+    /// Bottom-left origin in AppKit screen coordinates. `anchor` is the status item's window
+    /// frame; `visible` is the screen's visibleFrame (already excludes the menu bar).
+    public static func origin(size: CGSize, below anchor: CGRect, in visible: CGRect) -> CGPoint {
+        let x = min(max(anchor.midX - size.width / 2, visible.minX), visible.maxX - size.width)
+        return CGPoint(x: x, y: anchor.minY - gap - size.height)
+    }
 }

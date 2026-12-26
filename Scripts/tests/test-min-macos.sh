@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Scripts/min-macos.txt states the minimum macOS. Two files cannot read it (Package.swift, the example
-# data) and the others must go on doing so: every place that states the minimum has to agree.
+# Scripts/min-macos.txt states the minimum macOS. The two package manifests and the example data cannot read
+# it and the others must go on doing so: every place that states the minimum has to agree.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-PAGE=site/src/pages/index.astro; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
-FILES=(Scripts/min-macos.txt Scripts/Host-Info.plist.template Package.swift README.md "$RELEASE" "$EXAMPLE" "$PAGE")
+PAGE=site/src/pages/index.astro; KIT=Sources/MTatsPluginKit/Package.swift; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
+FILES=(Scripts/min-macos.txt Scripts/Host-Info.plist.template Package.swift "$KIT" README.md "$RELEASE" "$EXAMPLE" "$PAGE")
 # Copied once: macOS checks a script that it has not seen before, which takes longer than running it.
 mkdir "$T/repo"
-tar -cf - Scripts/{min-macos,render-info-plist,version,package-app,build-plugin,check-min-macos}.sh | tar -xf - -C "$T/repo"
+tar -cf - Scripts/{min-macos,render-info-plist,version,check-min-macos}.sh | tar -xf - -C "$T/repo"
 
 copy() { # a fresh copy of the files, to run and edit
   rm -rf "$T"/repo/{out,step.sh,Info.plist}
@@ -25,7 +25,9 @@ agree() ( # in the copy; prints the first place that disagrees
   }
   json() { /usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["minimumSystemVersion"])' "$1"; }
 
-  same Package.swift "$(sed -nE 's/^ *platforms: \[\.macOS\("([^"]*)"\)\],$/\1/p' Package.swift)"
+  for manifest in Package.swift "$KIT"; do
+    same "$manifest" "$(sed -nE 's/^ *platforms: \[\.macOS\("([^"]*)"\)\],$/\1/p' "$manifest")"
+  done
   same "$EXAMPLE" "$(json "$EXAMPLE")"
   same README.md "$(sed -nE 's/^Requires macOS ([0-9.]+) or later.*/\1/p' README.md)" "${MIN%.0}"
 
@@ -56,6 +58,8 @@ done <<'EDITS'
 Scripts/min-macos.txt|s/.*/1.0/
 Package.swift|s/\.macOS([^)]*)/.macOS("1.0")/
 Package.swift|/platforms:/d
+Sources/MTatsPluginKit/Package.swift|s/\.macOS([^)]*)/.macOS("1.0")/
+Sources/MTatsPluginKit/Package.swift|/platforms:/d
 Scripts/Host-Info.plist.template|s/__MIN_MACOS__/1.0/
 Scripts/Host-Info.plist.template|/LSMinimumSystemVersion/d
 .github/workflows/release.yml|s/"minimumSystemVersion": .*}/"minimumSystemVersion": "1.0"}/
@@ -71,7 +75,7 @@ EDITS
 # A value file that is empty or holds something else stops every script that reads it, before it builds.
 for value in '' 1 1.0.1 'macOS 1.0' $'1.0\n1.0'; do
   copy; printf '%s\n' "$value" >"$T/repo/Scripts/min-macos.txt"
-  for reader in package-app.sh "build-plugin.sh CPU CPUPluginMain" "render-info-plist.sh $T/out.plist release" "check-min-macos.sh /bin/ls"; do
+  for reader in "render-info-plist.sh $T/out.plist release" "check-min-macos.sh /bin/ls"; do
     # shellcheck disable=SC2086  # intentional word splitting: a script and its arguments
     OUT=$(cd "$T/repo" && MTATS_VERSION=1.2.3 MTATS_BUILD=4 Scripts/$reader 2>&1) && fail "$reader should stop at the value '$value'"
     [[ "$OUT" == "min-macos: "* ]] || fail "$reader stopped at the value '$value' for another reason: $OUT"

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "lines": [
+    { "text": " 80%" }
+  ],
+  "severity": "warning",
+  "rows": [
+    { "label": "Total", "value": "80%" },
+    { "label": "Core 1", "value": " 80%", "fraction": 0.8 }
+  ]
+}

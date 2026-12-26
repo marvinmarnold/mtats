@@ -1,0 +1,100 @@
+---
+// SPDX-License-Identifier: MIT
+// A draft, served at /agents. It stays noindex, and the only link to it is in README.md.
+import '../styles/site.css';
+
+// Made-up values.
+const example = `{
+  "schema": 1,
+  "tool": "example-agent",
+  "source": "plugin",
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "as_of": 1800000000,
+  "windows": [
+    { "kind": "five_hour", "used_percent": 42, "resets_at": 1800009000, "window_minutes": 300 },
+    { "kind": "seven_day", "used_percent": 17.5, "resets_at": 1800500000, "window_minutes": 10080 }
+  ]
+}`;
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Agent limits (in development) · mtats</title>
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="A draft file format for a reading that is in development and in no release of mtats yet." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <header class="hero">
+      <h1>Agent limits</h1>
+      <p class="soon">In development</p>
+      <p class="lede">mtats is going to show a coding agent's plan limits beside the machine's load. This reading is in development and is in no release yet. Nothing on this page works today. The file format below is a draft and may change until the reading ships.</p>
+    </header>
+    <main>
+      <section aria-labelledby="format-h">
+        <h2 id="format-h">The file format (draft)</h2>
+        <p>A tool that knows its plan limits would write them to small files, and mtats would read those files. Nothing reads them yet. What follows says what a writer would have to do and what the app is planned to do.</p>
+
+        <h3>Folder and file names</h3>
+        <ul>
+          <li>Folder (not final): <code>~/Library/Application Support/mtats/agents/</code></li>
+          <li>One file per session, named <code>&lt;tool&gt;-&lt;session id&gt;.json</code>.</li>
+          <li><code>&lt;tool&gt;</code> stands for the identifier of the tool that writes the file: lower-case letters, digits and hyphens. The identifiers the app will accept are going to be listed here when the reading ships.</li>
+          <li><code>&lt;session id&gt;</code> is the value of the <code>session_id</code> field: letters, digits and hyphens. A reading that belongs to no session goes in <code>&lt;tool&gt;-account.json</code>.</li>
+        </ul>
+
+        <h3>Writing</h3>
+        <ul>
+          <li>Write to a temporary name that starts with a dot, in the same folder, then rename it onto the final name. Never write the final name in place.</li>
+          <li>Rewrite the file when a value changes. A writer may skip a rewrite while the values are unchanged and <code>as_of</code> is under 300 seconds old.</li>
+          <li>A writer never deletes a file. The app will remove files older than 8 days.</li>
+        </ul>
+
+        <h3>Fields</h3>
+        <ul>
+          <li><code>schema</code>: 1. A reader will skip any other value.</li>
+          <li><code>tool</code>: the identifier, as in the file name.</li>
+          <li><code>source</code>: a short word for how the writer got the values. For diagnosis only.</li>
+          <li><code>session_id</code>: the tool's session id, or <code>account</code> for a reading that belongs to no session.</li>
+          <li><code>as_of</code>: Unix time in seconds at which the tool last reported these values.</li>
+          <li><code>windows</code>: a list. An empty list means that the tool reported no plan limits.</li>
+          <li><code>plan</code>: optional, a string. Only when the tool reports it.</li>
+        </ul>
+        <p>Each entry in <code>windows</code> has:</p>
+        <ul>
+          <li><code>kind</code>: an open string, for example <code>five_hour</code> or <code>seven_day</code>.</li>
+          <li><code>used_percent</code>: 0 to 100, with at most one decimal. A spend limit may pass 100.</li>
+          <li><code>resets_at</code>: Unix time in seconds, or null.</li>
+          <li><code>window_minutes</code>: the length of the window, for example 300 or 10080, or null.</li>
+        </ul>
+        <p>A reader will ignore fields it does not know.</p>
+
+        <h3>What a file must not hold</h3>
+        <p>A working folder, a model name, prompt text, a cost or an account name.</p>
+
+        <h3>Limits</h3>
+        <ul>
+          <li>A file is well under 1 KB. The app will skip a file over 4 KB.</li>
+          <li>It will skip a file whose name does not match the pattern.</li>
+          <li>It will skip a file whose <code>as_of</code> is more than 8 days old or more than 5 minutes ahead.</li>
+          <li>It will read at most the 64 newest files.</li>
+          <li>It will drop a window whose <code>resets_at</code> has passed.</li>
+          <li>The reading for a tool will be its file with the newest <code>as_of</code>.</li>
+        </ul>
+
+        <h3>Example</h3>
+        <p>Every value here is made up.</p>
+        <pre><code>{example}</code></pre>
+      </section>
+    </main>
+    <footer>
+      <a href="/">mtats home page</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/marvinmarnold/mtats">Source on GitHub</a>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "input": {
+    "sample": null
+  },
+  "menu_bar": [
+    "  — "
+  ],
+  "dropdown": [
+    [
+      "",
+      "Not reported on this Mac."
+    ],
+    [
+      "",
+      "macOS did not expose GPU counters here. This is common inside virtual machines, which use a virtual GPU. It can also happen after a macOS update changes the counter name."
+    ]
+  ]
+}

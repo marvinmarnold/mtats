@@ -19,8 +19,11 @@ public final class SettingsStore: ObservableObject {
         defaults.set(enabled, forKey: "widget.\(widgetID).enabled")
     }
 
+    public static let speeds: [TimeInterval] = [1, 2, 5]
+
+    /// 2 when nothing is stored; a stored speed that is no longer offered reads as the next slower one.
     public var refreshInterval: TimeInterval {
-        get { let value = defaults.double(forKey: "refreshInterval"); return value > 0 ? value : 1.0 }
+        get { let value = defaults.double(forKey: "refreshInterval"); return value > 0 ? Self.speeds.first { value <= $0 } ?? 5 : 2 }
         set {
             objectWillChange.send()
             defaults.set(newValue, forKey: "refreshInterval")
@@ -43,7 +46,7 @@ public final class SettingsStore: ObservableObject {
     }
 
     public var publicIPLookupEnabled: Bool {
-        get { defaults.object(forKey: "publicIPLookupEnabled") as? Bool ?? true }
+        get { defaults.object(forKey: "publicIPLookupEnabled") as? Bool ?? false }
         set {
             objectWillChange.send()
             defaults.set(newValue, forKey: "publicIPLookupEnabled")

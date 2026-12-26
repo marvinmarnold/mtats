@@ -1,0 +1,52 @@
+{
+  "input": {
+    "sample": {
+      "names": {
+        "en0": "Wi-Fi"
+      },
+      "interfaces": [
+        {
+          "name": "en0",
+          "before": {
+            "rx_bytes": 0,
+            "tx_bytes": 0
+          },
+          "after": {
+            "rx_bytes": 1023,
+            "tx_bytes": 1024
+          }
+        }
+      ],
+      "seconds": 1,
+      "local_address": "192.0.2.10",
+      "lookup": true,
+      "public_address": null
+    }
+  },
+  "menu_bar": [
+    "1023.0 B/s  ",
+    "  1.0 KB/s "
+  ],
+  "dropdown": [
+    [
+      "Download",
+      "1023.0 B/s  "
+    ],
+    [
+      "Upload",
+      "  1.0 KB/s "
+    ],
+    [
+      "Local IP",
+      "192.0.2.10"
+    ],
+    [
+      "Public IP",
+      "unavailable"
+    ],
+    [
+      "Wi-Fi",
+      "  2.0 KB/s "
+    ]
+  ]
+}
