@@ -11,7 +11,7 @@ public final class PluginLoader: ObservableObject {
     /// actually render. This is that something.
     @Published public private(set) var diagnosticMessages: [String] = []
 
-    /// One current reason per bundle filename. A second scan in one run checks a rejected
+    /// One current reason per bundle filename. A repeated `loadAll` checks a rejected
     /// bundle again, so appending blindly would pile up duplicate messages; keyed by name,
     /// the newer reason replaces the older one.
     private var diagnosticsByBundle: [String: String] = [:] {

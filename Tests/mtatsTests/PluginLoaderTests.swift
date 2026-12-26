@@ -65,8 +65,8 @@ final class PluginLoaderTests: XCTestCase {
         XCTAssertTrue(loader.diagnosticMessages.isEmpty)
     }
 
-    // A rejected bundle is checked again by every later scan in the same run — it must not
-    // pile up duplicate messages.
+    // A repeated `loadAll` checks a rejected bundle again — it must not pile up duplicate
+    // messages.
     func test_unsignedBundle_isSkippedWithOneDiagnostic_evenWhenScannedRepeatedly() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
