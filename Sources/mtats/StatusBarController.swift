@@ -76,6 +76,9 @@ public final class StatusBarController: NSObject {
             // Every dropdown carries a Settings button: if macOS hides the ⚙ item, any visible indicator
             // is still a way in.
             let detail = NSHostingController(rootView: VStack(spacing: 0) {
+                if let updateControls {
+                    UpdateRow(controls: updateControls, reminder: updateControls.reminder).padding(.vertical, 6)
+                }
                 widget.detailView()
                 Divider()
                 HStack { Button("Settings…") { [weak self] in self?.showSettings() }.buttonStyle(.link); Spacer() }
@@ -240,15 +243,16 @@ public final class StatusBarController: NSObject {
         }
     }
 
-    /// Click on the combined item: work out which indicator was hit and open its popover.
+    /// Click on the combined item: open what is under the pointer (on macOS 27 the event seems to give the button's centre).
+    /// The event's place counts only when the pointer is not over the item on the item's display: moved on, or another display.
     @objc private func combinedClicked(_ sender: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent else { return }
-        let point = sender.convert(event.locationInWindow, from: nil)
-        if let gear = gearHosting, gear.frame.contains(point) { openSettings(); return }
+        let pointer = NSEvent.mouseLocation
+        let over = sender.window.flatMap { PanelClicks.isOver($0.frame, display: $0.screen?.frame, pointer: pointer) ? $0.convertPoint(fromScreen: pointer) : nil }
+        guard let point = over ?? NSApp.currentEvent?.locationInWindow else { return }
         let enabled = enabledSlots()
-        let hit = enabled.first { $0.hosting.frame.insetBy(dx: -MenuBarFit.slotGap / 2, dy: 0).contains(point) } ?? enabled.last
-        guard let slot = hit else { return }
-        PopoverShower.shared.toggle(popover: slot.popover, relativeTo: slot.hosting)
+        let hit = PanelClicks.slot(at: sender.convert(point, from: nil).x, slots: enabled.map(\.hosting.frame), gear: gearHosting?.frame)
+        if hit == .settings { openSettings() }
+        if case .indicator(let i) = hit { PopoverShower.shared.toggle(popover: enabled[i].popover, relativeTo: enabled[i].hosting) }
     }
 
     // MARK: - Noticing that macOS hid us
@@ -375,6 +379,25 @@ private final class PassthroughHostingView<Content: View>: NSHostingView<Content
     }
 }
 
+/// What a click does, apart from AppKit so that tests can hold it. Interim: removed in 0.3.0.
+enum PanelClicks {
+    static let reopenGuard: TimeInterval = 0.5
+    /// No for the click whose own press has just closed this panel: showing it again would undo that.
+    static func mayShow(_ panel: ObjectIdentifier, lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?, now: TimeInterval) -> Bool {
+        lastClosed.map { $0.panel != panel || now - $0.at >= reopenGuard } ?? true
+    }
+    /// Whether the pointer is over the item on the display that holds the item's window. The top edge of the screen counts.
+    static func isOver(_ window: CGRect, display: CGRect?, pointer: CGPoint) -> Bool {
+        (window.minX...window.maxX).contains(pointer.x) && display.map { NSMouseInRect(pointer, $0, false) } ?? false
+    }
+    enum Hit: Equatable { case settings, indicator(Int) }
+    static func slot(at x: CGFloat, slots: [CGRect], gear: CGRect?) -> Hit? {
+        if let gear, gear.contains(CGPoint(x: x, y: gear.midY)) { return .settings }
+        let hit = slots.firstIndex { $0.insetBy(dx: -MenuBarFit.slotGap / 2, dy: 0).contains(CGPoint(x: x, y: $0.midY)) }
+        return (hit ?? slots.indices.last).map(Hit.indicator)
+    }
+}
+
 /// Shared target/action so each status item's button can toggle its own popover, and so a click
 /// anywhere else on screen dismisses it. `.transient` alone doesn't: for an accessory (no Dock icon)
 /// app, clicks on the desktop or in another app's window don't reliably close the popover.
@@ -383,6 +406,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
     private var tracked: [NSPopover] = []
     private var byButton: [ObjectIdentifier: (popover: NSPopover, anchor: NSView)] = [:]
     private var clickAwayMonitor: Any?
+    private var lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?
 
     func track(_ popover: NSPopover) {
         guard !tracked.contains(where: { $0 === popover }) else { return }
@@ -404,11 +428,15 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
             popover.performClose(nil)
             return
         }
+        guard PanelClicks.mayShow(ObjectIdentifier(popover), lastClosed: lastClosed, now: ProcessInfo.processInfo.systemUptime) else { return }
         closeAll() // one open at a time
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         installClickAwayMonitor()
     }
 
+    func popoverWillClose(_ notification: Notification) {
+        if let panel = notification.object as? NSPopover { lastClosed = (ObjectIdentifier(panel), ProcessInfo.processInfo.systemUptime) }
+    }
     func popoverDidClose(_ notification: Notification) {
         if !tracked.contains(where: \.isShown) { removeClickAwayMonitor() }
     }
@@ -417,8 +445,8 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         for popover in tracked where popover.isShown { popover.performClose(nil) }
     }
 
-    /// Global monitors only see events destined for *other* apps, so a click on one of our own
-    /// status buttons never reaches this handler and can't double-toggle.
+    /// A press on one of our own status items is not seen here (macOS 26): the panel's `.transient` behaviour
+    /// closes it instead, and the item's action runs after that. `PanelClicks.mayShow` keeps it closed.
     private func installClickAwayMonitor() {
         guard clickAwayMonitor == nil else { return }
         clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in

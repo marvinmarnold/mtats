@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# What a crawler and a missing path get from the site: robots.txt, the sitemap it names and our own 404
+# page, and what keeps the draft page out of search. Reads the sources, so it needs no site build.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+fail() { echo "  $*" >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+
+check() ( # in the copy; prints the first rule that is broken
+  cd "$T/site"
+  broken() { echo "$*"; exit 1; }
+
+  [[ "$(grep -ci '^sitemap:' public/robots.txt)" == 1 ]] || broken "robots.txt: needs exactly one Sitemap line"
+  grep -qx 'Sitemap: https://mtats\.app/sitemap\.xml' public/robots.txt || broken "robots.txt: names another sitemap"
+  ! grep -qiE '^[[:space:]]*disallow:[[:space:]]*[^[:space:]#]' public/robots.txt || broken "robots.txt: disallows a path"
+
+  locs=$(/usr/bin/python3 - public/sitemap.xml 2>/dev/null <<'PY'
+import sys, xml.etree.ElementTree as tree
+for loc in tree.parse(sys.argv[1]).iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc'):
+    print(loc.text.strip())
+PY
+  ) || broken "sitemap.xml: cannot be read"
+  [[ -n "$locs" ]] || broken "sitemap.xml: lists no page"
+  while read -r loc; do
+    [[ "$loc" == https://mtats.app/* ]] || broken "sitemap.xml: $loc is not on https://mtats.app/"
+    path=${loc#https://mtats.app/}; page=src/pages/${path:-index}.astro
+    [[ -f "$page" ]] || broken "sitemap.xml: $loc has no page source ($page)"
+    ! grep -qi noindex "$page" || broken "sitemap.xml: $loc is a noindex page"
+  done <<<"$locs"
+
+  # A picture the home page names by its path is a file the site serves.
+  srcs=$(grep -oE 'src="/[^/"][^"]*"' src/pages/index.astro | cut -d'"' -f2) || broken 'index.astro: no src="/..." to check'
+  while read -r src; do
+    [[ -f "public$src" ]] || broken "index.astro: $src is not under public/"
+  done <<<"$srcs"
+
+  page=src/pages/404.astro
+  [[ -f "$page" ]] || broken "404.astro: missing"
+  grep -q '<meta name="robots" content="[^"]*noindex' "$page" || broken "404.astro: not marked noindex"
+  # The page and the style sheet it shares with the home page. A link may also start with "//".
+  other=$({ grep -ohiE "(https?:)?//[a-z0-9][^][:space:]\"'\`<>)]*" "$page" src/styles/site.css || true; } |
+    { grep -vE '^https://(mtats\.app|github\.com/marvinmarnold/mtats)(/|$)' || true; })
+  [[ -z "$other" ]] || broken "404.astro: names another host: $other"
+
+  ! grep -rqiF www.mtats.app src public || broken "www.mtats.app has no DNS record"
+
+  # The draft page: kept out of search, labelled, and linked from the README only.
+  page=src/pages/agents.astro
+  [[ -f "$page" ]] || broken "agents.astro: missing"
+  grep -q '<meta name="robots" content="noindex"' "$page" || broken "agents.astro: not marked noindex"
+  grep -q 'in development' "$page" || broken 'agents.astro: does not say "in development"'
+  grep -q '>In development<' "$page" || broken "agents.astro: has no visible label"
+  ! grep -qi agents public/sitemap.xml public/robots.txt || broken "sitemap.xml or robots.txt: names the agents page"
+  ! grep -qE "/agents|href=[\"'{\`]+(\./)?agents" -r --exclude=agents.astro src || broken "a page or a component other than the draft links to the agents page"
+  links=$({ grep -oF 'https://mtats.app/agents' ../README.md || true; } | wc -l)
+  [[ $links -eq 1 ]] || broken "README.md: needs the link to the agents page exactly once"
+)
+copy() { rm -rf "$T/site"; mkdir "$T/site"; cp -R site/src site/public "$T/site/"; cp README.md "$T/"; }
+copy; OUT=$(check) || fail "$OUT"
+
+rejected() { # <the words expected>
+  local out; out=$(check) && fail "should not pass: $1"
+  [[ "$out" == *"$1"* ]] || fail "expected '$1', got: $out"
+}
+# Each rule notices the edit that breaks it.
+while IFS='|' read -r file edit words; do
+  copy; sed -E "$edit" "site/$file" >"$T/site/$file"
+  cmp -s "site/$file" "$T/site/$file" && fail "the edit '$edit' changes nothing in $file"
+  rejected "$words"
+done <<'EDITS'
+public/robots.txt|/^Sitemap:/d|exactly one Sitemap line
+public/robots.txt|s,^Allow:.*,Sitemap: https://mtats.app/more.xml,|exactly one Sitemap line
+public/robots.txt|s,sitemap\.xml,sitemap-index.xml,|names another sitemap
+public/robots.txt|s,^Allow:.*,Disallow: /agents,|disallows a path
+public/sitemap.xml|s,</urlset>,,|cannot be read
+public/sitemap.xml|/<loc>/d|lists no page
+public/sitemap.xml|s,<loc>https:,<loc>http:,|is not on https://mtats.app/
+public/sitemap.xml|s,mtats\.app/<,mtats.app/nowhere<,|has no page source
+public/sitemap.xml|s,mtats\.app/<,mtats.app/404<,|is a noindex page
+src/pages/index.astro|s,<head>,<head><meta name="robots" content="noindex" />,|is a noindex page
+src/pages/index.astro|s,src="/,src="./,|no src="/..." to check
+src/pages/404.astro|/name="robots"/d|not marked noindex
+src/pages/404.astro|s,<head>,<head><link rel="stylesheet" href="https://fonts.example/css" />,|names another host
+src/pages/404.astro|s,<head>,<head><script src="//cdn.example/x.js"></script>,|names another host
+src/pages/404.astro|s,github\.com/marvinmarnold/mtats,github.com/someone/else,|names another host
+src/styles/site.css|s,^:root,@import url(https://fonts.example/css); :root,|names another host
+src/pages/index.astro|s,https://mtats\.app/,https://www.mtats.app/,|www.mtats.app
+public/sitemap.xml|s,<urlset,<!-- www.mtats.app --><urlset,|www.mtats.app
+src/pages/agents.astro|/name="robots"/d|agents.astro: not marked noindex
+src/pages/agents.astro|s,in development,ready,g|does not say "in development"
+src/pages/agents.astro|s,>In development<,>Ready<,|has no visible label
+public/sitemap.xml|s,<urlset,<!-- agents --><urlset,|names the agents page
+public/robots.txt|s,^Allow:.*,# agents,|names the agents page
+src/pages/index.astro|s,</footer>,<a href="/agents">Agents</a></footer>,|links to the agents page
+src/pages/404.astro|s,href="/",href="agents",|links to the agents page
+src/components/MenuBar.astro|s,<svg,<a href="/agents"></a><svg,|links to the agents page
+EDITS
+copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
+copy; rm "$T/site/public/screens/menubar.png"; rejected "index.astro: /screens/menubar.png is not under public/"
+copy; rm "$T/site/src/pages/agents.astro"; rejected "agents.astro: missing"
+copy; sed 's,https://mtats\.app/agents,https://mtats.app/,' README.md >"$T/README.md"; rejected "README.md: needs the link"
+copy; echo 'https://mtats.app/agents' >>"$T/README.md"; rejected "README.md: needs the link"
+exit 0

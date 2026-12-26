@@ -28,6 +28,9 @@ public struct SettingsView: View {
 
     private var settingsForm: some View {
         Form {
+            if let updateControls {
+                UpdateRow(controls: updateControls, reminder: updateControls.reminder)
+            }
             ForEach(widgets, id: \.id) { widget in
                 Toggle(widget.displayName, isOn: Binding(
                     get: { settings.isEnabled(widgetID: widget.id) },
@@ -87,8 +90,20 @@ public struct DiagnosticsView: View {
     }
 }
 
+/// Nothing until the updater has an update waiting. Never disabled: the updater brings that update to the front.
+struct UpdateRow: View {
+    let controls: UpdateControls
+    @ObservedObject var reminder: UpdateReminder
+    var body: some View {
+        if reminder.updateAvailable {
+            Button("Update available") { controls.checkForUpdates() }.buttonStyle(.link)
+        }
+    }
+}
+
 private struct UpdatesSection: View {
     @ObservedObject var controls: UpdateControls
+    @AppStorage(UpdateChannel.key) private var receivesBeta = UpdateChannel.receivesBeta(defaults: .standard)
     var body: some View {
         Button("Check for Updates…") { controls.checkForUpdates() }
             .disabled(!controls.canCheckForUpdates)
@@ -96,6 +111,7 @@ private struct UpdatesSection: View {
             get: { controls.automaticallyChecks },
             set: { controls.automaticallyChecks = $0 }
         ))
+        Toggle("Receive beta updates", isOn: $receivesBeta)
         let info = Bundle.main.infoDictionary
         Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")
             .foregroundStyle(.secondary)

@@ -21,7 +21,10 @@ Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and 
 - A release candidate first, and one change to release behaviour per candidate. A change to what a tag run does, including an action version bump in `release.yml`, is such a change: it waits for a candidate with no other such change, or takes its own.
 - Never move or delete a `v*` tag. A failed candidate takes the next rc number; a failed stable release takes the next patch number. A run that failed for a cause outside the repo is re-run on the same tag and is not a failed candidate.
 - A stable release is cut from the newest candidate, one that an installed copy took: the stable tag sits on a later commit and differs from that candidate only by notes under `Releases/` (`git diff --quiet <rc> <stable> -- . ':(exclude)Releases'`; the preflight and the tag run both check it with `Scripts/stable-guard.sh`). Anything else that merges after a candidate means a new candidate comes first. At most one stable release a day.
-- Until one feed serves both channels (0.1.5), the house install is on the beta feed: its beta setting is removed to take a stable release and put back before the next candidate.
+- There is one feed, `/appcast.xml`. A candidate's item carries the `beta` channel tag and a stable item carries none; `Scripts/check-feed.sh` fails the release otherwise.
+- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer is the version in `MTATS_LAST_OLD_BETA_VERSION` (`Scripts/release-env.sh`), and it is never written again. No other candidate is released before that version is in `/beta/appcast.xml`.
+- Never re-run a release older than the newest one: a tag from before the publish job checked this carries its own workflow, and no code can protect the feeds from it.
+- The house install keeps "Receive beta updates" ticked and takes stable releases with it ticked.
 - After every candidate, check the live feed and see one real update arrive on the house install.
 - The minimum macOS is 26.0, and every place that states it must say the same. Old notes under `Releases/` keep what they said.
 - Copy on the site about what the app does changes after the stable release that makes it true.
@@ -38,6 +41,7 @@ CI signs from the secrets of the `release` environment, so no release depends on
 
 ## A public repo
 - Nothing private in a commit, pull request, issue or CI log: no install counts, ad plans, spend or contact details. Those live in the private marketing hub (its location is in the global rules; its own rules are in `rules/MARKETING.md` there).
+- What the site and the README may say: `docs/CHARTER.md` (the rules) and `docs/claims.json` (what has shipped). After a change to the README or `site/`, run `(cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build && npm test) && node site/scripts/lint-claims.mjs`; build first, as the check reads whatever is in `site/dist`. It is a CI step on purpose, not a part of the gate, so that it can never stop a release.
 - Handoff files are local: `docs/HANDOFF-*.md` is ignored by git and never committed.
 - A Dependabot pull request is a notice, never merged as it is: redo its change on a branch of your own (`git cherry-pick -n` its commit, then commit), open your own pull request and close the bot's.
 - Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits keep the lines they have; history is not rewritten.

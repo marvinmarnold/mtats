@@ -32,6 +32,20 @@ grep -q 'Scripts/site-data.sh site out' "$T/publish.yml" || fail "release.yml pu
 grep -q 'Scripts/site-data.sh site' "$S" || fail "site.yml must build site data with Scripts/site-data.sh"
 grep -q 'Scripts/fetch-published.sh .*appcast.xml" "$W/appcast.xml"' "$R" || fail "release.yml appcast step must use fetch-published.sh"
 
+# The feeds are checked inside the step that makes them, before each is copied into the artifact.
+o=$(line "$R" 'Scripts/check-feed.sh "$W/appcast.xml" "$MTATS_VERSION"'); c=$(line "$R" 'cp "$W/appcast.xml" out/appcast.xml')
+[[ -n "$o" && -n "$c" ]] && (( o < c )) || fail "release.yml must run Scripts/check-feed.sh before the feed reaches out/"
+o=$(line "$R" 'Scripts/check-feed.sh --old-beta "$OLD/appcast.xml"'); c=$(line "$R" 'cp "$OLD/appcast.xml" out/beta/appcast.xml')
+[[ -n "$o" && -n "$c" ]] && (( o < c )) || fail "release.yml must check the old beta feed before it reaches out/"
+
+# The publish job refuses a release older than what is published (site-data.sh with the artifact) in the
+# step that builds the site, which comes before anything is uploaded or deployed.
+s=$(line "$T/publish.yml" 'BOOT=$(Scripts/site-data.sh site out "$MTATS_CHANNEL")')
+u=$(line "$T/publish.yml" 'Scripts/publish.sh'); d=$(line "$T/publish.yml" 'firebase deploy')
+[[ -n "$s" && -n "$u" && -n "$d" ]] && (( s < u && s < d )) || fail "release.yml must run site-data.sh with the artifact before it uploads or deploys"
+grep -qF '[[ -z "$ART" ]] || "$ROOT/Scripts/appcast-guard.sh" --artifact "$ART"' "$ROOT/Scripts/site-data.sh" \
+  || fail "site-data.sh must refuse an artifact older than what is published"
+
 # A stable tag is its newest candidate plus notes; checked before the tag run builds anything.
 g=$(line "$R" 'Scripts/stable-guard.sh "$VERSION" "$GITHUB_SHA"'); b=$(line "$R" '- name: Gate')
 [[ -n "$g" && -n "$b" ]] && (( g < b )) || fail "release.yml must run Scripts/stable-guard.sh in its tag validation"

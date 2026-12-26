@@ -117,7 +117,11 @@ def drawn(found, ax, bar_w, bar_h, now_path, without_paths):
         lines.append("| %s | x %.0f, y %.0f, %.0f x %.0f | %s | %s | %s |" % (
             label, x, y, w, h, source, marks, "yes" if ok else "no"))
     verdict = "no item found" if not found else "%d of %d items drawn" % (count, len(found))
-    own = "the app's own list was not read" if ax.get("error") or "items" not in ax else "the app itself lists %d" % len(ax["items"])
+    if ax.get("error") or "items" not in ax:
+        own = "NOT A PASS: the app's own list was not read"
+    else:  # an item under another one's window is in no row above: only the app's own count shows it
+        all_drawn = 0 < count == len(found) == len(ax["items"])
+        own = "%sthe app itself lists %d" % ("" if all_drawn else "NOT A PASS: ", len(ax["items"]))
     return "\n".join(lines) + "\n\nDrawn: %s; %s" % (verdict, own)
 
 

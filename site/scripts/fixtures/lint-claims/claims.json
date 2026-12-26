@@ -1,0 +1,16 @@
+{
+  "shipped": [
+    { "id": "cpu", "description": "CPU use", "release": "0.1.0" },
+    { "id": "limits-shipped", "tool": "Shippedtool", "vendor": "Shipvendor", "description": "Shows the limits that Shippedtool reports", "release": "9.0.0" }
+  ],
+  "not_shipped": [
+    { "id": "limits-later", "tool": "Later Tool", "vendor": "Latervendor", "also": ["Latership"], "description": "Shows the limits that Later Tool reports", "release": null },
+    { "id": "later-get", "also": ["later-get"], "description": "Installation with later-get", "release": null }
+  ],
+  "banned_phrases": ["official", "powered by", "built with", "partner", "certified", "works with", "the only", "the first"],
+  "other_products": ["Other Monitor", "Gauges"],
+  "ordinary_words": ["Gauges"],
+  "comparison_page": "/compare",
+  "independence_sentence": "This product is independent of the companies named on this page.",
+  "min_macos_source": "Scripts/min-macos.txt"
+}
