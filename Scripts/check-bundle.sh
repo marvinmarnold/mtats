@@ -14,7 +14,7 @@ check_updater_version() { # <path/to/Sparkle.framework, absolute or from the rep
   found=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist") || fail "no version in $plist"
   [[ "$found" == "$pin" ]] || fail "the updater framework is version $found, Package.swift pins $pin"
 }
-if [[ "${1:-}" == --updater-version ]]; then check_updater_version "$2"; exit 0; fi
+if [[ "${1:-}" == --updater-version ]]; then check_updater_version "${2:?usage: check-bundle.sh --updater-version <path/to/Sparkle.framework>}"; exit 0; fi
 APP="$1"; shift
 RELEASE=0; SPARKLE=0; SIGNED=0
 for a in "$@"; do case "$a" in --release) RELEASE=1;; --sparkle) SPARKLE=1;; --signed) SIGNED=1;; *) echo "unknown flag $a" >&2; exit 2;; esac; done
