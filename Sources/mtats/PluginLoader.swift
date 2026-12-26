@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 import Combine
 import Foundation
-import CoreServices // FSEventStream, for PluginDirectoryWatcher below
 import MTatsPluginKit
 
 public final class PluginLoader: ObservableObject {
@@ -12,17 +11,17 @@ public final class PluginLoader: ObservableObject {
     /// actually render. This is that something.
     @Published public private(set) var diagnosticMessages: [String] = []
 
-    /// One current reason per bundle filename. FSEvents re-scans the whole directory on any
-    /// change, so appending blindly would pile up duplicates; and a bundle that failed mid-copy
-    /// then loaded on a later event shouldn't leave a stale message behind.
+    /// One current reason per bundle filename. A repeated `loadAll` checks a rejected
+    /// bundle again, so appending blindly would pile up duplicate messages; keyed by name,
+    /// the newer reason replaces the older one.
     private var diagnosticsByBundle: [String: String] = [:] {
         didSet { diagnosticMessages = diagnosticsByBundle.keys.sorted().compactMap { diagnosticsByBundle[$0] } }
     }
 
-    /// Bundles already loaded, declined, or currently being prompted for this session. Keeps a
-    /// declined plugin from re-prompting on every unrelated directory event, and keeps a
-    /// reentrant FSEvent delivered during the trust alert's modal loop from opening a second
-    /// alert for the same bundle. Declines are session-scoped: the next launch asks again.
+    /// Bundles that passed the signature and version checks in this run, whether they then
+    /// loaded, were declined or failed to load. Each is handled once: a second `loadAll`
+    /// neither loads one again nor asks about it again. Declines are session-scoped: the
+    /// next launch asks again.
     private var handledBundlePaths: Set<String> = []
 
     private let defaults: UserDefaults
@@ -40,12 +39,6 @@ public final class PluginLoader: ObservableObject {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(bundlePath as CFURL, [], &staticCode) == errSecSuccess, let code = staticCode else { return false }
         return SecStaticCodeCheckValidity(code, [], nil) == errSecSuccess
-    }
-
-    /// Review Focus: the third-party directory may not exist yet on a fresh install.
-    /// Create it rather than skip watching it silently.
-    public func ensureDirectoryExists(_ directory: URL) {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     /// spec §4.2: third-party plugins get a one-time warning naming the signing identity
@@ -102,7 +95,9 @@ public final class PluginLoader: ObservableObject {
         var widgets = bundles(in: builtInDirectory)
             .flatMap { load(bundleAt: $0, isThirdParty: false, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
         if let userDirectory {
-            ensureDirectoryExists(userDirectory)
+            // Review Focus: the third-party directory may not exist yet on a fresh install.
+            // Create it, so that a person has a place to put a bundle.
+            try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
             widgets += bundles(in: userDirectory)
                 .flatMap { load(bundleAt: $0, isThirdParty: true, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
         }
@@ -152,54 +147,4 @@ public final class PluginLoader: ObservableObject {
         diagnosticsByBundle[name] = nil
         return principal.makeWidgets()
     }
-
-    /// spec §4.2: the third-party directory is watched so a new plugin loads without a
-    /// relaunch. FSEventStream is a C API; wrap it in a small class so the closure-based
-    /// callback has somewhere to route back into Swift.
-    public func watchForNewPlugins(in directory: URL, warnBeforeFirstThirdPartyLoad: @escaping (String) -> Bool = { _ in true }, onNewWidgets: @escaping ([MTatsWidget]) -> Void) -> PluginDirectoryWatcher {
-        let watcher = PluginDirectoryWatcher(directory: directory) { [weak self] in
-            guard let self else { return }
-            let newWidgets = self.bundles(in: directory)
-                .flatMap { self.load(bundleAt: $0, isThirdParty: true, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
-            if !newWidgets.isEmpty { onNewWidgets(newWidgets) }
-        }
-        watcher.start()
-        return watcher
-    }
-}
-
-/// Thin wrapper around FSEventStream. Kept separate from PluginLoader so PluginLoader's
-/// core logic (signature/version checks) stays unit-testable without touching FSEvents.
-public final class PluginDirectoryWatcher {
-    private var stream: FSEventStreamRef?
-    private let directory: URL
-    private let onChange: () -> Void
-
-    public init(directory: URL, onChange: @escaping () -> Void) {
-        self.directory = directory
-        self.onChange = onChange
-    }
-
-    public func start() {
-        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
-            guard let info else { return }
-            let watcher = Unmanaged<PluginDirectoryWatcher>.fromOpaque(info).takeUnretainedValue()
-            watcher.onChange()
-        }
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
-        stream = FSEventStreamCreate(nil, callback, &context, [directory.path] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 1.0, UInt32(kFSEventStreamCreateFlagNone))
-        guard let stream else { return }
-        FSEventStreamSetDispatchQueue(stream, DispatchQueue.main)
-        FSEventStreamStart(stream)
-    }
-
-    public func stop() {
-        guard let stream else { return }
-        FSEventStreamStop(stream)
-        FSEventStreamInvalidate(stream)
-        FSEventStreamRelease(stream)
-        self.stream = nil
-    }
-
-    deinit { stop() }
 }

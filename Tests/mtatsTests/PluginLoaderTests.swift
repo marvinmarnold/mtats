@@ -19,15 +19,21 @@ final class PluginLoaderTests: XCTestCase {
         XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: [:]))
     }
 
-    func test_ensureDirectoryExists_createsAMissingDirectoryRatherThanSkippingItSilently() {
+    /// A bundle built for the old protocol: the literal 1, not the kit's number less one.
+    func test_plistThatSaysVersion1_isRefused() {
+        XCTAssertEqual(pluginAPIVersion, 2)
+        XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: ["MTatsPluginAPIVersion": 1]))
+    }
+
+    func test_loadAll_createsAMissingUserDirectoryRatherThanSkippingItSilently() {
         // Review Focus: a fresh install has never written to ~/Library/Application Support/mtats/Plugins —
-        // the Host must create it, not silently skip watching it.
+        // the Host must create it, so that a person has a place to put a bundle.
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let pluginsDir = tempRoot.appendingPathComponent("mtats/Plugins")
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: pluginsDir.path))
-        PluginLoader().ensureDirectoryExists(pluginsDir)
+        _ = PluginLoader().loadAll(builtInDirectory: tempRoot.appendingPathComponent("builtin"), userDirectory: pluginsDir)
         var isDirectory: ObjCBool = false
         XCTAssertTrue(FileManager.default.fileExists(atPath: pluginsDir.path, isDirectory: &isDirectory))
         XCTAssertTrue(isDirectory.boolValue)
@@ -65,8 +71,8 @@ final class PluginLoaderTests: XCTestCase {
         XCTAssertTrue(loader.diagnosticMessages.isEmpty)
     }
 
-    // FSEvents re-scans the whole directory on any change (even Finder writing .DS_Store), so a
-    // rejected bundle gets re-checked repeatedly — it must not pile up duplicate messages.
+    // A repeated `loadAll` checks a rejected bundle again — it must not pile up duplicate
+    // messages.
     func test_unsignedBundle_isSkippedWithOneDiagnostic_evenWhenScannedRepeatedly() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

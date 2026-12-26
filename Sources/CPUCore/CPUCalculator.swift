@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: MIT
 import Darwin
 
-public struct CPUCalculator {
-    public static func usage(previous: [host_cpu_load_info], current: [host_cpu_load_info]) -> CPUSnapshot {
-        let count = min(previous.count, current.count)
-        var perCore: [Double] = []
-        perCore.reserveCapacity(count)
+struct CPUSnapshot: Equatable {
+    let perCoreUsage: [Double]
+    let totalUsage: Double
+}
 
-        for i in 0..<count {
-            let p = previous[i].cpu_ticks
-            let c = current[i].cpu_ticks
-            let userDelta = delta(c.0, p.0)
-            let systemDelta = delta(c.1, p.1)
-            let idleDelta = delta(c.2, p.2)
-            let niceDelta = delta(c.3, p.3)
-            let total = userDelta + systemDelta + idleDelta + niceDelta
-            perCore.append(total == 0 ? 0.0 : Double(total - idleDelta) / Double(total))
+enum CPUCalculator {
+    static func usage(previous: [host_cpu_load_info], current: [host_cpu_load_info]) -> CPUSnapshot {
+        let perCore = zip(previous, current).map { before, now -> Double in
+            let p = before.cpu_ticks, c = now.cpu_ticks
+            let idle = delta(c.2, p.2)
+            let total = delta(c.0, p.0) + delta(c.1, p.1) + idle + delta(c.3, p.3)
+            return total == 0 ? 0.0 : Double(total - idle) / Double(total)
         }
-
-        let totalUsage = perCore.isEmpty ? 0.0 : perCore.reduce(0, +) / Double(perCore.count)
-        return CPUSnapshot(perCoreUsage: perCore, totalUsage: totalUsage)
+        let total = perCore.isEmpty ? 0.0 : perCore.reduce(0, +) / Double(perCore.count)
+        return CPUSnapshot(perCoreUsage: perCore, totalUsage: total)
     }
 
     /// Counters only ever increase in a healthy sample pair. A decrease means the counter

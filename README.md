@@ -36,6 +36,10 @@ Quit a copy of mtats that is already running before you start another: "Quit mta
 - Bug reports and small fixes are welcome: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Report a security problem privately: see [`SECURITY.md`](SECURITY.md).
 
+## In development
+
+A reading for a coding agent's plan limits is in development and is in no release yet; the draft file format is at <https://mtats.app/agents>.
+
 ## License
 
 MIT, see [`LICENSE`](LICENSE).
