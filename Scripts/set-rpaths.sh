@@ -5,7 +5,8 @@
 # What the linker left points into build and toolchain folders, and library validation is off for this app.
 set -euo pipefail
 BIN="$1"
-# Every slice is read, as plain `otool -l` shows one. One deletion removes a path from all that have it.
+# Every slice is read (plain `otool -l` shows one). One deletion removes a path from every slice; a path that
+# only some slices have makes install_name_tool fail, which stops the script.
 PATHS=$(otool -arch all -l "$BIN" | awk '$2 == "LC_RPATH" { getline; getline; print $2 }' | sort -u)
 for p in $PATHS; do install_name_tool -delete_rpath "$p" "$BIN"; done
 [[ -z "${2:-}" ]] || install_name_tool -add_rpath "$2" "$BIN"
