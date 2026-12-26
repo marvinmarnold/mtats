@@ -253,7 +253,7 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 if saved()[key + "Z"] == nil, let right = ["A", "B", "C", "D", "E"].compactMap({ saved()[key + $0] as? Double }).min() {
                     UserDefaults.standard.set(right, forKey: key + "Z")
                 }
-                if variant == "Cdrop" { UserDefaults.standard.removeObject(forKey: "NSStatusItem Visible Z") }
+                if variant == "Cdrop" { for k in ["Visible", "VisibleCC"] { UserDefaults.standard.removeObject(forKey: "NSStatusItem \(k) Z") } }
                 keys("before making Z")
             }
             for name in wanted { (named[name] ?? make(name)).isVisible = true }

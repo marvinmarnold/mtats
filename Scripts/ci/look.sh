@@ -264,7 +264,7 @@ if [[ " $PARTS " == *" hidden "* ]]; then
     defaults export "$1" - | /usr/bin/python3 -I -c 'import plistlib,sys
 d = plistlib.loads(sys.stdin.buffer.read())
 want = dict(A=700, B=610, C=520, D=430, E=340)
-bad = [f"{k}={d.get(chr(32).join(["NSStatusItem", "Preferred", "Position", k]))}" for k, v in want.items() if d.get("NSStatusItem Preferred Position " + k) != v]
+bad = ["%s=%s" % (k, d.get("NSStatusItem Preferred Position " + k)) for k, v in want.items() if d.get("NSStatusItem Preferred Position " + k) != v]
 print("places kept" if not bad else "places WRONG " + " ".join(bad))' | sed "s/^/$round $app $2 /" >>"$order"
   }
   for round in $(seq 10); do
