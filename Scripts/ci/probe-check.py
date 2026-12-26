@@ -81,7 +81,7 @@ def app_rows(csv_path, pid, seconds):
 
 
 def ticks(seen, expected):
-    """The rule about ticks. Where 'seen' comes from is the caller's business."""
+    """The rule about ticks."""
     if seen < TICK_SHARE * expected:
         return "the app did not sample: %.0f ticks seen, under %d%% of the %.0f expected" % (seen, TICK_SHARE * 100, expected)
     return None
@@ -115,7 +115,6 @@ def check(csv_path, facts_path, budgets_path, after_path=None):
         results.append((name, probe.number(value)))
 
     rows = app_rows(csv_path, pid, seconds)
-    span = rows[-1]["t"] - rows[0]["t"]
     wakeups = probe.rate(rows, "interrupt_wakeups")
     record("interrupt wakeups a second", "interrupt_wakeups_per_s", wakeups)
     try:
@@ -128,17 +127,19 @@ def check(csv_path, facts_path, budgets_path, after_path=None):
             failures.append("%.2f interrupt wakeups a second, above the ceiling of %g" % (wakeups, limit))
 
     source = one(facts, "ticks_from")
-    if source == "app":
-        seen = float(whole(facts, "ticks_reported"))
-    elif source == "interrupt_wakeups":  # each timer that fires is at least one of them
-        seen = rows[-1]["interrupt_wakeups"] - rows[0]["interrupt_wakeups"]
+    if source != "app":
+        raise Unusable("ticks_from in the facts file is app, not %s" % source)
+    expected = timers * seconds / interval
+    counted = facts.get("ticks_reported", [])
+    # Not Unusable: the other figures of a build that prints no count are still worth recording.
+    if len(counted) != 1 or not counted[0].isdigit():
+        table.append(("ticks seen / expected", "none / %.0f" % expected))
+        failures.append("the recording holds no tick count of the app")
     else:
-        raise Unusable("ticks_from in the facts file is app or interrupt_wakeups, not %s" % source)
-    expected = timers * span / interval
-    table.append(("ticks seen / expected", "%.0f / %.0f (from %s)" % (seen, expected, source)))
-    problem = ticks(seen, expected)
-    if problem:
-        failures.append(problem)
+        table.append(("ticks seen / expected", "%s / %.0f (from %s)" % (counted[0], expected, source)))
+        problem = ticks(int(counted[0]), expected)
+        if problem:
+            failures.append(problem)
 
     shown = [v for v in facts.get("instrument", []) if v in NETWORK]
     table.append(("instrument saw, of a process that made a request", ", ".join(shown) or "nothing"))

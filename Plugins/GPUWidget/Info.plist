@@ -5,5 +5,5 @@
   <key>CFBundleIdentifier</key><string>com.mtats.plugin.gpu</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
   <key>NSPrincipalClass</key><string>GPUPluginMain</string>
-  <key>MTatsPluginAPIVersion</key><integer>1</integer>
+  <key>MTatsPluginAPIVersion</key><integer>2</integer>
 </dict></plist>

@@ -4,7 +4,7 @@ import SwiftUI
 import MTatsPluginKit
 @testable import mtats
 
-private final class StubWidget: MTatsWidget {
+private final class StubWidget: LegacyWidget {
     let id: String
     var displayName: String { id }
     init(_ id: String) { self.id = id }

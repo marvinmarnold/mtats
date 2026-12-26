@@ -23,6 +23,9 @@ quit_app() {
   sleep 3
 }
 
+# window_edge <open|close> <window name>: a caller may redefine it, to note something at both ends of a window.
+window_edge() { :; }
+
 # probe <window name> [<pid of the app>]: the menu bar's processes, and the app if it runs, into $OUT/probe/<name>.csv
 probe() {
   sleep 10 # a screenshot keeps the window server busy for some seconds after it is taken
@@ -32,7 +35,9 @@ probe() {
     if [[ -n "$pid" ]]; then args+=("$name=$pid"); fi
   done
   if [[ -n "${2:-}" ]]; then args+=("mtats=$2"); fi
+  window_edge open "$1"
   sudo "$PY" "$HERE/probe.py" record "$WINDOW" "$OUT/probe/$1.csv" "${args[@]}"
+  window_edge close "$1"
 }
 
 # network_lines: of an `lsof -nP -p` listing on stdin, the lines that say the process has opened the network. The

@@ -12,11 +12,13 @@ if isSmokeTest {
         FileHandle.standardError.write(Data("mtats: --smoke-test-exit-after needs a copy made by Scripts/smoke-copy.sh\n".utf8))
         exit(64)
     }
-    // stdout is fully buffered (not line-buffered) once redirected to a file/pipe instead of
-    // a terminal — without this, the prints below wouldn't reach smoke-test.sh's log file
-    // until the process actually exits, but the script reads the log while still running.
-    setbuf(stdout, nil)
 }
+/// Scripts/ci/probe-app.sh asks for one line on each tick of the sampling clock.
+let printsTicks = CommandLine.arguments.contains("--print-ticks")
+// stdout is fully buffered (not line-buffered) once redirected to a file/pipe instead of
+// a terminal — without this, the prints below wouldn't reach smoke-test.sh's log file
+// until the process actually exits, but the script reads the log while still running.
+if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
@@ -59,7 +61,8 @@ let updaterController: SPUStandardUpdaterController? =
     ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: updaterDelegate, userDriverDelegate: userDriverDelegate)
     : nil
 let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder) }
-let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls)
+let store = WidgetStore(settings: settings, printsTicks: printsTicks)
+let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
 statusBar.present(widgets: widgets)
 
 /// Opening mtats again (Spotlight, Finder, Dock-less relaunch) opens Settings, so Settings stays

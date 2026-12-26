@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+import AppKit
+import Darwin
+import MTatsPluginKit
+import Sparkle
+import SwiftUI
+import XCTest
+@testable import CPUCore
+@testable import mtats
+
+/// The host's drawing, from fixed values and with no store.
+final class WidgetViewsTests: XCTestCase {
+    private func host(_ view: some View) -> NSHostingView<AnyView> {
+        let host = NSHostingView(rootView: AnyView(view.background(Color.white)))
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        return host
+    }
+
+    private func picture(_ view: some View) throws -> Data {
+        let host = host(view)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+
+    private func label(_ lines: [Line], icon: String? = "cpu") -> WidgetLabel {
+        WidgetLabel(icon: icon, lines: lines, severity: .normal)
+    }
+
+    func test_thirdLineAnd65thRow_areNotDrawn() throws {
+        let lines = [Line("1", icon: "mtats.down"), Line("2", icon: "mtats.up"), Line("333333")]
+        XCTAssertEqual(try picture(label(lines)), try picture(label(Array(lines.prefix(2)))))
+        XCTAssertNotEqual(try picture(label(lines)), try picture(label(Array(lines.prefix(1)))), "the second is drawn")
+        let rows = (1...65).map { Row("Row \($0)", "\($0)") }
+        XCTAssertEqual(try picture(PanelRows(rows: rows)), try picture(PanelRows(rows: Array(rows.prefix(64)))))
+        XCTAssertNotEqual(try picture(PanelRows(rows: rows)), try picture(PanelRows(rows: Array(rows.prefix(63)))), "the 64th is drawn")
+    }
+
+    func test_unknownIcon_drawsNothing() throws {
+        let none = try picture(label([Line("5%")], icon: nil))
+        XCTAssertEqual(try picture(label([Line("5%")], icon: "mtats.gpu")), none)
+        XCTAssertEqual(try picture(label([Line("5%")], icon: "no.such.symbol")), none)
+        XCTAssertNotEqual(try picture(label([Line("5%")])), none)
+        XCTAssertNotEqual(try picture(label([Line("5%")], icon: "mtats.down")), none)
+    }
+
+    func test_oneLineLabel_hasOneWidthAt5_50And100Percent() throws {
+        var widths: [CGFloat] = []
+        var drawings: Set<Data> = []
+        for text in ["  5%", " 50%", "100%"] {
+            widths.append(host(label([Line(text)])).fittingSize.width)
+            drawings.insert(try picture(label([Line(text)])))
+        }
+        XCTAssertEqual(Set(widths).count, 1, "widths at 5%, 50% and 100%: \(widths)")
+        XCTAssertEqual(drawings.count, 3, "the value did not reach the view")
+    }
+
+    /// The role and every text of each element of the accessibility tree under `element`. SwiftUI's own nodes are
+    /// not declared as `NSAccessibilityProtocol`, so each question is put by name.
+    private func tree(_ element: Any) -> [String] {
+        guard let element = element as? NSObject else { return [] }
+        func ask(_ name: String) -> Any? {
+            element.responds(to: NSSelectorFromString(name)) ? element.perform(NSSelectorFromString(name))?.takeUnretainedValue() : nil
+        }
+        let own = ["accessibilityRole", "accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { ask($0) as? String }
+        return own + ((ask("accessibilityChildren") as? [Any]) ?? []).flatMap(tree)
+    }
+
+    /// SwiftUI builds that tree only when an assistive client asks for it, which this stands in for.
+    private func setAssistiveClient(_ on: Bool) {
+        NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+                                     with: on as NSNumber, with: "AXEnhancedUserInterface")
+    }
+
+    func test_panel_fromAFixedReading_withAnUpdateWaiting_holdsTheUpdateRowABarANoteAndTheSettingsLink() {
+        // Never started: no request is made and no window opens.
+        let driver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
+        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
+        let reminder = UpdateReminder {}
+        reminder.willShow(updaterShowsIt: false)
+        let rows = [Row("Core 1", " 80%", fraction: 0.8), Row("", "A note across the panel")]
+        let panel = PanelFrame(title: (name: "CPU", icon: "cpu"), updates: UpdateControls(updater: updater, reminder: reminder), openSettings: {}) {
+            PanelRows(rows: rows)
+        }
+        setAssistiveClient(true)
+        defer { setAssistiveClient(false) }
+        let view = host(panel)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let found = tree(view)
+        for text in ["CPU", "Update available", "Core 1", " 80%", "A note across the panel", "Settings…", "AXProgressIndicator"] {
+            XCTAssertTrue(found.contains(text), "no '\(text)' in \(found)")
+        }
+    }
+
+    // MARK: - Pictures
+
+    /// The reading that CPU's own function makes of one golden case.
+    private func reading(_ url: URL) throws -> Reading {
+        let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        guard let cores = (file["input"] as? [String: Any])?["cores"] as? [[String: [UInt32]]] else {
+            return CPUWidget.reading(previous: nil, current: [])
+        }
+        func load(_ ticks: [UInt32]) -> host_cpu_load_info {
+            var info = host_cpu_load_info()
+            info.cpu_ticks = (ticks[0], ticks[1], ticks[2], ticks[3])
+            return info
+        }
+        return CPUWidget.reading(previous: cores.map { load($0["before"]!) }, current: cores.map { load($0["after"]!) })
+    }
+
+    /// The host's label and panel for every CPU golden case, drawn from the data and never from this Mac.
+    /// Does nothing unless MTATS_GOLDEN_PICTURES names a folder.
+    func test_writesPicturesOfTheCPUCasesWhenAskedTo() throws {
+        guard let path = ProcessInfo.processInfo.environment["MTATS_GOLDEN_PICTURES"], !path.isEmpty else { return }
+        let target = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let golden = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Golden/cpu")
+        for url in try FileManager.default.contentsOfDirectory(at: golden, includingPropertiesForKeys: nil) where url.pathExtension == "json" {
+            let reading = try reading(url)
+            let name = url.deletingPathExtension().lastPathComponent
+            try picture(WidgetLabel(icon: "cpu", lines: reading.lines, severity: reading.severity))
+                .write(to: target.appendingPathComponent("cpu-\(name)-menu-bar.png"))
+            try picture(PanelFrame(title: (name: "CPU", icon: "cpu"), updates: nil, openSettings: {}) { PanelRows(rows: reading.rows) })
+                .write(to: target.appendingPathComponent("cpu-\(name)-dropdown.png"))
+        }
+    }
+}

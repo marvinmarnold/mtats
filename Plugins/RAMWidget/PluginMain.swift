@@ -5,7 +5,7 @@ import SwiftUI
 import MTatsPluginKit
 import RAMCore
 
-@objc(RAMWidgetAdapter) class RAMWidgetAdapter: NSObject, MTatsWidget {
+@objc(RAMWidgetAdapter) class RAMWidgetAdapter: NSObject, LegacyWidget {
     let id = "ram"
     let displayName = "RAM"
     private let source = RAMMetricsSource()

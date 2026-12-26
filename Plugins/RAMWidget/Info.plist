@@ -5,5 +5,5 @@
   <key>CFBundleIdentifier</key><string>com.mtats.plugin.ram</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
   <key>NSPrincipalClass</key><string>RAMPluginMain</string>
-  <key>MTatsPluginAPIVersion</key><integer>1</integer>
+  <key>MTatsPluginAPIVersion</key><integer>2</integer>
 </dict></plist>
