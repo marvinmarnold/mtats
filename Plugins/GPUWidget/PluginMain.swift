@@ -5,7 +5,7 @@ import SwiftUI
 import MTatsPluginKit
 import GPUCore
 
-@objc(GPUWidgetAdapter) class GPUWidgetAdapter: NSObject, MTatsWidget {
+@objc(GPUWidgetAdapter) class GPUWidgetAdapter: NSObject, LegacyWidget {
     let id = "gpu"
     let displayName = "GPU"
     private let source = GPUMetricsSource()

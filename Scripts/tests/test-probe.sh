@@ -30,8 +30,9 @@ image macos26 1
 layout normal
 interval 1
 window_seconds 60
-timers 4
-ticks_from interrupt_wakeups
+timers 1
+ticks_from app
+ticks_reported 60
 app $APP
 pid 42
 instrument CHAN
@@ -75,7 +76,7 @@ P
 passes "$T/ten.csv"
 has "$OUT" "| interrupt wakeups a second | 10.00 |"
 has "$OUT" "| ceiling | 15 |"
-has "$OUT" "| ticks seen / expected | 600 / 240 (from interrupt_wakeups) |"
+has "$OUT" "| ticks seen / expected | 60 / 60 (from app) |"
 has "$OUT" "| network lines in 8 listings | none |"
 has "$OUT" "| loaded plugin bundles | CPUWidget, GPUWidget, NetworkWidget, RAMWidget |"
 for line in "result interrupt_wakeups_per_s 10.00" "result cpu_ms_per_s 8.00" "result footprint_mb 18.50" "result threads 5.00" \
@@ -88,19 +89,20 @@ STATUS=0; $PY Scripts/ci/probe-check.py "$T/ten.csv" "$T/facts.txt" "$BUDGETS" "
 is "$STATUS" 0
 grep -qF '| WindowServer CPU ms/s, after quit | 7.00 |' "$T/out" || fail "no after-quit figure"
 
-# Ticks: 80% of 240 is 192, which is 3.2 wakeups a second.
-recording "$T/enough.csv" 3.25
-recording "$T/asleep.csv" 3.1
-passes "$T/enough.csv"
-refuses "did not sample: 186 ticks seen" "$T/asleep.csv"
-# What the app reports counts instead, once it does.
-passes "$T/asleep.csv" 's/^ticks_from .*/ticks_from app\
-ticks_reported 240/'
-refuses "did not sample: 100 ticks" "$T/ten.csv" 's/^ticks_from .*/ticks_from app\
-ticks_reported 100/'
-refuses "must say ticks_reported" "$T/ten.csv" 's/^ticks_from .*/ticks_from app/'
+# Ticks: the app's own count, one for each firing of its clock. 80% of 60 is 48.
+passes "$T/ten.csv" 's/^ticks_reported .*/ticks_reported 48/'
+refuses "did not sample: 40 ticks seen, under 80% of the 60 expected" "$T/ten.csv" 's/^ticks_reported .*/ticks_reported 40/'
+refuses "did not sample: 0 ticks" "$T/ten.csv" 's/^ticks_reported .*/ticks_reported 0/'
+refuses "holds no tick count" "$T/ten.csv" '/^ticks_reported /d'
+refuses "holds no tick count" "$T/ten.csv" 's/^ticks_reported .*/ticks_reported /'
+refuses "holds no tick count" "$T/ten.csv" '/^ticks_reported /p'
+# A recording without a count still hands on its other figures.
+grep -qx "result interrupt_wakeups_per_s 10.00" "$T/facts.txt" || fail "no figures from a recording without a count"
 # At 2 s half as many are expected.
-passes "$T/asleep.csv" 's/^interval 1/interval 2/'
+passes "$T/ten.csv" 's/^interval 1/interval 2/
+s/^ticks_reported .*/ticks_reported 30/'
+# The wakeups stand in for nothing: a source that is not the app's count is refused.
+refuses "ticks_from in the facts file is app" "$T/ten.csv" 's/^ticks_from .*/ticks_from interrupt_wakeups/'
 
 # The network, and an instrument that cannot see it.
 refuses "opened the network: 9u IPv4" "$T/ten.csv" '$a\
@@ -143,7 +145,7 @@ refuses "No such file" "$T/missing.csv"
 refuses "not of the app's process" "$T/ten.csv" 's/^pid 42/pid 43/'
 refuses "must say pid once" "$T/ten.csv" '/^pid /d'
 refuses "must say timers once" "$T/ten.csv" '/^timers /d'
-refuses "whole number above 0" "$T/ten.csv" 's/^timers 4/timers 0/'
+refuses "whole number above 0" "$T/ten.csv" 's/^timers 1/timers 0/'
 refuses "not the 60 s" "$T/ten.csv" 's/^window_seconds 60/window_seconds 5/'
 refuses "ticks_from" "$T/ten.csv" 's/^ticks_from .*/ticks_from nowhere/'
 refuses "must say menubar_items once" "$T/ten.csv" '/^menubar_items /d'
