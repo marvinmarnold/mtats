@@ -19,6 +19,12 @@ final class PluginLoaderTests: XCTestCase {
         XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: [:]))
     }
 
+    /// A bundle built for the old protocol: the literal 1, not the kit's number less one.
+    func test_plistThatSaysVersion1_isRefused() {
+        XCTAssertEqual(pluginAPIVersion, 2)
+        XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: ["MTatsPluginAPIVersion": 1]))
+    }
+
     func test_ensureDirectoryExists_createsAMissingDirectoryRatherThanSkippingItSilently() {
         // Review Focus: a fresh install has never written to ~/Library/Application Support/mtats/Plugins —
         // the Host must create it, so that a person has a place to put a bundle.

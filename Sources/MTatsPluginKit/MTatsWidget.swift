@@ -1,27 +1,39 @@
 // SPDX-License-Identifier: MIT
-import SwiftUI
+import Foundation
 
-/// Crosses the Plugin<->Host seam. No associated types (ADR-0005): a dynamically loaded
-/// plugin and the Host must agree on this exact, non-generic shape.
+/// How often the host's clock calls a widget: on every tick, once in 60 s of ticks, or never.
+public enum Cadence { case fast, slow, pushed }
+
+/// What a widget is told on one call.
+public struct SampleContext {
+    public enum Reason { case tick, panelOpened }
+    public var reason: Reason
+    public var now: Date
+    public var lowPower: Bool
+    public var lookupAllowed: Bool
+    public init(reason: Reason, now: Date, lowPower: Bool, lookupAllowed: Bool) {
+        (self.reason, self.now, self.lowPower, self.lookupAllowed) = (reason, now, lowPower, lookupAllowed)
+    }
+    /// Only an opened panel, with the lookup on, outside Low Power Mode. A tick can never fetch.
+    public var mayFetch: Bool { reason == .panelOpened && lookupAllowed && !lowPower }
+}
+
+/// Crosses the Plugin<->Host seam. No associated types (ADR-0005).
+///
+/// The contract: `sample` is called on the main thread. A widget that gets an answer on another thread brings it
+/// back to the main queue before `sample` reads it. nil means nothing new: the host keeps what it shows. A widget
+/// schedules nothing, and starts a request only inside `sample` and only when `mayFetch` is true.
 public protocol MTatsWidget: AnyObject {
     var id: String { get }
     var displayName: String { get }
+    /// A system symbol's name, or one of the host's own glyphs, whose names begin with `mtats.`.
+    var icon: String? { get }
+    var cadence: Cadence { get }
+    func sample(_ context: SampleContext) -> Reading?
+}
 
-    /// Begin producing data at the given cadence (spec §6: one Host-wide setting, passed
-    /// in rather than hardcoded, so Plugins never need to know about Host settings types).
-    /// Safe to call again with a different interval even without calling stop() first —
-    /// implementations must restart cleanly (see each *MetricsSource.start(), which always
-    /// calls its own stop() internally before reconfiguring).
-    func start(interval: TimeInterval)
-
-    /// Stop producing data and release resources. Safe to call even if start() was never called.
-    func stop()
-
-    /// Live menu-bar presentation. Must update reactively as new data arrives.
-    func menuBarView() -> AnyView
-
-    /// Dropdown detail presentation.
-    func detailView() -> AnyView
+public extension MTatsWidget {
+    var cadence: Cadence { .fast }
 }
 
 /// A Plugin's entry point. The concrete implementing class MUST subclass NSObject and be
@@ -33,11 +45,4 @@ public protocol PluginEntry: AnyObject {
 
 /// Every Plugin bundle must declare this exact integer in its Info.plist under
 /// MTatsPluginAPIVersion. The Host rejects any mismatch (ADR-0004).
-public let pluginAPIVersion: Int = 1
-
-/// Optional, narrow extension a MTatsWidget can additionally conform to. Kept separate from
-/// `MTatsWidget` itself so the one widget that needs it (Network, for the public-IP toggle —
-/// spec §6) doesn't force every other widget to carry an irrelevant requirement.
-public protocol PublicIPToggleable: AnyObject {
-    func setPublicIPLookupEnabled(_ enabled: Bool)
-}
+public let pluginAPIVersion: Int = 2

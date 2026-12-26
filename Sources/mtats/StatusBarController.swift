@@ -40,9 +40,11 @@ public final class StatusBarController: NSObject {
     private let settings: SettingsStore
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
+    private let store: WidgetStore
 
-    public init(settings: SettingsStore, loader: PluginLoader, updateControls: UpdateControls? = nil) {
+    init(settings: SettingsStore, loader: PluginLoader, updateControls: UpdateControls? = nil, store: WidgetStore? = nil) {
         self.settings = settings
+        self.store = store ?? WidgetStore(settings: settings)
         self.loader = loader
         self.updateControls = updateControls
         super.init()
@@ -64,7 +66,11 @@ public final class StatusBarController: NSObject {
             // built-in knowledge of specific widgets (spec §4.1), and third-party widgets
             // need room too. NSStatusItem.squareLength/.variableLength are sentinels (-2/-1),
             // never usable as view dimensions.
-            let hosting = PassthroughHostingView(rootView: widget.menuBarView())
+            // A widget with views of its own brings them; for any other the host draws what the store holds.
+            let state = store.add(widget), legacy = widget as? LegacyWidget
+            let hosting = PassthroughHostingView(rootView: legacy?.menuBarView() ?? AnyView(Observed {
+                WidgetLabel(icon: widget.icon, lines: state.label.lines, severity: state.label.severity)
+            }))
             let slot = Slot(widget: widget, hosting: hosting)
             hosting.onLayout = { [weak self, weak slot, weak hosting] in
                 guard let self, let slot, let hosting else { return }
@@ -77,21 +83,16 @@ public final class StatusBarController: NSObject {
 
             // Every dropdown carries a Settings button: if macOS hides the ⚙ item, any visible indicator
             // is still a way in.
-            let detail = NSHostingController(rootView: VStack(spacing: 0) {
-                if let updateControls {
-                    UpdateRow(controls: updateControls, reminder: updateControls.reminder).padding(.vertical, 6)
-                }
-                widget.detailView()
-                Divider()
-                HStack { Button("Settings…") { [weak self] in self?.showSettings() }.buttonStyle(.link); Spacer() }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
+            let title = legacy == nil ? (name: widget.displayName, icon: widget.icon) : nil
+            let detail = NSHostingController(rootView: PanelFrame(title: title, updates: updateControls, openSettings: { [weak self] in self?.showSettings() }) {
+                if let legacy { legacy.detailView() } else { Observed { PanelRows(rows: state.rows) } }
             })
             // Let the popover take the detail view's size, so content isn't clipped and the
             // arrow sits over the status item instead of drifting to a fixed default size.
             detail.sizingOptions = [.preferredContentSize]
             slot.popover.contentViewController = detail
             slot.popover.behavior = .transient
-            PopoverShower.shared.track(slot.popover)
+            PopoverShower.shared.track(slot.popover) { [weak store] in store?.panel(widget.id, isOpen: $0) }
 
             slots[widget.id] = slot
             slotOrder.append(widget.id)
@@ -121,10 +122,12 @@ public final class StatusBarController: NSObject {
             }
             apply(to: widget)
         }
+        store.settingsChanged()
         refreshLayout()
     }
 
     private func apply(to widget: MTatsWidget) {
+        guard let widget = widget as? LegacyWidget else { return }
         let enabled = settings.isEnabled(widgetID: widget.id)
         switch WidgetLifecycle.action(runningInterval: runningIntervals[widget.id], enabled: enabled, interval: settings.refreshInterval) {
         case .start(let interval):
@@ -397,6 +400,12 @@ private final class PassthroughHostingView<Content: View>: NSHostingView<Content
     }
 }
 
+/// Draws again when something that `content` reads from the store has changed.
+private struct Observed<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 /// What a click does, apart from AppKit so that tests can hold it. Interim: removed in 0.3.0.
 enum PanelClicks {
     static let reopenGuard: TimeInterval = 0.5
@@ -425,8 +434,10 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
     private var byButton: [ObjectIdentifier: (popover: NSPopover, anchor: NSView)] = [:]
     private var clickAwayMonitor: Any?
     private var lastClosed: (panel: ObjectIdentifier, at: TimeInterval)?
+    private var onShown: [ObjectIdentifier: (Bool) -> Void] = [:]
 
-    func track(_ popover: NSPopover) {
+    func track(_ popover: NSPopover, shown: @escaping (Bool) -> Void) {
+        onShown[ObjectIdentifier(popover)] = shown
         guard !tracked.contains(where: { $0 === popover }) else { return }
         tracked.append(popover)
         popover.delegate = self
@@ -448,6 +459,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         }
         guard PanelClicks.mayShow(ObjectIdentifier(popover), lastClosed: lastClosed, now: ProcessInfo.processInfo.systemUptime) else { return }
         closeAll() // one open at a time
+        onShown[ObjectIdentifier(popover)]?(true) // before it is shown, so that it opens at the size of its rows
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         installClickAwayMonitor()
     }
@@ -456,6 +468,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         if let panel = notification.object as? NSPopover { lastClosed = (ObjectIdentifier(panel), ProcessInfo.processInfo.systemUptime) }
     }
     func popoverDidClose(_ notification: Notification) {
+        if let panel = notification.object as? NSPopover, !panel.isShown { onShown[ObjectIdentifier(panel)]?(false) }
         if !tracked.contains(where: \.isShown) { removeClickAwayMonitor() }
     }
 
