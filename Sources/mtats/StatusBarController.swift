@@ -447,7 +447,7 @@ private final class PopoverShower: NSObject, NSPopoverDelegate {
         if let panel = notification.object as? NSPopover { lastClosed = (ObjectIdentifier(panel), ProcessInfo.processInfo.systemUptime) }
     }
     func popoverDidClose(_ notification: Notification) {
-        if let panel = notification.object as? NSPopover { onShown[ObjectIdentifier(panel)]?(false) }
+        if let panel = notification.object as? NSPopover, !panel.isShown { onShown[ObjectIdentifier(panel)]?(false) }
         if !tracked.contains(where: \.isShown) { removeClickAwayMonitor() }
     }
 

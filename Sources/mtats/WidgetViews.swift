@@ -27,7 +27,7 @@ struct WidgetLabel: View {
         let shown = Array(lines.prefix(2))
         HStack(spacing: shown.isEmpty ? 0 : 3) {
             if !shown.contains(where: { $0.icon != nil }) { WidgetIcon(name: icon) }
-            VStack(alignment: .trailing, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(shown.indices, id: \.self) { index in
                     HStack(spacing: 2) {
                         WidgetIcon(name: shown[index].icon)
