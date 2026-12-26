@@ -72,6 +72,10 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
         statusBar.showSettings()
         return true
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        statusBar.leaveMenuBar { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
 }
 let reopenDelegate = ReopenDelegate()
 app.delegate = reopenDelegate
@@ -86,7 +90,7 @@ if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-t
     for message in loader.diagnosticMessages {
         print("SMOKE_TEST_DIAGNOSTIC: \(message)")
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { app.terminate(nil) }
 }
 
 app.run()

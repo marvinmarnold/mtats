@@ -45,4 +45,35 @@ final class ItemReuseTests: XCTestCase {
         // compact item + gear only
         XCTAssertEqual(controller.statusItemIdentities.count, 2)
     }
+
+    // macOS 27 starts the app again when it quits with items on the bar, and removing an item deletes its saved place.
+    func test_leavingTheMenuBar_removesEveryItem_andKeepsTheirSavedPlaces() {
+        _ = NSApplication.shared
+        for compact in [false, true] {
+            let defaults = temporaryDefaults()
+            let settings = SettingsStore(defaults: defaults)
+            settings.compactMenuBar = compact
+            let controller = StatusBarController(settings: settings, loader: PluginLoader(defaults: defaults))
+            let names = compact ? [StatusItemNames.compact] : [StatusItemNames.widget("quit-a"), StatusItemNames.widget("quit-b")]
+            let keys = names.map { "NSStatusItem Preferred Position \($0)" }
+            defer { keys.forEach(UserDefaults.standard.removeObject) }
+            controller.present(widgets: [StubWidget("quit-a"), StubWidget("quit-b")])
+            for (index, key) in keys.enumerated() { UserDefaults.standard.set(400.0 + Double(index), forKey: key) }
+
+            let left = expectation(description: "done is called")
+            let start = ProcessInfo.processInfo.systemUptime
+            controller.leaveMenuBar {
+                XCTAssertGreaterThan(ProcessInfo.processInfo.systemUptime - start, 0.25)
+                left.fulfill()
+            }
+            XCTAssertTrue(controller.statusItemIdentities.isEmpty)
+            // macOS does this to a running app when its items go, though not to a test process.
+            keys.forEach(UserDefaults.standard.removeObject)
+            controller.leaveMenuBar { XCTFail("a second quit must not start over: the places are deleted by now") }
+            settings.compactMenuBar.toggle(); controller.applyEnabledState()
+            XCTAssertTrue(controller.statusItemIdentities.isEmpty, "no item may come back")
+            wait(for: [left], timeout: 5)
+            XCTAssertEqual(keys.map { UserDefaults.standard.double(forKey: $0) }, keys.indices.map { 400.0 + Double($0) })
+        }
+    }
 }
