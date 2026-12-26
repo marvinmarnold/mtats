@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Usage: check-bundle.sh <path/to/mtats.app> [--release] [--sparkle] [--signed]
+#        check-bundle.sh --updater-version <path/to/Sparkle.framework>   only that part of --sparkle
 set -euo pipefail
 cd "$(dirname "$0")/.."
+fail() { echo "check-bundle: $*" >&2; exit 1; }
+# The framework must carry the version that Package.swift pins; the pin is not written here again.
+check_updater_version() { # <path/to/Sparkle.framework, absolute or from the repo>
+  local plist="$1/Versions/B/Resources/Info.plist" pin found
+  pin=$(sed -nE 's#^ *url: ".*/Sparkle/releases/download/([^/"]+)/Sparkle-for-Swift-Package-Manager\.zip",$#\1#p' Package.swift)
+  [[ -n "$pin" ]] || fail "no pinned updater version found in Package.swift"
+  [[ -f "$plist" ]] || fail "no Info.plist in the updater framework: $plist"
+  found=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist") || fail "no version in $plist"
+  [[ "$found" == "$pin" ]] || fail "the updater framework is version $found, Package.swift pins $pin"
+}
+if [[ "${1:-}" == --updater-version ]]; then check_updater_version "${2:?usage: check-bundle.sh --updater-version <path/to/Sparkle.framework>}"; exit 0; fi
 APP="$1"; shift
 RELEASE=0; SPARKLE=0; SIGNED=0
 for a in "$@"; do case "$a" in --release) RELEASE=1;; --sparkle) SPARKLE=1;; --signed) SIGNED=1;; *) echo "unknown flag $a" >&2; exit 2;; esac; done
 HOST="$APP/Contents/MacOS/mtats"
-fail() { echo "check-bundle: $*" >&2; exit 1; }
 
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
 ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
@@ -53,6 +64,7 @@ else
 fi
 if (( SPARKLE )); then
   [[ -d "$APP/Contents/Frameworks/Sparkle.framework" ]] || fail "Sparkle.framework missing"
+  check_updater_version "$APP/Contents/Frameworks/Sparkle.framework"
   otool -L "$HOST" | grep -q "@rpath/Sparkle.framework/Versions/B/Sparkle" || fail "Host does not link Sparkle"
 fi
 if (( SIGNED )); then
