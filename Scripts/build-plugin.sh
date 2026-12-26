@@ -14,7 +14,7 @@ CONFIG="${3:-debug}"
 case "$CONFIG" in debug) OPT=(-Onone -g) ;; release) OPT=(-O) ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
 MIN_MACOS=$(Scripts/min-macos.sh)
 
-BIN_DIR="${MTATS_BIN_DIR:-$(swift build -c "$CONFIG" --build-system swiftbuild --show-bin-path)}"
+BIN_DIR="${MTATS_BIN_DIR:-$(swift build -c "$CONFIG" --build-system swiftbuild --arch arm64 --show-bin-path)}"
 OUT_DIR=".build/plugins/${NAME}Widget.bundle/Contents/MacOS"
 rm -rf ".build/plugins/${NAME}Widget.bundle"
 mkdir -p "$OUT_DIR"

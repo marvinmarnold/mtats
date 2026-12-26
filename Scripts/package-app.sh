@@ -5,13 +5,13 @@
 set -euo pipefail
 CONFIG=debug
 while getopts "c:" opt; do case "$opt" in c) CONFIG="$OPTARG" ;; *) exit 2 ;; esac; done
-case "$CONFIG" in debug) CONFIG_DIR=Debug ;; release) CONFIG_DIR=Release ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
-MIN_MACOS=$(Scripts/min-macos.sh)
+case "$CONFIG" in debug|release) ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
 
-# The relink below reads the swiftbuild backend's intermediates layout; pin the backend.
-swift build -c "$CONFIG" --build-system swiftbuild
+# The same flags on both calls. arm64 only: without --arch, what gets two architectures depends on the toolchain.
+FLAGS=(-c "$CONFIG" --build-system swiftbuild --arch arm64)
+swift build "${FLAGS[@]}"
 # The .build/<config> convenience symlink is not created by every toolchain (hosted runners lack it).
-BIN_DIR=$(swift build -c "$CONFIG" --build-system swiftbuild --show-bin-path)
+BIN_DIR=$(swift build "${FLAGS[@]}" --show-bin-path)
 export MTATS_BIN_DIR="$BIN_DIR"
 for widget in CPU RAM GPU Network; do
   Scripts/build-plugin.sh "$widget" "${widget}PluginMain" "$CONFIG"
@@ -24,18 +24,11 @@ APP=".build/mtats.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/Plugins"
 
-# ADR-0005 Task 10 addendum: SwiftPM statically embeds same-package targets into an executable,
-# so relink the Host's objects ourselves against the dynamic MTatsPluginKit. Only this
-# configuration's objects: a debug and a release build can coexist on one checkout, and
-# matching both would duplicate every symbol or ship debug code in a release.
-OBJ_DIRS=$(Scripts/find-host-objects.sh .build/out/Intermediates.noindex "$CONFIG_DIR") || {
-  echo "See ADR-0005's Task 10 addendum and the spec's spike (b) outcome." >&2; exit 1; }
-MTATS_OBJECTS=$(find "$OBJ_DIRS" -maxdepth 1 -name '*.o' ! -name '*-testable.o')
-swiftc -target "arm64-apple-macosx$MIN_MACOS" -o "$APP/Contents/MacOS/mtats" \
-  $MTATS_OBJECTS \
-  -L "$BIN_DIR" -lMTatsPluginKit \
-  -F "$(dirname "$SPARKLE_FW")" -framework Sparkle \
-  -Xlinker -rpath -Xlinker "@executable_path/../Frameworks"
+# The kit is a package of its own, so the Host that SwiftPM links uses @rpath/libMTatsPluginKit.dylib.
+# It comes with load paths into the build and the toolchain; a shipped one has exactly one.
+HOST="$APP/Contents/MacOS/mtats"
+cp "$BIN_DIR/mtats" "$HOST"
+Scripts/set-rpaths.sh "$HOST" "@executable_path/../Frameworks"
 
 Scripts/render-info-plist.sh "$APP/Contents/Info.plist" "$CONFIG"
 
