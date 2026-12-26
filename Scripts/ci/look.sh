@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2/press" "$2/places" "$2/address"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-PARTS=${PARTS:-rounds}
+PARTS=${PARTS:-layouts}
 
 say() { printf '%s\n' "$*" | tee -a "$OUT/results.md"; }
 xcrun swiftc -O "$HERE/exp-standin.swift" -o "$T/standin" || exit 1
@@ -321,6 +321,88 @@ if [[ " $PARTS " == *" rounds "* ]]; then
   say '```'
   say "$(for f in "$dir"/*-1-[123].log; do echo "== ${f##*/}"; grep ' keys \| command ' "$f" | cut -c1-500; done)"
   say '```'
+fi
+
+# ---- 2, three ways to change the layout ----
+if [[ " $PARTS " == *" layouts "* ]]; then
+  dir="$OUT/layouts"; mkdir -p "$dir"; order="$dir/order.txt"
+  WAYS="A B C"; KINDS="dragged never"
+  for way in $WAYS; do for kind in $KINDS; do bundle "L$way$kind" "test.exp.layout.$way.$kind" "$way"; done; done
+  ALL="A B C D E"
+  fresh() { # <way> <kind>
+    local id="test.exp.layout.$1.$2" n=700 i
+    defaults delete "$id" >/dev/null 2>&1
+    if [[ $2 == dragged ]]; then
+      for i in $ALL; do defaults write "$id" "NSStatusItem Preferred Position $i" -float $n; n=$((n - 90)); done
+    fi
+  }
+  begin() { log="$dir/$app-$round-$1.log"; start "$app" "$log" script; sleep 0.8; }
+  end_app() {
+    local n
+    stop "$PID"
+    for n in $(seq 15); do pgrep -x "$app" >/dev/null || break; sleep 0.2; done
+    sleep 1
+    pkill -x "$app" && { echo "$round $app still or again running" >>"$dir/relaunch.txt"; sleep 1; }
+  }
+  see() { echo "$round $way $kind $1 $(read_order "$PID")" >>"$order"; }
+  for round in $(seq 15); do
+    ((SECONDS < 1150)) || { say "layouts: out of time before round $round"; break; }
+    for way in $WAYS; do for kind in $KINDS; do
+      app="L$way$kind"; fresh "$way" "$kind"
+      begin 1; cmd "$PID" "$log" "make $ALL"; sleep 1; see 0-first-start
+      ((round > 3)) || { "$T/drive" watch "$PID" 2.5 >"$dir/$app-$round.watch" & WATCH=$!; sleep 0.3; }
+      cmd "$PID" "$log" "layout compact"; sleep 1.2
+      cmd "$PID" "$log" "layout separate"; sleep 1.2; see 1-there-and-back
+      ((round > 3)) || wait "$WATCH"
+      cmd "$PID" "$log" "layout compact" "layout separate"; sleep 1.2; see 2-both-in-one-turn
+      end_app
+      begin 2; cmd "$PID" "$log" "make $ALL"; sleep 1; see 3-next-start; end_app
+    done; done
+  done
+  say "layouts: way, kind of items, step, order on the bar; count first; after $SECONDS s"
+  say '```'
+  say "$(sed 's/^[0-9]* //' "$order" | sort | uniq -c)"
+  say '```'
+
+  # One process changes its layout 15 times there and back: drawn, clicked, next start, the host's log.
+  item_x() { # <title>: the middle of that item, or nothing
+    "$T/menubar" items "$PID" | /usr/bin/python3 -I -c 'import json,sys
+for i in json.load(sys.stdin)["items"]:
+    f = i["frame"]
+    if i.get("title") == sys.argv[1] and f["w"] > 0: print(int(f["x"] + f["w"] / 2), int(f["y"] + f["h"] / 2), int(f["w"]))' "$1"
+  }
+  round=end
+  for way in $WAYS; do for kind in $KINDS; do
+    app="L$way$kind"; fresh "$way" "$kind"
+    since=$(date '+%Y-%m-%d %H:%M:%S')
+    begin 1; cmd "$PID" "$log" "make $ALL"; sleep 1; see 4-long-start
+    for n in $(seq 15); do
+      cmd "$PID" "$log" "layout compact"; sleep 0.8
+      cmd "$PID" "$log" "layout separate"; sleep 0.8
+    done
+    sleep 1; see 5-after-15
+    screencapture -x "$dir/$app-after-15.png"
+    "$T/menubar" items "$PID" >"$dir/$app-after-15.json"
+    for i in $ALL; do
+      read -r X Y WIDE < <(item_x "$i") || { echo "$way $kind $i not on the bar" >>"$dir/clicks.txt"; continue; }
+      "$T/drive" press "$X" "$Y" 80 "$PID" >/dev/null
+      if grep -q "clicked $i\$" "$log"; then r=clicked; else r=NO-ACTION; fi
+      echo "$way $kind $i x=$X width=$WIDE $r" >>"$dir/clicks.txt"
+      X=""
+    done
+    end_app
+    begin 2; cmd "$PID" "$log" "make $ALL"; sleep 1; see 6-next-start; end_app
+    log show --start "$since" --info --style compact \
+      --predicate "process IN {\"ControlCenter\", \"MenuBarAgent\", \"SystemUIServer\"} AND eventMessage CONTAINS \"test.exp.layout.$way.$kind\"" >"$dir/$app-host.txt" 2>&1
+    echo "$way $kind: host lines $(wc -l <"$dir/$app-host.txt" | tr -d ' '), refusals $(grep -ciE 'blocked|blocking|block ?list|(^|[^a-z])moving |isAllowed: false|not allowed' "$dir/$app-host.txt"), errors $(grep -cE ' [EF] ' "$dir/$app-host.txt")" >>"$dir/host.txt"
+  done; done
+  say "after 15 changes there and back in one process:"
+  say '```'
+  say "$(grep '^end ' "$order")"
+  say "$(cat "$dir/clicks.txt")"
+  say "$(cat "$dir/host.txt")"
+  say '```'
+  say "Still or again running after a quit: $(cat "$dir/relaunch.txt" 2>/dev/null | wc -l | tr -d ' ')"
 fi
 
 # ---- 4. the address ----

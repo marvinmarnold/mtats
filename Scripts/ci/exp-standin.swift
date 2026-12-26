@@ -8,6 +8,8 @@
 //                        Also: keep (first line: this turn is one change, its places are kept in one pending set and
 //                        written back 0.3 s later), then <seconds> (the rest runs that much later), give <a> <b>
 //                        (a gets the saved place of b), quit
+//                        And: layout compact|separate, by the way of Info.plist "Variant": A hide and show in one
+//                        turn, B hide, 0.3 s, places, show, C remove, 0.3 s, places, make anew
 //   mode places          five items; SIGUSR1 hides the middle one for 2 s. Info.plist "Variant": none | now | later
 import AppKit
 
@@ -193,15 +195,7 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             log("command \(line)")
             switch verb {
             case "make":
-                for name in words {
-                    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-                    keys("made \(name), not named")
-                    item.autosaveName = name
-                    item.button?.title = name
-                    items.append(item)
-                    named[name] = item
-                    keys("named \(name), isVisible=\(item.isVisible)")
-                }
+                for name in words { make(name) }
             case "hide", "show":
                 for name in words { named[name]?.isVisible = verb == "show" }
                 keys("after \(line)")
@@ -226,9 +220,62 @@ final class D: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 UserDefaults.standard.set(saved()[from], forKey: "NSStatusItem Preferred Position \(words[0])")
                 keys("gave \(words[0]) the place of \(words[1])")
             case "quit": NSApp.terminate(nil)
+            case "layout": layout(compact: words[0] == "compact")
             default: keys(words.joined(separator: " "))
             }
         }
+    }
+
+    @discardableResult func make(_ name: String) -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        keys("made \(name), not named")
+        item.autosaveName = name
+        item.button?.title = name
+        item.button?.target = self
+        item.button?.action = #selector(clicked(_:))
+        items.append(item)
+        named[name] = item
+        keys("named \(name), isVisible=\(item.isVisible)")
+        return item
+    }
+
+    @objc func clicked(_ sender: NSStatusBarButton) { log("clicked \(sender.title)") }
+
+    // MARK: the three ways to change the layout
+
+    func layout(compact: Bool) {
+        let wanted = compact ? ["Z"] : ["A", "B", "C", "D", "E"]
+        let show = { [unowned self] in
+            for name in wanted { (named[name] ?? make(name)).isVisible = true }
+            log("shown \(wanted.joined())")
+            keys("shown")
+        }
+        let hideOthers = { [unowned self] (all: Bool) in
+            log("gone")
+            for (name, item) in named where all || !wanted.contains(name) { item.isVisible = false }
+        }
+        if variant == "A" {
+            keeping { hideOthers(false); show() }
+            return
+        }
+        pending.merge(saved().filter { $0.key.hasPrefix("NSStatusItem Preferred Position ") }) { held, _ in held }
+        if variant == "B" {
+            hideOthers(true)
+        } else {
+            log("gone")
+            items.forEach(NSStatusBar.system.removeStatusItem)
+            items = []
+            named = [:]
+        }
+        keys("off the bar, \(pending.count) pending")
+        pendingTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.3, repeats: false) { [unowned self] _ in
+            pending.forEach { UserDefaults.standard.set($0.value, forKey: $0.key) }
+            pending = [:]
+            show()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pendingTimer = timer
     }
 
     // The quit of 0.2.0: items off the bar, 0.3 s, every "NSStatusItem " key back, then exit.
