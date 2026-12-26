@@ -3,6 +3,8 @@
 """What a set of processes costs, from kernel counters (steadier than `ps %cpu`). No third-party modules.
 
   probe.py record <seconds> <out.csv> <name>=<pid> ...   one row per process per second; root for other users' processes
+  probe.py check <window.csv> <seconds> <ms>             CPU ms/s of the one process recorded; fails above <ms>, or
+                                                         unless the recording holds all of its <seconds>
   probe.py summary <window.csv> ...                      markdown table: each process in each window
   probe.py compare <off.csv> <off.csv> <window.csv> ...  markdown table: each window minus the two taken without the app
 
@@ -83,6 +85,27 @@ def median_second(rows, field):
     return statistics.median(seconds) if seconds else None
 
 
+def check(path, seconds, limit):
+    """The CPU ms/s of a recording, as text. Exits with a message for anything but a whole one within the limit."""
+    try:
+        processes = load(path)
+        rows = list(processes.values())[0] if len(processes) == 1 else []
+        covered = rows[-1]["t"] - rows[0]["t"] if rows else 0
+        value = rate(rows, "cpu_ms") if covered > 0 else None
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        sys.exit("no CPU reading: %s" % error)
+    if not rows:
+        sys.exit("no CPU reading: the recording holds no one process")
+    # A row for each second and one for the start. A loaded machine may read the first one late, which shortens the
+    # time covered without cutting anything: half a second of that is let through.
+    if len(rows) != seconds + 1 or covered < seconds - 0.5:
+        sys.exit("the CPU recording was cut short: %d readings over %.1f s, not %d over %d s" % (
+            len(rows), covered, seconds + 1, seconds))
+    if not 0 <= value <= limit:
+        sys.exit("CPU %.2f ms/s exceeds the budget of %g ms/s" % (value, limit))
+    return "%.2f" % value
+
+
 def title(path):
     return os.path.splitext(os.path.basename(path))[0]
 
@@ -127,6 +150,8 @@ def compare(off_paths, paths):
 def main(argv):
     if len(argv) >= 4 and argv[0] == "record":
         record(int(argv[1]), argv[2], [(name, int(pid)) for name, pid in (a.rsplit("=", 1) for a in argv[3:])])
+    elif len(argv) == 4 and argv[0] == "check":
+        print(check(argv[1], int(argv[2]), float(argv[3])))
     elif len(argv) >= 2 and argv[0] == "summary":
         print(summary(argv[1:]))
     elif len(argv) >= 4 and argv[0] == "compare":
