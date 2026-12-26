@@ -2,17 +2,17 @@
 
 What the app may cost. Each proposal names the row it spends from, and rows 3 to 19 come on top of row 1. All figures are kernel counters read for the app's own process and averaged over at least 30 s after a 10 s warm-up, on Apple silicon. Wakeups are interrupt wakeups a second.
 
-CI ceiling: 15 interrupt wakeups a second. It is the ceiling at 1 s.
+CI ceiling: 5 interrupt wakeups a second. It is the ceiling at 1 s.
 
-CI ceiling at 2 s: 15 interrupt wakeups a second
+CI ceiling at 2 s: 3 interrupt wakeups a second
 
-Each becomes 1.3 times the figure measured on the build that completes phase 2 (`docs/plans/phase-2.md`), set after that build has merged and been measured, by a pull request that changes only this file.
+Both are the figures that were in force for the exit reading of phase 2, set on 2026-12-26 after the build that completes it was measured. The plan (`docs/plans/phase-2.md`) had asked for 1.3 times that reading, 4.12 and 2.89. But a pull request is judged by one recording, not by a median, and single recordings of that code, and of the pull request that brought it, read 2.71 to 4.03 at 1 s and 1.45 to 2.45 at 2 s on the two images: a ceiling of 4.12 would fail an unchanged app at random. The price: a change that adds up to about one wakeup a second at 1 s can pass unseen.
 
 ## Rows
 
 | # | What | It may cost at most | Why this number |
 |---|---|---|---|
-| 1 | The whole app, panels closed, default widgets, at a speed of 1, 2 or 5 s | 2.5 interrupt wakeups a second at 2 s and 4 at 1 s; the CI ceiling above. CPU 2.5 ms/s at 1 s and 1.5 at 2 s. Footprint 25 MB. Threads 6. Disk writes 0. Open sockets 0. Child processes 0. CPU, footprint and threads are recorded for the first ten hosted runs and gated only after that, by a later pull request | 0.1.3 reads about 10 interrupt wakeups a second. More than 1 a second at idle is worth investigating. **Half-way reading of phase 2**, 2026-12-26, `main` at 8857ab5, at 1 s, median of three runs an image, the higher image: R = 5.64 (macOS 26: 5.18, 5.54, 6.03; macOS 27: 5.48, 5.64, 5.89; 60 or 61 ticks of 60 in each). **In force for the exit reading of phase 2:** 5.0 at 1 s and 3.0 at 2 s, in place of the 4 and 2.5 forecast. A change that removes 27 lines of code that nothing needed merged after the reading; its own runs read 5.54 (macOS 26) and 5.59 (macOS 27), so the reading was not repeated |
+| 1 | The whole app, panels closed, default widgets, at a speed of 1, 2 or 5 s | 2.5 interrupt wakeups a second at 2 s and 4 at 1 s; the CI ceiling above. CPU 2.5 ms/s at 1 s and 1.5 at 2 s. Footprint 25 MB. Threads 6. Disk writes 0. Open sockets 0. Child processes 0. CPU, footprint and threads are recorded for the first ten hosted runs and gated only after that, by a later pull request | 0.1.3 reads about 10 interrupt wakeups a second. More than 1 a second at idle is worth investigating. **Half-way reading of phase 2**, 2026-12-26, `main` at 8857ab5, at 1 s, median of three runs an image, the higher image: R = 5.64 (macOS 26: 5.18, 5.54, 6.03; macOS 27: 5.48, 5.64, 5.89; 60 or 61 ticks of 60 in each). **In force for the exit reading of phase 2:** 5.0 at 1 s and 3.0 at 2 s, in place of the 4 and 2.5 forecast. A change that removes 27 lines of code that nothing needed merged after the reading; its own runs read 5.54 (macOS 26) and 5.59 (macOS 27), so the reading was not repeated. **Exit reading**, 2026-12-26, `main` at 03c8a58, the same way: 3.17 at 1 s and 2.22 at 2 s, both under the figures in force (the runs are under "Measured") |
 | 2 | Unseen or short of power | Display asleep or session switched out: 0 interrupt wakeups a second from app timers. Low Power Mode: fixed 5 s, 1.5 interrupt wakeups a second, no network | Nobody is looking |
 | 3 | Any panel or window open: dropdown, Settings, first run, guidance | CPU 10 ms/s, 8 interrupt wakeups a second, plus 15 MB; back within 2 MB of the baseline 10 s after closing; no timer of its own | Opening Settings adds 15 MB in 0.1.3 and keeps it |
 | 4 | One more fast widget, for example disk activity | Plus 0.4 ms/s, plus 0 interrupt wakeups a second (it rides the shared tick), plus 3 MB | A widget with its own timer and drawing costs about twice as much |
@@ -59,3 +59,21 @@ CPU is ms a second. The two system processes are `WindowServer` and the process 
 | 2026-12-25 | 0.1.3 | **`xcode-27` (27.0.1), counts** | normal | 1 s | **10.46** | **8.93** | **19.44** | 4 | 6.71 (6.87) | 0.80 (8.32) | 0.49 (1.08) | 0.00 (2.02) |
 
 The figure that counts for 0.1.3 is the higher image's, macOS 27: 10.46 interrupt wakeups a second, 8.93 ms of CPU a second, 19.44 MB. The three runs read 9.95, 10.07 and 11.23 on macOS 26 and 9.73, 10.46 and 12.02 on macOS 27.
+
+**The exit reading of phase 2**, 2026-12-26, `main` at 03c8a58, three runs an image at each speed, every expected tick seen, no connection by the app. The macOS 26 image counts, as the higher one.
+
+| Speed | Image | Interrupt wakeups/s, the three runs | Median | CPU ms/s | Footprint MB |
+|---|---|---|---|---|---|
+| 1 s | **`macos-26`, counts** | 2.98, 3.17, 3.45 | **3.17** | 5.86, 4.31, 3.30 | 18.52, 18.46, 18.36 |
+| 1 s | `xcode-27` | 2.71, 2.73, 2.78 | 2.73 | 5.45, 5.19, 5.14 | 19.27, 19.10, 19.56 |
+| 2 s | **`macos-26`, counts** | 2.15, 2.22, 2.45 | **2.22** | 2.05, 4.01, 4.43 | 18.41, 18.35, 18.53 |
+| 2 s | `xcode-27` | 1.58, 1.70, 1.80 | 1.70 | 3.98, 3.26, 2.35 | 19.77, 19.24, 19.69 |
+
+**The comparison before 0.2.0**, 2026-12-26, on the build machine (macOS 26.6.2), by the recipe above: 0.1.5 against the build of `main` at 03c8a58, twelve counted recordings in one session. Four more were void, disturbed by other programs, and were taken again. It passed.
+
+| Speed | 0.1.5, CPU ms/s | Median | New build, CPU ms/s | Median | New / old | Allowed | Target |
+|---|---|---|---|---|---|---|---|
+| 1 s | 4.945, 7.480, 5.689 | 5.689 | 5.677, 3.432, 3.294 | 3.432 | 0.60 | 0.86 | 3.0: missed |
+| 2 s | 4.322, 4.598, 1.668 | 4.322 | 2.960, 1.691, 1.829 | 1.829 | 0.42 | 1.0 | 1.8: missed |
+
+The largest footprint of the new build was 18.86 MB, of 25 allowed. The CPU figures spread widely, and in two of the six neighbouring pairs the new build read higher, so the ratios are rough. Interrupt wakeups are steady and separate the builds clearly: medians of 9.17 against 2.38 at 1 s, and 4.37 against 1.36 at 2 s.
