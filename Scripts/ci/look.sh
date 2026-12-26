@@ -45,19 +45,19 @@ snapshot() {
   [[ -s "$OUT/data/$1-ax-error.txt" ]] || rm -f "$OUT/data/$1-ax-error.txt"
 }
 
-# Quits the app and says whether it runs again by itself: 3 s in quit_app, then 5 more. If it does, who started it and
-# the system's log of these seconds are kept, and the new process is quit too, so that the next pass starts its own.
+# Quits the app and says whether it runs again by itself: 3 s in quit_app, then 5 more. If it does, who started it is
+# kept (and the first two times the system's log), and the new process is quit too, so that the next pass starts its own.
 RELAUNCHED=0
 quit_for_good() {
   local since again
   since=$(date '+%Y-%m-%d %H:%M:%S')
   quit_app
-  for _ in 1 2 3 4 5 6; do again=$(pgrep -f "^$EXE" || true); [[ -n "$again" ]] && break; sleep 1; done
+  for _ in 1 2 3 4 5; do again=$(pgrep -f "^$EXE" || true); [[ -n "$again" ]] && break; sleep 1; done
   [[ -n "$again" ]] || return 0
   RELAUNCHED=$((RELAUNCHED + 1))
-  say "NOT A PASS: after the quit of process $PID ($1), mtats runs as: $(ps -o pid=,ppid=,lstart= -p "${again//$'\n'/,}" | tr -s ' ' | tr '\n' ';')"
-  limited 60 log show --start "$since" --info --debug --style compact --predicate 'eventMessage CONTAINS[c] "com.mtats.app" OR eventMessage CONTAINS "mtats.app" OR process == "mtats"' >"$OUT/logs/relaunch-$1.txt" 2>&1 || true
-  "$T/menubar" quit "${again%%$'\n'*}" 2>/dev/null || true
+  say "NOT A PASS: after the quit of process $PID ($1), mtats runs as: $(ps -o pid=,ppid=,lstart= -p "${again//$'\n'/,}" | tr -s ' ' | tr '\n' ';' || true)"
+  ((RELAUNCHED > 2)) || limited 30 log show --start "$since" --info --debug --style compact --predicate 'eventMessage CONTAINS[c] "com.mtats.app" OR eventMessage CONTAINS "mtats.app" OR process == "mtats"' >"$OUT/logs/relaunch-$1.txt" 2>&1 || true
+  for again in $again; do "$T/menubar" quit "$again" 2>/dev/null || kill "$again" 2>/dev/null || true; done
   sleep 5
 }
 
@@ -210,10 +210,10 @@ section "Quits"
 defaults write "$ID" compactMenuBar -bool false
 for n in $(seq 10); do
   start; sleep 6
-  if (( n % 2 == 0 )); then open "$APP"; sleep 3; fi
+  if (( n % 2 == 0 )); then open "$APP" || true; sleep 3; fi
   quit_for_good "round-$n"
 done
-say "Of these 10 quits and the two before them, mtats ran again by itself after $RELAUNCHED."
+say "Of these 10 quits and the two before them, mtats ran again by itself after $RELAUNCHED of them."
 
 section "Clicks again, with the usual animations"
 # GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.
