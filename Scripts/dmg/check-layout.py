@@ -20,6 +20,11 @@ view = plistlib.loads(store[at + 12 : at + 12 + size])
 if view.get("backgroundType") != 2:
     sys.exit("check-layout: the window has no background picture")
 
+# The window's size, and a place for both icons: names are stored in UTF-16 before their record's type.
+for name_, record in ((".", b"bwspblob"), ("mtats.app", b"Ilocblob"), ("Applications", b"Ilocblob")):
+    if name_.encode("utf-16-be") + record not in store:
+        sys.exit(f"check-layout: no {record[:4].decode()} for {name_} in .DS_Store")
+
 # An alias record, version 2: a 150 byte head with the volume name at 10, then tagged fields.
 alias = view["backgroundImageAlias"]
 tags, at = {}, 150
