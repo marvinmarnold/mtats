@@ -62,12 +62,13 @@ public struct SessionStore {
     private var loads: URL { folder.appendingPathComponent("load.json") }
 
     public func record(_ file: SessionFile) {
-        let old = files().first { $0.reading.sessionID == file.reading.sessionID }
+        let url = folder.appendingPathComponent("\(file.tool)-\(file.reading.sessionID).json")
+        let old = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) }
         var new = file
         // A limit that is absent keeps the last one seen, with no new reading of it in the log.
         new.subtasks = file.subtasks ?? old?.subtasks
         if new.reading.weeklyPercent == nil { (new.reading.weeklyPercent, new.reading.resetsAt) = (old?.reading.weeklyPercent, old?.reading.resetsAt) }
-        write(new, to: folder.appendingPathComponent("\(file.tool)-\(file.reading.sessionID).json"))
+        write(new, to: url)
         if let old, file.reading.says(sameAs: old.reading) { return }
         append(file.reading)
     }
@@ -76,10 +77,21 @@ public struct SessionStore {
         guard var line = try? JSONEncoder().encode(reading) else { return }
         line.append(10)
         prepare()
+        trim()
         let fd = open(log.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
         guard fd >= 0 else { return }
         defer { close(fd) }
         _ = line.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) } // one write, so lines never mix
+    }
+
+    /// The log stays under 1 MB: at the cap the older half goes, at a line's end.
+    public static let logCap = 1 << 20
+    private func trim() {
+        let size = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.size] as? Int ?? 0
+        guard size >= Self.logCap - 512, let data = try? Data(contentsOf: log) else { return }
+        let half = data.suffix(Self.logCap / 2)
+        let from = half.firstIndex(of: 10).map { $0 + 1 } ?? half.endIndex
+        writePrivate(Data(half[from...]), to: log)
     }
 
     public func files() -> [SessionFile] {
@@ -118,10 +130,6 @@ public struct SessionStore {
     }
 
     private func write(_ value: some Encodable, to url: URL) {
-        prepare()
-        guard let data = try? JSONEncoder().encode(value) else { return }
-        let tmp = url.appendingPathExtension("tmp\(getpid())")
-        FileManager.default.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600])
-        rename(tmp.path, url.path)
+        if let data = try? JSONEncoder().encode(value) { writePrivate(data, to: url) }
     }
 }
