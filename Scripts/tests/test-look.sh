@@ -231,7 +231,7 @@ has good '| item 1 | CPU / 1 % (90 x 70 at 1, 26) | closed: nothing |'
 has good 'Return not proven'
 has good 'First launch: Drawn: 4 of 4 items drawn; the app itself lists 4'
 has good 'Sockets from launch on: 60 in 60 looks'
-has good 'A press 0.3 s after a click on the desktop'
+has good 'A press 0.3 s after a click on the empty menu bar'
 is "$(grep universalaccess "$T/good/defaults" | tr '\n' ';')" \
   "write com.apple.universalaccess reduceMotion -bool false;write com.apple.universalaccess reduceMotion -bool true;"
 whole_look compact-first 0 FIRST=compact

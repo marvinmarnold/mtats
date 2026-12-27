@@ -212,8 +212,10 @@ normal_clicks() { # name
   if [[ "$(motion)" == off ]]; then
     # shellcheck disable=SC2086
     press "$1-fade-first" $one >/dev/null
+    # The click before it goes to the empty menu bar, left of the leftmost item: after a click on the desktop
+    # macOS 27 delivers no press to the menu bar for about half a second.
     # shellcheck disable=SC2086
-    say "A press 0.3 s after a click on the desktop, while the panel fades: $(press "$1-fade" $one 80 $DESKTOP)"
+    say "A press 0.3 s after a click on the empty menu bar, while the panel fades: $(press "$1-fade" $one 80 "$(bc <<<"${one% *} - 150")" "${one#* }")"
     expect "$1-fade" open "the press while the panel fades"
     desktop "$1-fade-cleared"
   fi

@@ -7,14 +7,23 @@
 
 NEW="$APP"
 REAL=$(cd "$T" && pwd -P) # a process shows its path without the link in /var
-INSTALL="$REAL/install/mtats.app"
 MARK=com.mtats.look-markers
-# install <app>: that build stands at the one install path, as after an update.
+# install <app> [<bundle name>]: that build stands at the one install path, as after an update. macOS 27 keeps the
+# places of items by bundle name in a store of its own, which wins over the written keys, and the steps before have
+# filled it: with a name the machine has not seen (bundle and executable, signed again ad hoc) it holds nothing.
 install() {
-  mkdir -p "$REAL/install"
+  INSTALL="$REAL/install${2:+-$2}/mtats.app"
+  mkdir -p "${INSTALL%/*}"
   [[ ! -e "$INSTALL" ]] || mv "$INSTALL" "$T/replaced.$RANDOM$RANDOM"
   ditto "$1" "$INSTALL"
-  EXE="${EXE/#$APP/$INSTALL}"; APP="$INSTALL"
+  APP="$INSTALL"
+  if [[ -n "${2:-}" ]]; then
+    (cd "$APP/Contents/MacOS/" && mv "$(plist CFBundleExecutable)" "$2")
+    plutil -replace CFBundleExecutable -string "$2" "$APP/Contents/Info.plist"
+    plutil -replace CFBundleName -string "$2" "$APP/Contents/Info.plist"
+    codesign --force --deep --sign - "$APP" 2>>"$OUT/logs/codesign.txt" || miss "signing the copy named $2"
+  fi
+  EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
 }
 fresh() { # no stored settings but the two that keep the app quiet
   defaults delete "$ID" 2>/dev/null || true
@@ -133,13 +142,13 @@ places() { # the older build's places: each widget and the gear between the mark
 }
 fresh
 places
-install "$OLD"
+install "$OLD" mtats8b
 run
 settings_open 8b-old; tick 8b-old "Compact menu bar"; settings_open 8b-old2; tick 8b-old2 "Compact menu bar"
 shot 8b-old-after; quit_app
 places # macOS forgets the places of items that 0.2.0 hid: the dragged order is what stands at the update
 markers_start
-install "$NEW"
+install "$NEW" mtats8b
 run; items_are 8b-new 4 "After the update"
 settings_open 8b-settings
 choose "One item for all"; items_are 8b-all 1 "One item for all"; between 8b-compact "One item for all"
@@ -157,7 +166,7 @@ ordered() { # name, "written" or "none"
       defaults write "$ID" "NSStatusItem Preferred Position mtats.widget.$name" -float $((440 - 40 * i)); i=$((i + 1))
     done
   fi
-  install "$NEW"
+  install "$NEW" "mtats$1"
   run
   local first
   first=$(order "$1-first")
@@ -186,4 +195,4 @@ say "A click on its rightmost item opened: $(press 9-escape-old-first "$(centre 
 "$T/menubar" key 53 2>/dev/null || true
 say "Escape leaves, in the older build: $(after 9-escape-old)"
 quit_app
-EXE="${EXE/#$APP/$NEW}"; APP="$NEW"
+APP="$NEW"; EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
