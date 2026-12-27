@@ -100,7 +100,7 @@ expect() {
   why=$($PY "$HERE/look.py" check "$2" "$OUT/data/$1-ax.json" ${widgets[@]+"${widgets[@]}"} 2>&1) && return
   miss "$3: ${why#MISS: }"
 }
-WIDGETS=(CPU GPU Memory Network)
+WIDGETS=(Agents CPU GPU Memory Network)
 
 # items_are <name> <n> <what>: n items in the app's own list, each of them drawn.
 items_are() {
@@ -153,7 +153,7 @@ shot 0-not-running
 probe 1-not-running
 
 # FIRST=compact: the machine's first launch of mtats is in compact layout.
-if [[ "${FIRST:-normal}" == compact ]]; then defaults write "$ID" compactMenuBar -bool true; ITEMS=1; else ITEMS=4; fi
+if [[ "${FIRST:-normal}" == compact ]]; then defaults write "$ID" compactMenuBar -bool true; ITEMS=1; else ITEMS=5; fi
 
 section "First launch (${FIRST:-normal} layout)"
 start
