@@ -48,4 +48,4 @@ CI signs from the secrets of the `release` environment, so no release depends on
 - Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits keep the lines they have; history is not rewritten.
 
 ## Not building
-Disk, battery or sensor widgets. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items: the auto-collapse code that does it today is deleted in 0.3.0, and the app will ask the person instead. `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.
+Disk, battery or sensor widgets. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items: the auto-collapse code that did it was deleted in 0.3.0 (ADR-0007), and the app asks the person instead. `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.

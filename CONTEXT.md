@@ -5,7 +5,7 @@ A native macOS menu bar system monitor, built around a real dynamic plugin syste
 ## Language
 
 **Host**:
-The `mtats.app` process. Owns the status bar items, discovers and loads Plugins, schedules polling, and renders each Widget a Plugin exposes.
+The `mtats.app` process. Owns the status bar items, discovers and loads Plugins, schedules polling, and draws each Widget's label and the one Panel.
 _Avoid_: App, main app, core
 
 **Plugin**:
@@ -21,8 +21,15 @@ A Plugin installed by the user into the Host's user-writable plugins directory, 
 _Avoid_: External plugin, add-on
 
 **Widget**:
-A single monitoring capability a Plugin exposes to the Host. It hands over a Reading when the Host calls it (`sample`), and the Host draws its menu bar label and dropdown; it schedules nothing (ADR-0006). One Plugin may expose more than one Widget architecturally, though every v1 Plugin exposes exactly one. The Swift protocol is named `MTatsWidget`, not `Widget` — `import SwiftUI` already declares a public `Widget` protocol (WidgetKit), which collides the instant a concrete widget needs both SwiftUI and this protocol (ADR-0005 addendum). The domain term stays "Widget"; only the Swift identifier differs.
+A single monitoring capability a Plugin exposes to the Host. It hands over a Reading when the Host calls it (`sample`), and the Host draws its menu bar label and its section of the Panel; it schedules nothing (ADR-0006). One Plugin may expose more than one Widget architecturally, though every v1 Plugin exposes exactly one. The Swift protocol is named `MTatsWidget`, not `Widget` — `import SwiftUI` already declares a public `Widget` protocol (WidgetKit), which collides the instant a concrete widget needs both SwiftUI and this protocol (ADR-0005 addendum). The domain term stays "Widget"; only the Swift identifier differs.
 _Avoid_: Plugin (see above), sensor, monitor
+
+**Panel**:
+The one popover that every status item opens, with a section for each switched-on Widget. The Host draws it.
+_Avoid_: Dropdown (one per Widget, which there no longer is)
+
+**Layout**:
+How the switched-on Widgets stand in the menu bar: one item for each, or one item for all. A person chooses, or the Host decides from the display's notch (ADR-0007).
 
 **Reading**:
 The one plain value a Widget hands the Host: the menu bar lines, a severity, the dropdown's rows and the raw load. It crosses the Plugin↔Host seam.
