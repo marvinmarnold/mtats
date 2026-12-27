@@ -121,6 +121,7 @@ between() {
   { read -r left; read -r right; } < <(x_of "$MARKERS"; echo)
   here=$(x_of "$PID" | head -1)
   shot "$1"
+  { defaults read $MARK; defaults read "$ID" | grep 'NSStatusItem'; } >"$OUT/data/$1-places.txt" 2>&1 || true
   say "$2: left marker x $left, mtats x $here, right marker x $right"
   [[ -n "$left" && -n "$right" && -n "$here" ]] && ((left < here && here < right)) || miss "$2: mtats is not between the markers"
 }
