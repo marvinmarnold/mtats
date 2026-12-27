@@ -83,6 +83,10 @@ public struct AgentEntry: Codable, Equatable, Sendable {
     public var subtasks: Int
     /// False when the tool lists it but no process runs: it sorts after the live ones.
     public var live: Bool
+    /// Where it is, for `mtats-agent term`: the folder, the id `claude attach` takes, the process, the start.
+    public var cwd, job: String?
+    public var pid: Int32?
+    public var started: Double?
     public init(tool: String = "claude", id: String, name: String, state: AgentState, subtasks: Int = 0, live: Bool = true) {
         (self.tool, self.id, self.name, self.state, self.subtasks, self.live) = (tool, id, name, state, subtasks, live)
     }
@@ -117,7 +121,7 @@ public enum Bar {
     }
 
     /// Names come from outside: no control or direction characters may reach the terminal.
-    static func clean(_ s: String) -> String {
+    public static func clean(_ s: String) -> String {
         String(String.UnicodeScalarView(s.unicodeScalars.map {
             $0.properties.generalCategory == .control || (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) ? " " : $0
         })).trimmingCharacters(in: .whitespaces)

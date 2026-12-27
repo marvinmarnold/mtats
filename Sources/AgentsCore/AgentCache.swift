@@ -100,7 +100,11 @@ public struct AgentCache {
             let shown: AgentState = status == "waiting" ? .needsYou : status == "busy" ? .working
                 : state == "blocked" ? .needsYou : .idle
             let name = (r["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? folderName(r["cwd"] as? String)
-            return AgentEntry(id: id, name: name, state: shown, subtasks: live ? subtasks(id) : 0, live: live)
+            var entry = AgentEntry(id: id, name: name, state: shown, subtasks: live ? subtasks(id) : 0, live: live)
+            (entry.cwd, entry.pid) = (r["cwd"] as? String, (r["pid"] as? NSNumber)?.int32Value)
+            entry.started = (r["startedAt"] as? NSNumber).map { $0.doubleValue / 1000 }
+            if r["kind"] as? String == "background" { entry.job = r["id"] as? String }
+            return entry
         }
     }
 }

@@ -186,7 +186,7 @@ func setup() {
 
 func usage() {
     FileHandle.standardError.write(Data(
-        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | watch [interval] [seconds] | receipt\n".utf8))
+        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | watch [interval] [seconds] | receipt | term\n".utf8))
     exit(64)
 }
 
@@ -233,6 +233,7 @@ func receipt() {
 
 switch arguments.first {
 case "bar": bar()
+case "term": term(Array(arguments.dropFirst()))
 case "refresh": refresh()
 case "setup": setup()
 case "statusline": statusLine()
