@@ -120,6 +120,23 @@ cat >"$T/ax.json" <<'J'
 J
 is "$($PY Scripts/ci/look.py panel "$T/ax.json")" "CPU / Total  31% (286 x 203 at 1, 2); no text read (360 x 390 at 5, 6)"
 
+# The check that fails a look: the panel is known by its content.
+panel_of() { # <file> <text>...
+  $PY -c 'import json, sys
+json.dump({"panels": [{"frame": {"x": 1, "y": 2, "w": 286, "h": 203}, "content": {"children": [{"value": t} for t in sys.argv[2:]]}}]}, open(sys.argv[1], "w"))' "$@"
+}
+check() { $PY Scripts/ci/look.py check "$@" 2>&1 || true; }
+FOOT=("Settings…" "Check for Updates…" "Quit")
+panel_of "$T/panel.json" CPU Total Memory Used "${FOOT[@]}"
+is "$(check open "$T/panel.json" CPU Memory)" ok
+# The second click of 0.1.3: the panel is still there.
+is "$(check closed "$T/panel.json" | cut -c1-11)" "MISS: open:"
+panel_of "$T/panel.json" CPU Total Memory "${FOOT[@]}" # one widget without its rows
+is "$(check open "$T/panel.json" CPU Memory)" "MISS: no Memory with a row"
+echo '{"panels": []}' >"$T/panel.json"
+is "$(check closed "$T/panel.json")" ok
+is "$(check open "$T/panel.json" CPU | cut -c1-30)" "MISS: no panel with the footer"
+
 # What a second click did: the windows before the press and after each change, with the release in between.
 answer() { printf '%s\n' "click at x 20, y 15" "$@" >"$T/timeline.txt"; $PY Scripts/ci/look.py answer "$T/timeline.txt"; }
 OPEN="before the press: 40 1.0"

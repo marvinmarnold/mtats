@@ -5,6 +5,8 @@
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
   look.py panel <ax.json>                                 the app's open panels, or "nothing"
   look.py answer <timeline.txt>                           what a click did to the panel that was open before it
+  look.py check open <ax.json> <widget name>...           fails unless one panel holds each widget's name and a row, and the footer
+  look.py check closed <ax.json>                          fails unless nothing is open
   look.py drawn <items.tsv> <ax.json> <bar w> <bar h> <with.bmp> <without.bmp> ...   markdown table and one verdict line
 
 "Drawn" is decided from pictures alone: the app's own word, and the window list's, only say where to look.
@@ -52,6 +54,25 @@ def panel(ax):
         f, seen = p["frame"], texts(p.get("content", {}))
         out.append("%s (%d x %d at %d, %d)" % (" / ".join(seen[:2]) or "no text read", f["w"], f["h"], f["x"], f["y"]))
     return "; ".join(out) or "nothing"
+
+
+FOOTER = ["Settings…", "Check for Updates…", "Quit"]
+
+
+def misses(ax, state, widgets):
+    """What keeps the app's open windows from being the wanted state: nothing open, or the panel with every widget."""
+    if "panels" not in ax:
+        return ["the app's windows were not read"]
+    if state == "closed":
+        return ["open: " + panel(ax)] if ax["panels"] else []
+    seen = [texts(p.get("content", {})) for p in ax["panels"]]
+    shown = next((t for t in seen if all(b in t for b in FOOTER)), None)
+    if shown is None:
+        return ["no panel with the footer %s; open: %s" % (", ".join(FOOTER), panel(ax))]
+    edges = set(widgets) | set(FOOTER)
+    # a widget's rows are the texts between its name and the next name or the footer
+    return ["no %s with a row" % name for name in widgets
+            if name not in shown or shown.index(name) + 1 >= len(shown) or shown[shown.index(name) + 1] in edges]
 
 
 def answer(lines):
@@ -133,6 +154,11 @@ def read_items(path):
 def main(argv):
     if len(argv) == 2 and argv[0] == "panel":
         print(panel(json.load(open(argv[1]))))
+    elif len(argv) >= 3 and argv[:2] in (["check", "open"], ["check", "closed"]):
+        found = misses(json.load(open(argv[2])), argv[1], argv[3:])
+        if found:
+            sys.exit("MISS: " + "; ".join(found))
+        print("ok")
     elif len(argv) == 2 and argv[0] == "answer":
         print(answer(open(argv[1]).read().splitlines()))
     elif len(argv) == 4 and argv[0] == "items":
