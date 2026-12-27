@@ -35,6 +35,8 @@ const shots = [
   { src: '/screens/settings.png', caption: 'Settings', alt: 'Settings window: widget toggles, refresh interval, launch at login, public IP lookup, update controls' },
 ];
 const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
+// The macOS of the Mac the wakeups were measured on, not the minimum (docs/budgets.md).
+const measuredOn = '26.6.2';
 const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU and network on Apple silicon Macs.';
 ---
 <html lang="en">
@@ -125,7 +127,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
           <li>Updating every second: 2.38 wakeups a second (0.1.5: 9.17).</li>
           <li>Updating every 2 seconds: 1.36 wakeups a second (0.1.5: 4.37).</li>
         </ul>
-        <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS 26.6.2: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
+        <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS {measuredOn}: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
       </section>
       <section id="privacy" aria-labelledby="privacy-h">
         <h2 id="privacy-h">Privacy</h2>
