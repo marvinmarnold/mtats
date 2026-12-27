@@ -39,7 +39,9 @@ const shots = [
 const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
 // The logo's line as a load trace; it ends in the M.
 const trace = 'M-30 210H120L160 176 205 214 262 120 312 208H470L512 160 556 210H700L742 184 780 210H905L945 66 1043 180 1141 66 1181 210H1290';
-const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU and network on Apple Silicon Macs.';
+// The macOS of the Mac the wakeups were measured on, not the minimum (docs/budgets.md).
+const measuredOn = '26.6.2';
+const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU and network on Apple silicon Macs.';
 ---
 <html lang="en">
   <head>
@@ -72,7 +74,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
       <div class="intro">
         <div class="pitch">
           <h1>A small system monitor for your Mac's menu bar</h1>
-          <p class="lede">A free, open-source monitor for CPU, memory, GPU and network, for Apple Silicon Macs running macOS {minOS} or later.</p>
+          <p class="lede">A free, open-source monitor for CPU, memory, GPU and network, for Apple silicon Macs running macOS {minOS} or later.</p>
           <section id="download" aria-labelledby="download-h">
             <h2 id="download-h" class="visually-hidden">Download</h2>
             {latest ? (
@@ -127,6 +129,15 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
           ))}
         </div>
       </section>}
+      <section id="light" aria-labelledby="light-h">
+        <h2 id="light-h">Light on your Mac</h2>
+        <p>Since 0.2.0 all widgets update together instead of each on its own timer. At the same speed, mtats wakes the Mac about a third as often as 0.1.5 did, or less:</p>
+        <ul>
+          <li>Updating every second: 2.38 wakeups a second (0.1.5: 9.17).</li>
+          <li>Updating every 2 seconds: 1.36 wakeups a second (0.1.5: 4.37).</li>
+        </ul>
+        <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS {measuredOn}: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
+      </section>
       <section id="privacy" aria-labelledby="privacy-h">
         <h2 id="privacy-h">Privacy</h2>
         <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac.</p>
@@ -158,11 +169,9 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
     </main>
     <footer>
       <a href={repo}>Source on GitHub (MIT)</a>
-      <span aria-hidden="true">·</span>
       <a href={licenseURL}>MIT licence</a>
-      <span aria-hidden="true">·</span>
       <a href={`${repo}/releases`}>Releases</a>
-      {latest && <><span aria-hidden="true">·</span><span>Current version {latest.version}</span></>}
+      {latest && <span>Current version {latest.version}</span>}
       <span class="copy">© {year} The mtats contributors</span>
     </footer>
   </body>
