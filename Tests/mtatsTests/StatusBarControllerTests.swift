@@ -22,4 +22,16 @@ final class StatusBarControllerTests: XCTestCase {
         XCTAssertNotNil(window)
         window?.close()
     }
+
+    func test_theSettingsWindow_isAsHighAsItsRows() throws {
+        _ = NSApplication.shared
+        let defaults = temporaryDefaults()
+        let controller = StatusBarController(settings: SettingsStore(defaults: defaults), loader: PluginLoader(defaults: defaults))
+        controller.openSettings()
+        let window = try XCTUnwrap(NSApp.windows.first { $0.title == "mtats Settings" && $0.isVisible })
+        defer { window.close() }
+        let content = try XCTUnwrap(window.contentView)
+        XCTAssertGreaterThan(content.fittingSize.height, 280) // the height it is made with
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).height, content.fittingSize.height, accuracy: 1)
+    }
 }
