@@ -44,7 +44,7 @@ public struct SettingsView: View {
                 set: { settings.publicIPLookupEnabled = $0; onToggle() }
             ))
             Toggle("Compact menu bar", isOn: Binding(
-                get: { settings.compactMenuBar },
+                get: { settings.compactMenuBar ?? false },
                 set: { settings.compactMenuBar = $0; onToggle() }
             ))
             Text("One tightly spaced item. Turns on by itself only if macOS hides indicators behind the notch and no external display is connected.")
