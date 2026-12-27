@@ -67,7 +67,7 @@ old_keys() { # name, what, build, items
   quit_app
 }
 old_keys 7-old-keys-old "With Item-N stored as hidden, the older build" "$OLD" 5
-old_keys 7-old-keys-new "With Item-N stored as hidden, this build" "$NEW" 4
+old_keys 7-old-keys-new "With Item-N stored as hidden, this build" "$NEW" 5
 
 section "Upgrade, one widget off and compact on"
 fresh
@@ -78,7 +78,7 @@ run; shot 8a-old; quit_app
 install "$NEW"
 run; items_are 8a-new 1 "After the update"
 settings_open 8a-settings
-choose "One item for each"; items_are 8a-each 3 "One item for each"
+choose "One item for each"; items_are 8a-each 4 "One item for each"
 settings_open 8a-again; tick 8a-again GPU; items_are 8a-all 5 "The GPU widget on again"
 quit_app
 
