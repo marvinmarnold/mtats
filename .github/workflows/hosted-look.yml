@@ -7,8 +7,27 @@
 name: hosted-look
 on:
   pull_request:
+    # Not for a change that cannot reach the packaged app: the site, documents, release notes, the unit tests.
+    # The last line wins, so the budgets stay in. Not a required check, so a run that is left out blocks nothing.
+    paths:
+      - '**'
+      - '!site/**'
+      - '!docs/**'
+      - '!Releases/**'
+      - '!Tests/**'
+      - '!*.md'
+      - 'docs/budgets.md'
   push:
     branches: [main]
+    # The same list as above.
+    paths:
+      - '**'
+      - '!site/**'
+      - '!docs/**'
+      - '!Releases/**'
+      - '!Tests/**'
+      - '!*.md'
+      - 'docs/budgets.md'
   workflow_dispatch:
     inputs:
       tag:
