@@ -172,7 +172,7 @@ ordered() { # name, "written" or "none"
   first=$(order "$1-first")
   say "Start, order $2: $first"
   if [[ "$2" == written && "$first" != unnamed ]]; then
-    [[ "$first" == "mtats.widget.network mtats.widget.cpu mtats.widget.gpu mtats.widget.ram" ]] || miss "the written order was not taken"
+    [[ "$first" == "mtats.widget.agents mtats.widget.network mtats.widget.cpu mtats.widget.gpu mtats.widget.ram" ]] || miss "the written order was not taken"
   fi
   settings_open "$1-settings"
   choose "One item for all"; items_are "$1-all" 1 "One item for all"
