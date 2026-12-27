@@ -79,7 +79,7 @@ install "$NEW"
 run; items_are 8a-new 1 "After the update"
 settings_open 8a-settings
 choose "One item for each"; items_are 8a-each 3 "One item for each"
-settings_open 8a-again; tick 8a-again GPU; items_are 8a-all 4 "The GPU widget on again"
+settings_open 8a-again; tick 8a-again GPU; items_are 8a-all 5 "The GPU widget on again"
 quit_app
 
 section "Upgrade, a dragged order and compact switched on and off"
@@ -149,7 +149,7 @@ shot 8b-old-after; quit_app
 places # macOS forgets the places of items that 0.2.0 hid: the dragged order is what stands at the update
 markers_start
 install "$NEW" mtats8b
-run; items_are 8b-new 4 "After the update"
+run; items_are 8b-new 5 "After the update"
 settings_open 8b-settings
 choose "One item for all"; items_are 8b-all 1 "One item for all"; between 8b-compact "One item for all"
 quit_app; run; items_are 8b-restart 1 "After a quit and a start"; between 8b-restarted "After a quit and a start"

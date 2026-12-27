@@ -167,13 +167,13 @@ is "$(look CI= RUNNING=none | grep -c 'runs in CI only$')" 1
 is "$(look CI=true RUNNING=com.mtats.look-test | grep -c 'com.mtats.look-test is already running')" 1
 is "$(look CI=true RUNNING=none)" "got to the compiler"
 
-# A whole look with stand-ins for everything that reads or changes the system. The app in it has four items, or one in
+# A whole look with stand-ins for everything that reads or changes the system. The app in it has five items, or one in
 # compact layout, a panel and a Settings window, opens a socket and has a name longer than nine letters. With BUG=yes
 # a second click leaves the panel open, as in 0.1.3.
 mkdir -p "$T/sys" "$T/home" "$T/Long.app/Contents/MacOS"
 sed 's/>fake</>fake-with-a-long-name</' "$T/Fake.app/Contents/Info.plist" >"$T/Long.app/Contents/Info.plist"
 bar "$T/without.bmp" 90
-bar "$T/with.bmp" 90 12 32 52 72
+bar "$T/with.bmp" 90 10 28 46 64 82
 cat >"$T/sys/any" <<'S'
 #!/bin/sh
 last() { for last; do :; done; echo "$last"; }
@@ -198,10 +198,10 @@ case $name in
         case $open in
           none) panels= ;;
           settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Launch at login' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
-          *) rows=; for w in CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
+          *) rows=; for w in Agents CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
              panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$rows$(node 'Settings…' 40 60), $(node 'Check for Updates…' 50 60), $(node Quit 70 60)]}}" ;;
         esac
-        if [ "$(cat "$NOW/compactMenuBar")" = true ]; then xs="10"; w=70; else xs="10 30 50 70"; w=16; fi
+        if [ "$(cat "$NOW/compactMenuBar")" = true ]; then xs="10"; w=70; else xs="8 26 44 62 80"; w=16; fi
         items=; for x in $xs; do items="$items{\"frame\": {\"x\": $x, \"y\": 0, \"w\": $w, \"h\": 20}},"; done
         echo "{\"error\": 0, \"items\": [${items%,}], \"panels\": [$panels]}" ;;
       click)
@@ -231,9 +231,9 @@ whole_look() { # <name> <exit status> [NAME=value ...]
 has() { grep -qF -- "$2" "$T/$1/out/results.md" || { echo "$1: missing: $2" >&2; grep -n MISS "$T/$1/out/results.md" >&2; return 1; }; }
 whole_look good 0
 has good 'Misses: 0'
-has good '| item 1 | CPU / 1 % (90 x 70 at 1, 26) | closed: nothing |'
+has good '| item 1 | Agents / 1 % (90 x 70 at 1, 26) | closed: nothing |'
 has good 'Return not proven'
-has good 'First launch: Drawn: 4 of 4 items drawn; the app itself lists 4'
+has good 'First launch: Drawn: 5 of 5 items drawn; the app itself lists 5'
 has good 'Sockets from launch on: 60 in 60 looks'
 has good 'A press 0.3 s after a click on the empty menu bar'
 is "$(grep universalaccess "$T/good/defaults" | tr '\n' ';')" \
