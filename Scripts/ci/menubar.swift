@@ -3,8 +3,10 @@
 //   menubar system            displays, notch, Reduce Motion as any app reads it, and what this process is allowed to do
 //   menubar windows           every window the window server knows, front to back
 //   menubar items <pid>       the app's status items and its open windows and panels, through accessibility
-//   menubar click <x> <y> <pid> [<ms>]   one left click (points, origin top left), the button held 80 ms or <ms>, then
-//                             what the app's panels did until 1.5 s after the release
+//   menubar click <x> <y> <pid> [<ms> [<x0> <y0>]]   one left click (points, origin top left), the button held 80 ms or
+//                             <ms>, then what the app's panels did until 1.5 s after the release. With x0 y0, a click
+//                             there first and the measured one 0.3 s after its release: a press while a panel fades.
+//   menubar key <code>        one key down and up (53 is Escape)
 //   menubar press <pid> <n>   the accessibility press on the app's n-th status item (from 0), as VoiceOver does it
 //   menubar choose <pid> <title>   picks an entry of the pop-up button in the app's open windows (the layout picker)
 //   menubar quit <pid>        asks the app to quit, as the Dock would
@@ -144,7 +146,16 @@ func items(_ pid: pid_t) {
     printJSON(["error": Int(error.rawValue), "items": children.map { tree($0) }, "panels": panels])
 }
 
-func click(_ x: Double, _ y: Double, _ pid: pid_t, hold: Int) {
+func key(_ code: Int) {
+    guard CGPreflightPostEventAccess() else { fail("posting events is not granted to this process") }
+    let source = CGEventSource(stateID: .hidSystemState)
+    for down in [true, false] {
+        CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down)?.post(tap: .cghidEventTap)
+        usleep(50_000)
+    }
+}
+
+func click(_ x: Double, _ y: Double, _ pid: pid_t, hold: Int, first: CGPoint? = nil) {
     guard CGPreflightPostEventAccess() else { fail("posting events is not granted to this process") }
     let point = CGPoint(x: x, y: y)
     let source = CGEventSource(stateID: .hidSystemState)
@@ -154,6 +165,16 @@ func click(_ x: Double, _ y: Double, _ pid: pid_t, hold: Int) {
         }
         if type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
         event.post(tap: .cghidEventTap)
+    }
+    if let first {
+        func send(_ type: CGEventType) {
+            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: first, mouseButton: .left)?.post(tap: .cghidEventTap)
+        }
+        send(.mouseMoved)
+        usleep(300_000)
+        send(.leftMouseDown)
+        usleep(80_000)
+        send(.leftMouseUp)
     }
     // Move first and pause, then hold the button: 80 ms is what a hand does.
     post(.mouseMoved)
@@ -189,8 +210,10 @@ switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("windows", _): windows()
 case ("items", let n) where n.count == 1: items(pid_t(n[0]))
-case ("click", let n) where n.count == 3 || n.count == 4: click(n[0], n[1], pid_t(n[2]), hold: n.count == 4 ? Int(n[3]) : 80)
+case ("click", let n) where [3, 4, 6].contains(n.count):
+    click(n[0], n[1], pid_t(n[2]), hold: n.count > 3 ? Int(n[3]) : 80, first: n.count == 6 ? CGPoint(x: n[4], y: n[5]) : nil)
+case ("key", let n) where n.count == 1: key(Int(n[0]))
 case ("press", let n) where n.count == 2: press(pid_t(n[0]), Int(n[1]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> [ms] | press <pid> <n> | choose <pid> <title> | quit <pid>")
+default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid>")
 }

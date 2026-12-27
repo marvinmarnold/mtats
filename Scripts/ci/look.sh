@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Usage: look.sh <mtats.app> <out-dir>
+# Usage: look.sh <mtats.app> <out-dir> [<older mtats.app>]
 # Starts a packaged mtats the way a user does, looks at the menu bar, clicks every item and measures the cost.
-# Leaves screenshots, logs, probe CSVs and results.md in <out-dir>. It is evidence, not a gate: it exits 0 when
-# the look was completed, whatever it saw. It writes the app's preferences and clicks, so it runs in CI only. On a
+# Leaves screenshots, logs, probe CSVs and results.md in <out-dir>. It exits 1 when a step missed. With an older
+# build (0.2.0) it also tries the old saved keys, the upgrade from it and the saved places (look-places.sh).
+# FIRST=compact makes the machine's first launch a compact one. It writes the app's preferences and clicks, so it runs in CI only. On a
 # GitHub-hosted runner, and only there, it also switches Reduce Motion off for one pass.
 set -euo pipefail
 [[ "${CI:-}" == true ]] || { echo "look.sh: writes mtats' preferences and posts clicks; runs in CI only" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(cd "$1" && pwd)
+OLD=""; if [[ -n "${3:-}" ]]; then OLD=$(cd "$3" && pwd); fi
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
 ID=$(plist CFBundleIdentifier)
 EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
@@ -74,14 +76,38 @@ verdict() {
   say "$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$OUT/data/$1-ax.json" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" "$T/$1-after-quit.bmp")"
 }
 
-# press <name> <x> <y>: one click, about 2 s, a picture; prints what the app has open afterwards.
+# press <name> <x> <y> [<ms held> [<x0> <y0>]]: one click, about 2 s, a picture; prints what the app has open afterwards.
 press() {
-  "$T/menubar" click "$2" "$3" "$PID" >"$OUT/data/$1-timeline.txt" 2>"$T/click-error" || {
+  "$T/menubar" click "$2" "$3" "$PID" "${@:4}" >"$OUT/data/$1-timeline.txt" 2>"$T/click-error" || {
     echo "click refused: $(cat "$T/click-error")"; return; }
+  after "$1"
+}
+# after <name>: a second later, a picture and what is open.
+after() {
   sleep 1
   screencapture -x "$OUT/shots/$1.png"
   snapshot "$1"
   $PY "$HERE/look.py" panel "$OUT/data/$1-ax.json"
+}
+
+MISSES=0
+miss() { say "MISS: $*"; MISSES=$((MISSES + 1)); }
+# expect <name> <open|closed|settings> <what>: the snapshot of that name is in that state, or the run fails at its end.
+expect() {
+  local why widgets=()
+  [[ "$2" != open ]] || widgets=("${WIDGETS[@]}")
+  why=$($PY "$HERE/look.py" check "$2" "$OUT/data/$1-ax.json" ${widgets[@]+"${widgets[@]}"} 2>&1) && return
+  miss "$3: ${why#MISS: }"
+}
+WIDGETS=(CPU GPU Memory Network)
+
+# items_are <name> <n> <what>: n items in the app's own list, each of them drawn.
+items_are() {
+  look_at "$1"
+  local found
+  found=$($PY "$HERE/look.py" drawn "$T/$1.tsv" "$OUT/data/$1-ax.json" "$BAR_W" "$BAR_H" "$T/$1.bmp" "$T/0-not-running.bmp" | tail -1)
+  say "$3: $found"
+  [[ "$found" == "Drawn: $2 of $2 items drawn; the app itself lists $2" ]] || miss "$3: not $2 drawn items"
 }
 
 host_log() {
@@ -125,59 +151,106 @@ sleep 20 # the compiler and the download are still settling
 shot 0-not-running
 probe 1-not-running
 
-section "First launch"
+# FIRST=compact: the machine's first launch of mtats is in compact layout.
+if [[ "${FIRST:-normal}" == compact ]]; then defaults write "$ID" compactMenuBar -bool true; ITEMS=1; else ITEMS=4; fi
+
+section "First launch (${FIRST:-normal} layout)"
 start
 sockets "$PID" 60 "$OUT/data/sockets.txt" &
 SOCKETS=$!
 sleep 20
-look_at 1-normal
+items_are 1-first "$ITEMS" "First launch"
 wait "$SOCKETS"
 host_log 1-first-launch
 say "Sockets from launch on: $(grep -c "^${EXE##*/}" "$OUT/data/sockets.txt" || true) in $(grep -cE '^[0-9:]{8}$' "$OUT/data/sockets.txt" || true) looks, one a second (lsof sees $(lsof -p "$PID" 2>/dev/null | wc -l | tr -d ' ') open files of this process); its own log lines about the network: $(grep -cE " ${EXE##*/}\[[^]]*\] .*com\.apple\.(network|CFNetwork)" "$OUT/logs/1-first-launch-mtats.txt" || true)"
 probe 2-normal "$PID"
+quit_for_good first
+verdict 1-first "first launch"
 
-section "Clicks, normal layout"
 # With Reduce Motion on, a panel closes without its animation, and then a second click can end differently.
 motion() { "$T/menubar" system | $PY -c 'import json, sys; print("on" if json.load(sys.stdin)["reduceMotion"] else "off")'; }
 DESKTOP="$((BAR_W / 4)) $((SCREEN_H * 3 / 4))"
 centre() { bc <<<"$1 + $2 / 2"; }
-# click_twice <name> <label> <x> <y> [<x2> <y2>]: the second click lands on the same place unless told otherwise.
-# Whatever is still open afterwards is sent away by a click on the desktop, so each item starts from nothing.
-click_twice() {
-  local first second
-  first=$(press "$1-first" "$3" "$4"); second=$(press "$1-second" "${5:-$3}" "${6:-$4}")
-  say "| $2 | $first | $($PY "$HERE/look.py" answer "$OUT/data/$1-second-timeline.txt"): $second |"
+# desktop <name>: a click away from everything.
+desktop() {
   # shellcheck disable=SC2086  # two numbers
-  if [[ "$second" != nothing ]]; then press "$1-cleared" $DESKTOP >/dev/null; fi
+  press "$1" $DESKTOP >/dev/null
 }
-# click_items <name> <items>: each item of $T/<items>.tsv twice. The gear opens a window that stays, so it is left
-# to the caller: GEAR is its place, LAST that of the last item clicked.
-click_items() {
-  local n=0 label x y w h place
-  GEAR=""; LAST=""
+# twice <name> <what> <x> <y> [<ms held for the second>]: a click opens the panel, a second click closes it.
+twice() {
+  local first second
+  first=$(press "$1-first" "$3" "$4"); second=$(press "$1-second" "$3" "$4" "${5:-80}")
+  say "| $2 | $first | $($PY "$HERE/look.py" answer "$OUT/data/$1-second-timeline.txt"): $second |"
+  expect "$1-first" open "$2, first click"
+  expect "$1-second" closed "$2, second click"
+  [[ "$second" == nothing ]] || desktop "$1-cleared"
+}
+
+# The clicks in the normal layout, on the four items of the app started last.
+normal_clicks() { # name
+  local n=0 label x y w h one="" two=""
   say "Reduce Motion: $(motion)"
   say ""
   say "| Item | Open after the first click | A second click |"
   say "|---|---|---|"
   while IFS=$'\t' read -r -u 3 label x y w h _; do
     n=$((n + 1)); place="$(centre "$x" "$w") $(centre "$y" "$h")"
-    if [[ $(bc <<<"$x < 0 || $x + $w > $BAR_W || $y < 0 || $y + $h > $SCREEN_H") == 1 ]]; then
-      say "| $label | not clicked: outside the screen | |"; continue; fi
-    case "$label" in *settings | ⚙) GEAR="$place"; continue ;; esac
-    LAST="$place"
+    [[ -z "$one" ]] && one="$place"; [[ $n != 2 ]] || two="$place"
     # shellcheck disable=SC2086
-    click_twice "$1-$n" "$label" $place
-  done 3<"$T/$2.tsv"
+    twice "$1-$n" "$label" $place
+  done 3<"$T/$1.tsv"
+  [[ -n "$one" ]] || { miss "no item to click"; return; }
+  # shellcheck disable=SC2086
+  twice "$1-long" "the first one, the second click held 1 s" $one 1000
+  # shellcheck disable=SC2086
+  press "$1-other-first" $one >/dev/null; expect "$1-other-first" open "first item"
+  # shellcheck disable=SC2086
+  press "$1-other" ${two:-$one} >/dev/null; expect "$1-other" closed "a click on another item"
+  # shellcheck disable=SC2086
+  press "$1-away-first" $one >/dev/null; expect "$1-away-first" open "first item"
+  desktop "$1-away"; expect "$1-away" closed "a click on the desktop"
+  if [[ "$(motion)" == off ]]; then
+    # shellcheck disable=SC2086
+    press "$1-fade-first" $one >/dev/null
+    # shellcheck disable=SC2086
+    say "A press 0.3 s after a click on the desktop, while the panel fades: $(press "$1-fade" $one 80 $DESKTOP)"
+    expect "$1-fade" open "the press while the panel fades"
+    desktop "$1-fade-cleared"
+  fi
+  # shellcheck disable=SC2086
+  press "$1-escape-first" $one >/dev/null
+  "$T/menubar" key 53 2>/dev/null || say "Escape was refused."
+  say "Escape with a panel open leaves: $(after "$1-escape") (beside 0.2.0, if it was looked at, below)"
+  desktop "$1-escape-cleared"
+  # The keyboard step: what VoiceOver does, not what Return does.
+  "$T/menubar" press "$PID" 0 2>"$T/press-error" || say "AXPress was refused: $(cat "$T/press-error")"
+  say "AXPress on the first item opened: $(after "$1-axpress"). Return not proven."
+  expect "$1-axpress" open "AXPress"
+  desktop "$1-axpress-cleared"
+  # shellcheck disable=SC2086
+  press "$1-settings-first" $one >/dev/null
+  if at=$($PY "$HERE/look.py" find "$OUT/data/$1-settings-first-ax.json" "Settings…"); then
+    # shellcheck disable=SC2086
+    say "Settings… in the footer opened: $(press "$1-settings" $at)"
+    expect "$1-settings" settings "Settings… in the footer"
+  else miss "no Settings… in the panel"; fi
 }
-click_items 2-click 1-normal
-# shellcheck disable=SC2086
-if [[ -n "$LAST" ]]; then click_twice 2-outside "the last one again, then a click on the desktop" $LAST $DESKTOP; fi
-# shellcheck disable=SC2086
-if [[ -n "$GEAR" ]]; then click_twice 2-gear "the gear" $GEAR; fi
-quit_for_good normal
-verdict 1-normal "normal layout"
 
-section "Clicks, compact layout"
+# Reopening the app shows Settings, and its help button opens System Settings at the pane "Menu Bar".
+reopen() { # name
+  local at
+  open "$APP" || true
+  say "Opened again, the app shows: $(after "$1-reopen")"
+  expect "$1-reopen" settings "opening the app again"
+  if ! at=$($PY "$HERE/look.py" find "$OUT/data/$1-reopen-ax.json" "Open Menu Bar Settings…"); then miss "no help button"; return; fi
+  # shellcheck disable=SC2086
+  press "$1-help" $at >/dev/null
+  sleep 5
+  "$T/menubar" windows >"$OUT/data/$1-help-windows.json"; shot "$1-help-pane"
+  $PY "$HERE/look.py" window "$OUT/data/$1-help-windows.json" "System Settings" "Menu Bar" || miss "the help button did not open the pane Menu Bar"
+  for pid in $(pgrep -x "System Settings" || true); do kill "$pid" 2>/dev/null || true; done
+}
+
 # compact_click <name> <label> <x>: one click, its place written with x and w, the item's left end and width.
 # They are the app's own on both images (the item's window on 26 is 7 points wider a side) and are read right
 # before the click, because the item moves with its figures.
@@ -186,24 +259,71 @@ compact_click() {
   local x y w h at
   "$T/menubar" items "$PID" >"$T/now.json" || echo '{}' >"$T/now.json"
   IFS=$'\t' read -r _ x y w h _ < <($PY "$HERE/look.py" items "$T/no-windows.json" "$T/now.json" "$PID") || {
-    say "No click $2: the app's own frame was not read."; return; }
+    miss "no click $2: the app's own frame was not read"; return; }
   at=$(bc <<<"x = $x; w = $w; $3")
   say "One click $2, at x $at (the item: x $x, $w wide), opened: $(press "$1" "$at" "$(centre "$y" "$h")")"
-  say ""
 }
-defaults write "$ID" compactMenuBar -bool true
-start
-sleep 20
-look_at 3-compact
-host_log 3-compact
-probe 3-compact "$PID"
-compact_click 3-compact-left "near the left end (the CPU indicator)" "x + 16"
-# shellcheck disable=SC2086
-press 3-compact-cleared $DESKTOP >/dev/null
-compact_click 3-compact-right "near the right end (the middle of the gear)" "x + w - 7"
-quit_for_good compact
-verdict 3-compact "compact layout"
+compact_clicks() { # name
+  local side where
+  for side in "left x+16" "right x+w-16"; do
+    where="${side#* }"; side="${side%% *}"
+    compact_click "$1-$side" "16 points from the $side end" "$where"
+    expect "$1-$side" open "compact, $side end"
+    compact_click "$1-$side-second" "there again" "$where"
+    expect "$1-$side-second" closed "compact, second click at the $side end"
+    desktop "$1-$side-cleared"
+  done
+}
+
+# One pass through both layouts with the setting of Reduce Motion as it is now.
+clicks() { # name
+  defaults write "$ID" compactMenuBar -bool false
+  start; sleep 20
+  items_are "$1-normal" 4 "Normal layout"
+  normal_clicks "$1-normal"
+  quit_app
+  start; sleep 20
+  reopen "$1-normal"
+  quit_for_good "$1-normal"
+  defaults write "$ID" compactMenuBar -bool true
+  start; sleep 20
+  items_are "$1-compact" 1 "Compact layout"
+  say ""
+  compact_clicks "$1-compact"
+  quit_for_good "$1-compact"
+}
+
+section "Clicks"
+clicks 2
 probe 4-not-running-again
+defaults write "$ID" compactMenuBar -bool true
+start; sleep 20; host_log 3-compact; probe 3-compact "$PID"; quit_for_good compact-cost
+
+section "Clicks again, with the usual animations"
+# GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.
+# It is a setting of the machine, so it is written on a runner that is thrown away afterwards and nowhere else.
+if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  say "Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is."
+elif [[ "$(motion)" == off ]]; then
+  say "Not repeated: Reduce Motion is off here, so the first pass shows it already."
+else
+  say "Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false"
+  say ""
+  defaults write com.apple.universalaccess reduceMotion -bool false || say "The system refused it."
+  if [[ "$(motion)" == off ]]; then
+    clicks 5
+  else
+    say "Reduce Motion is still on, so this look only shows what a person who has it on sees. The press while the panel fades and the holds with animations are for the build machine."
+  fi
+  defaults write com.apple.universalaccess reduceMotion -bool true || true
+  say ""
+  say "Written back to true. Reduce Motion: $(motion)"
+fi
+
+if [[ -n "$OLD" ]]; then
+  # shellcheck source=Scripts/ci/look-places.sh
+  source "$HERE/look-places.sh"
+fi
 
 section "Quits"
 # Ten more quits, every other one with the Settings window open (a second open of a running app shows it).
@@ -213,33 +333,7 @@ for n in $(seq 10); do
   if (( n % 2 == 0 )); then open "$APP" || true; sleep 3; fi
   quit_for_good "round-$n"
 done
-say "Of these 10 quits and the two before them, mtats ran again by itself after $RELAUNCHED of them."
-
-section "Clicks again, with the usual animations"
-# GitHub's images are built with Reduce Motion on; most people have it off. One try to switch it off, for this pass only.
-# It is a setting of the machine, so it is written on a runner that is thrown away afterwards and nowhere else.
-if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
-  say "Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is."
-elif [[ "$(motion)" == off ]]; then
-  say "Not repeated: Reduce Motion is off here, so the first table shows it already."
-else
-  say "Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false"
-  say ""
-  defaults write com.apple.universalaccess reduceMotion -bool false || say "The system refused it."
-  if [[ "$(motion)" == off ]]; then
-    defaults write "$ID" compactMenuBar -bool false
-    start # a new process, so that the app starts with the setting as it is now
-    sleep 20
-    look_at 5-animated
-    click_items 5-click 5-animated
-    quit_app
-  else
-    say "Reduce Motion is still on, so this look only shows what a person who has it on sees."
-  fi
-  defaults write com.apple.universalaccess reduceMotion -bool true || true
-  say ""
-  say "Written back to true. Reduce Motion: $(motion)"
-fi
+say "Of these 10 quits and those before them, mtats ran again by itself after $RELAUNCHED of them."
 
 section "Cost"
 say "$($PY "$HERE/probe.py" compare "$OUT/probe/1-not-running.csv" "$OUT/probe/4-not-running-again.csv" "$OUT/probe/2-normal.csv" "$OUT/probe/3-compact.csv")"
@@ -263,3 +357,7 @@ say "Lines about taking the app and its items in, first launch:"
 say '```'
 say "$(grep -E '\[com\.apple\.(menubar:(statusItems|statusItemApplications|scenes)|controlcenter:appStatusItems|ControlCenter:SystemItemMenuBarPreferences)\]' "$OUT/logs/1-first-launch-host.txt" | cut -c1-300 | head -40 || true)"
 say '```'
+
+section "Result"
+say "Misses: $MISSES"
+((MISSES == 0))
