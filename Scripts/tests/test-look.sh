@@ -11,6 +11,10 @@ export PYTHONDONTWRITEBYTECODE=1
 # is <got> <wanted>. A bare [[ ]] would not do: in the bash 3.2 of macOS a false one does not stop a `set -e` script.
 is() { [[ "$1" == "$2" ]] || { printf 'test-look.sh:%s: got:\n%s\nwanted:\n%s\n' "${BASH_LINENO[0]}" "$1" "$2" >&2; exit 1; }; }
 
+# look-places.sh runs only on a hosted Mac with an older build: at least it has to parse.
+bash -n Scripts/ci/look.sh
+bash -n Scripts/ci/look-places.sh
+
 # Rates come from running totals: 60 ms in 10 s is 6 ms/s, whatever happened in between.
 HEAD=t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb
 row() { echo "$1,$2,1,$3,$4,0,20"; }

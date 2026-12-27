@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Two things on GitHub's macOS images. The look starts a released mtats, looks at the menu bar, clicks it and
-# measures the cost: by hand only, evidence and not a gate (Scripts/ci/look.sh). The probe builds once on macOS 27,
+# measures the cost: by hand only, not a gate; the job fails when a step misses (Scripts/ci/look.sh). The probe builds once on macOS 27,
 # starts that build on macOS 26 and 27 and fails when it costs too much (Scripts/ci/probe-app.sh, probe-check.py,
 # docs/budgets.md) or connects with the lookup on and no panel opened (Scripts/ci/lookup-quiet.sh): on every pull
 # request and push to main, and by hand with run=probe.

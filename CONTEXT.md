@@ -32,7 +32,7 @@ _Avoid_: Dropdown (one per Widget, which there no longer is)
 How the switched-on Widgets stand in the menu bar: one item for each, or one item for all. A person chooses, or the Host decides from the display's notch (ADR-0007).
 
 **Reading**:
-The one plain value a Widget hands the Host: the menu bar lines, a severity, the dropdown's rows and the raw load. It crosses the Plugin↔Host seam.
+The one plain value a Widget hands the Host: the menu bar lines, a severity, its rows in the Panel and the raw load. It crosses the Plugin↔Host seam.
 _Avoid_: Snapshot (that stays inside a Widget)
 
 **Cadence**:

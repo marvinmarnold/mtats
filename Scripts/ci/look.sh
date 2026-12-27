@@ -91,6 +91,7 @@ after() {
 }
 
 MISSES=0
+ESCAPE=nothing # what Escape left open in this build
 miss() { say "MISS: $*"; MISSES=$((MISSES + 1)); }
 # expect <name> <open|closed|settings> <what>: the snapshot of that name is in that state, or the run fails at its end.
 expect() {
@@ -222,7 +223,8 @@ normal_clicks() { # name
   # shellcheck disable=SC2086
   press "$1-escape-first" $one >/dev/null
   "$T/menubar" key 53 2>/dev/null || say "Escape was refused."
-  say "Escape with a panel open leaves: $(after "$1-escape") (beside 0.2.0, if it was looked at, below)"
+  ESCAPE=$(after "$1-escape")
+  say "Escape with a panel open leaves: $ESCAPE (beside 0.2.0, if it was looked at, below)"
   desktop "$1-escape-cleared"
   # The keyboard step: what VoiceOver does, not what Return does.
   "$T/menubar" press "$PID" 0 2>"$T/press-error" || say "AXPress was refused: $(cat "$T/press-error")"

@@ -53,7 +53,7 @@ tick() {
 choose() { "$T/menubar" choose "$PID" "$1" 2>"$T/choose-error" || miss "picking $1: $(cat "$T/choose-error")"; sleep 1; }
 
 section "The old saved keys"
-old_keys() { # name, what
+old_keys() { # name, what, build, items
   local n
   fresh
   defaults write "$ID" statusItemNamesMigrated -bool true
@@ -191,8 +191,13 @@ section "The older build and Escape"
 fresh; install "$OLD"; run
 items_are 9-old-escape 5 "The older build"
 IFS=$'\t' read -r _ x y w h _ < <(tail -1 "$T/9-old-escape.tsv") # the rightmost: a widget, not the gear
-say "A click on its rightmost item opened: $(press 9-escape-old-first "$(centre "$x" "$w")" "$(centre "$y" "$h")")"
+opened=$(press 9-escape-old-first "$(centre "$x" "$w")" "$(centre "$y" "$h")")
+say "A click on its rightmost item opened: $opened"
 "$T/menubar" key 53 2>/dev/null || true
-say "Escape leaves, in the older build: $(after 9-escape-old)"
+left=$(after 9-escape-old)
+say "Escape leaves, in the older build: $left"
+# A miss only if the older build closes and this one does not.
+[[ $opened == nothing || $opened == "click refused"* || $left != nothing || $ESCAPE == nothing ]] ||
+  miss "Escape closes the older build's panel and not this one's"
 quit_app
 APP="$NEW"; EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"

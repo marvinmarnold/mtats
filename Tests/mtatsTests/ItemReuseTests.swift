@@ -151,8 +151,6 @@ final class ItemReuseTests: XCTestCase {
         func fromTheRight() -> [String] {
             RunLoop.main.run(until: Date().addingTimeInterval(1))
             let places = ids.map { (id: $0, x: controller.items["mtats.widget.\($0)"]?.item.button?.window?.frame.minX ?? -1) }
-            let keys = UserDefaults.standard.dictionaryRepresentation().filter { $0.key.hasPrefix("NSStatusItem ") && $0.key.contains("order-") || $0.key.contains("mtats.compact") }
-            print("ORDER: \(places.map(\.x)) \(keys.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })")
             return places.sorted { $0.x > $1.x }.map(\.id)
         }
         XCTAssertEqual(fromTheRight(), ids, "at the first showing")
