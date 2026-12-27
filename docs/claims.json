@@ -4,7 +4,7 @@
     { "id": "memory", "description": "Memory use, split into wired, active, inactive, compressed and free", "release": "0.1.0" },
     { "id": "gpu", "description": "GPU use", "release": "0.1.0" },
     { "id": "network", "description": "Download and upload rates, in total and for each interface", "release": "0.1.0" },
-    { "id": "public-ip", "description": "Your local and public IP address; the public IP lookup can be turned off in Settings", "release": "0.1.0" },
+    { "id": "public-ip", "description": "Your local and public IP address; the public IP lookup is off by default and can be turned on in Settings", "release": "0.1.0" },
     { "id": "updates", "description": "Updates through the app itself, with a check once a day that can be turned off in Settings", "release": "0.1.0" },
     { "id": "plugins", "description": "Third-party plugins, loaded from a folder after mtats has asked you and running with the app's privileges", "release": "0.1.0" },
     { "id": "compact", "description": "A compact layout, with all readings in one menu bar item", "release": "0.1.1" }
