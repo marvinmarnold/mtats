@@ -1,6 +1,6 @@
 # Phase 3, item 3: the status items
 
-Draft of 2026-12-26, amended after a first review, the experiments on the hosted Macs and a compiled sketch. It needs 1,604 lines, 4 over the limit ("Files and lines"). One experiment and four questions for session A are open.
+Draft of 2026-12-26, amended after a first review, the experiments on the hosted Macs and a compiled sketch. It needs 1,604 lines, 4 over the first limit of 1,600, so the limit is raised to 1,604 ("Files and lines"). One experiment and four questions for session A are open.
 
 Item 3 of `docs/plans/phase-3.md` rebuilds the status items. This page settles the design before anybody codes it: which items there are, the one panel and what closes it, the files and their lines, the tests, and what must be tried on a hosted Mac first. The phase page's decisions stand. The places where this page differs from it are listed under "Changes to the phase page".
 
@@ -89,7 +89,7 @@ The store's widgets, in the order the loader found them, less those switched off
 
 ## Files and lines
 
-Compiled, and counted with `Scripts/check-lines.sh`. "Now" is `main` at 03c8a58.
+Compiled, and counted with `Scripts/check-lines.sh`, plus one line that is not in the sketch (the removal of the stored "hidden"). "Now" is `main` at 03c8a58.
 
 | File | Now | After | What goes and what comes |
 |---|---|---|---|
@@ -98,7 +98,7 @@ Compiled, and counted with `Scripts/check-lines.sh`. "Now" is `main` at 03c8a58.
 | `StatusItemIdentity.swift` | 44 | 0 | Deleted, with `DisplaySettle` and `StatusItemMigration`. The names and their reason move to `BarLayout` |
 | `BarItem.swift` | 0 | 88 | `BarLayout` 17, `BarItem` 48, `GrowOnly` 14, `Observed` 5, the head 4 |
 | `Panel.swift` | 0 | 66 | `PanelPress` 12, `Panel` 50, the head 4 |
-| **Status item code** | **562** | **289** | **cap 285: the smaller of 290 and 1,600 less everything else** |
+| **Status item code** | **562** | **289** | **cap 289; it was 285, the smaller of 290 and 1,600 less everything else** |
 | `WidgetViews.swift` | 106 | 121 | The panel's frame with footer and scrolling; a section for each widget |
 | `SettingsView.swift` | 107 | 95 | The tabs and `DiagnosticsView` go; the picker, the help row, the words beside the lookup and the refused bundles come |
 | `SettingsStore.swift` | 66 | 66 | `compactMenuBar` becomes `Bool?` |
@@ -106,10 +106,10 @@ Compiled, and counted with `Scripts/check-lines.sh`. "Now" is `main` at 03c8a58.
 | `main.swift` | 97 | 96 | The call of the clean-up |
 | All other product code | 822 | 822 | Untouched |
 | **Everything else** | **1,313** | **1,315** | |
-| **Product code** | **1,875** | **1,604** | **limit 1,600: 4 over** |
+| **Product code** | **1,875** | **1,604** | **limit 1,604; 4 over the first 1,600** |
 
 - **The shortfall is 4 lines, so the limit of 0.3.0 becomes 1,604** and the cap 289, by the rule of `docs/plans/phase-3.md`. The 4 lines give the new compact item its place; without them the total is 1,600. One of them, the removal of the stored "hidden", is not in the compiled sketch. They stay, because the alternative is an update after which mtats may be out of sight. Nothing is squeezed to stay inside: no comment that records a platform fact goes.
-- **One pull request raises it before item 3 starts**, says so in its first line, and is agreed by someone other than this page's author. It changes every place that states 1,600:
+- **The pull request that carries this page raises it, before item 3 starts**, says so in its first line, and is agreed by someone other than this page's author. It changes every place that stated 1,600 as the limit:
   - `Scripts/check-lines.sh`: `RUNG=1600` for 0.3, which the preflight uses; and `Scripts/tests/test-check-lines.sh`: "rung for 0.3: 1600".
   - `CLAUDE.md`: the rungs under "Product code and its budget".
   - `docs/plans/phase-3.md`: the opening, "What goes, what stays, and the limit" (the limit and the cap), and "Done when".
@@ -169,7 +169,7 @@ A shell test shows the checker failing two recordings: a second click of 0.1.3, 
 The session script asks the new build: do you see mtats; one item or several; does a click open the panel; does a second click, a long one too, close it; does a click elsewhere; does Return open it. The questions about merging by itself and about which panel opened go. The questions under "Still to be tried" come in. The `look` mode has the phase page's four.
 
 ## Changes to the phase page
-Made there in the pull request that carries this page, once it is reviewed.
+Made there in the pull request that carries this page.
 - **Three choices, not two.** The phase page has compact by the rule or by request. A stored "no" now wins over the rule too.
 - **The second grep.** `Timer\(` also finds the 0.3 s of the quit, which came after that page was written. It becomes `grep -rnE 'repeats: true|makeTimerSource' Sources Plugins`, one line, the store's clock.
 - **The items are not kept.** "Items made once and then only shown or hidden" becomes "items made anew at each change of the layout". `ItemReuseTests.swift` is rewritten, so "still passes" becomes "passes".
