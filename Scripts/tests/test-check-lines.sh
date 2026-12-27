@@ -86,4 +86,11 @@ for args in "--release" "--release 0.2" "--release v0.2.999" "--fast"; do
   # shellcheck disable=SC2086  # intentional word splitting
   refuses usage $args
 done
+
+# The agents plugin has a number of its own and adds nothing to the app's count.
+number 1900
+mkdir -p Sources/AgentsCore Plugins/AgentsWidget; seq 700 >Sources/AgentsCore/A.swift; seq 50 >Plugins/AgentsWidget/Info.plist
+echo 750 >Scripts/line-ceiling-agents.txt
+passes "agents plugin: 750 lines, ceiling 750, room 0"
+echo more >>Sources/AgentsCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-agents.txt"
 exit 0

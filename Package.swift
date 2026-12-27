@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "RAMWidget", type: .dynamic, targets: ["RAMWidget"]),
         .library(name: "NetworkWidget", type: .dynamic, targets: ["NetworkWidget"]),
         .library(name: "GPUWidget", type: .dynamic, targets: ["GPUWidget"]),
+        .library(name: "AgentsWidget", type: .dynamic, targets: ["AgentsWidget"]),
         .executable(name: "mtats", targets: ["mtats"]),
     ],
     dependencies: [.package(path: "Sources/MTatsPluginKit")],
@@ -28,6 +29,9 @@ let package = Package(
         .target(name: "GPUCore", dependencies: [kit]),
         .testTarget(name: "GPUCoreTests", dependencies: ["GPUCore"]),
         .target(name: "GPUWidget", dependencies: ["GPUCore", kit], path: "Plugins/GPUWidget", exclude: ["Info.plist"]),
+        .target(name: "AgentsCore", dependencies: [kit]),
+        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore"]),
+        .target(name: "AgentsWidget", dependencies: ["AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
         .binaryTarget(
             name: "Sparkle",
             url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
