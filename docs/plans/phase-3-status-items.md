@@ -1,6 +1,6 @@
 # Phase 3, item 3: the status items
 
-Draft of 2026-12-26, amended after a first review, the experiments on the hosted Macs and a compiled sketch. It needs 1,603 lines, 3 over the limit ("Files and lines"). One experiment and four questions for session A are open.
+Draft of 2026-12-26, amended after a first review, the experiments on the hosted Macs and a compiled sketch. It needs 1,604 lines, 4 over the limit ("Files and lines"). One experiment and four questions for session A are open.
 
 Item 3 of `docs/plans/phase-3.md` rebuilds the status items. This page settles the design before anybody codes it: which items there are, the one panel and what closes it, the files and their lines, the tests, and what must be tried on a hosted Mac first. The phase page's decisions stand. The places where this page differs from it are listed under "Changes to the phase page".
 
@@ -53,6 +53,7 @@ The store's widgets, in the order the loader found them, less those switched off
 - With no item on the bar and no change under way, as at launch, the items are made at once.
 - **Its price: for about a third of a second the bar stands without mtats' items**, also when one widget is switched on or off. Accepted: it happens only when a person changes a setting or the displays change.
 - **A new compact item takes the rightmost place.** If it has no saved place of its own, it is given that of the rightmost separate item, the smallest number, just before it is made. It appeared there in 13 of 13 rounds on both images, and at the left end without it ([run 2](https://github.com/marvinmarnold/mtats/actions/runs/52006973772)). Without this, mtats could vanish behind the notch at the update to 0.3.0. If nobody ever dragged an item, there is no place to give.
+- **What 0.2 stored must go first.** 0.2.0 hides the compact item while the items are separate, and macOS keeps that as `NSStatusItem VisibleCC mtats.compact` false on both images. An item named under it loses the place it was just given. So before the items are made, one line removes `NSStatusItem Visible mtats.compact` and `NSStatusItem VisibleCC mtats.compact`. `isVisible = true` comes too late: the place is deleted as the item gets its name ([run 5](https://github.com/marvinmarnold/mtats/actions/runs/52026503544)).
 - `GrowOnly`, a small SwiftUI layout, keeps each label as wide as it has ever been, so a label that grows moves its neighbours once and not at every figure.
 - Length and frame are written only when they differ. A tick that changes one label redraws that label alone.
 
@@ -92,12 +93,12 @@ Compiled, and counted with `Scripts/check-lines.sh`. "Now" is `main` at 03c8a58.
 
 | File | Now | After | What goes and what comes |
 |---|---|---|---|
-| `StatusBarController.swift` | 454 | 134 | Goes: `Slot`, both layout paths, the gear, `combinedClicked`, auto-collapse, the 3 s timer, the display wait, `PanelClicks`, `PopoverShower`, the second call of `present`. Stays: the quit, the Settings window. Comes: `layOut`, `makeItems`, `takeDown`, the panel's content |
+| `StatusBarController.swift` | 454 | 135 | Goes: `Slot`, both layout paths, the gear, `combinedClicked`, auto-collapse, the 3 s timer, the display wait, `PanelClicks`, `PopoverShower`, the second call of `present`. Stays: the quit, the Settings window. Comes: `layOut`, `makeItems`, `takeDown`, the panel's content |
 | `MenuBarFit.swift` | 64 | 0 | Deleted, with `HiddenDebounce` and `SettingsPlacement`. The reason for the compact layout moves to `BarLayout` |
 | `StatusItemIdentity.swift` | 44 | 0 | Deleted, with `DisplaySettle` and `StatusItemMigration`. The names and their reason move to `BarLayout` |
 | `BarItem.swift` | 0 | 88 | `BarLayout` 17, `BarItem` 48, `GrowOnly` 14, `Observed` 5, the head 4 |
 | `Panel.swift` | 0 | 66 | `PanelPress` 12, `Panel` 50, the head 4 |
-| **Status item code** | **562** | **288** | **cap 285: the smaller of 290 and 1,600 less everything else** |
+| **Status item code** | **562** | **289** | **cap 285: the smaller of 290 and 1,600 less everything else** |
 | `WidgetViews.swift` | 106 | 121 | The panel's frame with footer and scrolling; a section for each widget |
 | `SettingsView.swift` | 107 | 95 | The tabs and `DiagnosticsView` go; the picker, the help row, the words beside the lookup and the refused bundles come |
 | `SettingsStore.swift` | 66 | 66 | `compactMenuBar` becomes `Bool?` |
@@ -105,14 +106,14 @@ Compiled, and counted with `Scripts/check-lines.sh`. "Now" is `main` at 03c8a58.
 | `main.swift` | 97 | 96 | The call of the clean-up |
 | All other product code | 822 | 822 | Untouched |
 | **Everything else** | **1,313** | **1,315** | |
-| **Product code** | **1,875** | **1,603** | **limit 1,600: 3 over** |
+| **Product code** | **1,875** | **1,604** | **limit 1,600: 4 over** |
 
-- **The shortfall is 3 lines, so the limit of 0.3.0 becomes 1,603** and the cap 288, by the rule of `docs/plans/phase-3.md`. The 3 lines give the new compact item its place; without them the total is 1,600. They stay, because the alternative is an update after which mtats may be out of sight. Nothing is squeezed to stay inside: no comment that records a platform fact goes.
+- **The shortfall is 4 lines, so the limit of 0.3.0 becomes 1,604** and the cap 289, by the rule of `docs/plans/phase-3.md`. The 4 lines give the new compact item its place; without them the total is 1,600. One of them, the removal of the stored "hidden", is not in the compiled sketch. They stay, because the alternative is an update after which mtats may be out of sight. Nothing is squeezed to stay inside: no comment that records a platform fact goes.
 - **One pull request raises it before item 3 starts**, says so in its first line, and is agreed by someone other than this page's author. It changes every place that states 1,600:
   - `Scripts/check-lines.sh`: `RUNG=1600` for 0.3, which the preflight uses; and `Scripts/tests/test-check-lines.sh`: "rung for 0.3: 1600".
   - `CLAUDE.md`: the rungs under "Product code and its budget".
   - `docs/plans/phase-3.md`: the opening, "What goes, what stays, and the limit" (the limit and the cap), and "Done when".
-  - Not `Scripts/line-ceiling.txt`: item 3's own pull request lowers that, to 1,603.
+  - Not `Scripts/line-ceiling.txt`: item 3's own pull request lowers that, to 1,604.
 - **What could still add lines**: 16 if the old keys hide an item (the clean-up stays). Then this page states the new shortfall first.
 
 ## Still to be tried
@@ -120,7 +121,7 @@ The runs linked above were on hosted macOS 26.7.3 and 27.0.1, with one display, 
 
 **Before item 3 starts: the old keys**, on both hosted images. Stable 0.2.0, before its first start: `statusItemNamesMigrated` true, and both `NSStatusItem Visible Item-N` and `NSStatusItem VisibleCC Item-N` false for N from 0 to 5. The clean-up then does not run. Pass: every item is drawn, and the clean-up goes: each item has a name and is told to be visible when it is made. If not, it stays.
 
-**Session A, on a real Mac:**
+**Session A, on a real Mac.** For the notch and the picker the app is started without the `-compactMenuBar` launch argument:
 - **The Menu Bar pane.** Does the button open it, and is there a list of apps with mtats in it? Only then may the help row name a switch.
 - **A notch.** "Automatic" gives one item, in sight, at the first start and after a change of the picker.
 - **A mirrored display**, if one is at hand: macOS then names one display, and which one decides "Automatic".
@@ -129,19 +130,19 @@ The runs linked above were on hosted macOS 26.7.3 and 27.0.1, with one display, 
 If session A was run before the candidate that carries item 3, the last three are asked with the founder's look.
 
 ## Order of commits
-0. Before item 3 starts: the old keys are tried, and the limit is raised.
+0. Before item 3 starts: the old keys are tried, and the limit is raised. Neither this page's pull request nor the limit pull request merges before the tag `v0.2.0` exists: a stable release may differ from its newest candidate only under `Releases/`, so `Scripts/stable-guard.sh` would refuse the tag.
 1. `BarLayout` and `PanelPress` with their tests; nothing uses them yet.
 2. The store's `panel(isOpen:)`; `Panel`; the panel's frame, sections and footer. Both old layouts open the one panel. `PopoverShower` and `PanelClicks` go.
 3. `BarItem` and `layOut`. The gear, auto-collapse and the two helper files go.
 4. Settings: the picker, the help row, the refused bundles. The Diagnostics tab goes.
 5. The look, its checker and the session script.
-6. A new ADR: one panel, one path for both layouts, and nothing asks whether an item is seen. `CONTEXT.md` gains "Panel" and "Layout" and says that the host draws one panel. `CLAUDE.md`, "Not building", speaks of the deleted code in the past. `docs/budgets.md`: row 15 says "panel open" and not "Network panel open"; a probe run in normal layout has 4 items and not 5. The line ceiling goes down to 1,603.
+6. A new ADR: one panel, one path for both layouts, and nothing asks whether an item is seen. `CONTEXT.md` gains "Panel" and "Layout" and says that the host draws one panel. `CLAUDE.md`, "Not building", speaks of the deleted code in the past. `docs/budgets.md`: row 15 says "panel open" and not "Network panel open"; a probe run in normal layout has 4 items and not 5. The line ceiling goes down to 1,604.
 
 Each commit builds and passes its tests; the ceiling moves with the last. After stable 0.3.0 the site changes: the menu bar picture with the gear and its words, the four dropdown pictures and the Settings picture, and all their alt texts.
 
 ## Tests
 - **`BarLayout`.** No choice: compact for one display with a notch; separate for one without, for two displays of which one has a notch, and for none. Each of the two choices wins over every display. The names are compared with literal texts, since a changed name loses everybody's place. No widgets give no item, in both layouts.
-- **`PanelPress`.** Nothing ever closed: open. Open: close. Closed 5 ms ago: nothing. Closed 0.25 s ago: open. Closed 0.3 s ago with the fading still running: open. The last case has a test on `Panel` too. It asserts that the first popover was shown, that it is still shown (`isShown`) at the second press, and that the second popover is another one and is shown. Where the first is already gone, with Reduce Motion on, the test is skipped and says so; it never passes. It puts a panel on the screen, so it runs only when asked, like the wiring test, and the look runs it as step 3.
+- **`PanelPress`.** Nothing ever closed: open. Open: close. Closed 5 ms ago: nothing. Closed 0.25 s ago: open. Closed 0.3 s ago with the fading still running: open. The last case has a test on `Panel` too. It asserts that the first popover was shown, that it is still shown (`isShown`) at the second press, and that the second popover is another one and is shown. Where the first is already gone, with Reduce Motion on, the test is skipped and says so; it never passes. It puts a panel on the screen, so it runs only when asked, like the wiring test, and the look runs it as step 3. Before the item-3 pull request the build machine records one pass of it that did not skip, and that pull request's body records the pass. If none can be had, the pure `PanelPress` case and step 3 of the look are the proof.
 - **The store.** `panel(isOpen:)` calls each switched-on widget once and no other; a closing calls none; no rows are written while it is closed. The fetch tests stay with the new call.
 - **The items** (`ItemReuseTests.swift`, rewritten, since items are no longer kept). A start in compact makes one item at once. No item stands during the wait. In list order from the right: at the first showing, after compact and back, after two changes in one turn, after a change during the wait. A saved place deleted during a change is back after 0.3 s (the test plays macOS's part, as the quit test does), also when a second change or a quit comes 0.1 s after the first. A quit during the wait brings nothing back. A new compact item takes the smallest saved place, and later keeps its own.
 - **The setting.** With the old key `combineMenuBarItems` true and no new one: compact. Then "Automatic" is chosen: no value, also in a new store on the same preferences.
@@ -160,8 +161,8 @@ The steps, in both layouts and on both images:
 5. **The keyboard step is `AXPress` on the item.** Posted Control-F8 and arrows would first have to count their way through other apps' items. It is what VoiceOver does, not what Return does: so each look records "Return not proven", and session A's hand answers it.
 6. Opening the app again shows Settings. The help row's button opens the pane "Menu Bar", known by the window's title.
 7. The old keys, as in the open experiment, once. The twelve quits stay as they are.
-8. **The upgrade from 0.2.0**, before session A meets it. Twice: with one widget off and compact on, and with compact switched on and off again. After the update, and after each choice of the picker, every item that should be there is drawn. In the second case macOS holds the compact item as hidden and may delete the place it is given: where it appears is recorded.
-9. **The places, in the running app.** An order is written before the start. The picker in the open Settings window is set through accessibility (`menubar choose`, new): "One item for all", then "One item for each". The order is read 1 s after each choice, then again after a quit and a start. Once more with no order written. Then over a start: "One item for all", quit, start, "One item for each", read. One widget off and on again, read.
+8. **The upgrade from 0.2.0**, before session A meets it. Twice: with one widget off and compact on, and with compact switched on and off again. After the update, and after each choice of the picker, every item that should be there is drawn. The second case starts with a dragged order: places are written for mtats' items and, on both sides of them, for two marker items of a helper app. There 0.2.0 leaves the compact item stored as hidden. Pass, after "One item for all" is chosen: the compact item stands between the markers, right of the left one, and is there again after a quit and a start.
+9. **The places, in the running app.** The app is started without the `-compactMenuBar` launch argument, which would override what the picker writes. An order is written before the start. The picker in the open Settings window is set through accessibility (`menubar choose`, new): "One item for all", then "One item for each". The order is read 1 s after each choice, then again after a quit and a start. Once more with no order written. Then over a start: "One item for all", quit, start, "One item for each", read. One widget off and on again, read.
 
 A shell test shows the checker failing two recordings: a second click of 0.1.3, and a panel without one widget's rows.
 
@@ -173,12 +174,18 @@ Made there in the pull request that carries this page, once it is reviewed.
 - **The second grep.** `Timer\(` also finds the 0.3 s of the quit, which came after that page was written. It becomes `grep -rnE 'repeats: true|makeTimerSource' Sources Plugins`, one line, the store's clock.
 - **The items are not kept.** "Items made once and then only shown or hidden" becomes "items made anew at each change of the layout". `ItemReuseTests.swift` is rewritten, so "still passes" becomes "passes".
 - **The help row** promises neither a switch nor a list of apps until session A has seen them.
-- **The figures.** 0.2.0 ended at 1,875 lines, 562 of them status item code. The limit is 1,603 and the cap 288.
+- **When it merges.** This page's pull request and the limit pull request wait for the tag `v0.2.0` (see "Order of commits", step 0).
+- **The press during the closing.** The phase page asks a unit test for it. That test skips with Reduce Motion on, so the proof is one recorded run on the build machine that did not skip, or else the pure case and step 3 of the look (see "Tests").
+- **The figures.** 0.2.0 ended at 1,875 lines (`main` at 03c8a58), 562 of them status item code. The limit is 1,604 and the cap 289.
 
 ## What can go wrong
 - **Everybody with a notch and no choice stored sees their separate items become one** at the first start of 0.3.0. It is the phase's rule. The notes say it in their first lines, with the way back. The notes also say that the panel of any item now asks for the public IP.
 - **With two displays the panel shows on the wrong one.** The hosted Macs have one. Session A has a second one; the panel's place follows the item's button, as today.
 - **`GrowOnly` or the one hosting view draws a point differently**, or costs `WindowServer` more in compact layout, where four views become one. The pull request shows the label pictures of every golden case before and after, and the probe's comparison with the baseline decides. The way back is one hosting view for each label, about 15 lines, so then the limit's rule applies.
+- **The compact item arrives at the left end after an update**, where a notch can hide it. A stand-in that stored a hidden item as 0.2.0 does, then changed to compact and gave it the rightmost place, put it left of everything in 10 of 10 rounds on each image. With the two stored keys removed just before the item was made, it stood between the markers in 10 of 10, also after the next start ([run 5](https://github.com/marvinmarnold/mtats/actions/runs/52026503544)). The line is in the design, and the second upgrade case of the look holds it.
+- **Changes and quits close together** were tried: two changes 0.1 s apart, and a change followed by a quit 0.1 s later and then a start, from separate and from compact. Order right and all places kept, 10 of 10 each on both images (same run).
+- **The 0.3 s wait is itself a risk**: if a Mac needs longer to let the items go, places are lost, and the way back is a longer wait.
+- **A press on an item that is out of sight still starts the public IP lookup**, though no panel appears: the store hears of the opening before `show` finds nothing to hang it on.
 - **The one compact item can still arrive out of sight**, behind the notch, for a person who never dragged an item: there is no place to give it. Then the notes' way back holds: open mtats again, which shows Settings, and choose "One item for each".
 - **Displays that change several times in a few seconds** switch the layout back and forth, and the items are gone until 0.3 s after the last change. The places are kept. If the look or the founder finds that disturbing, a wait before the change is added then, not before.
 - **The 0.25 s are too short on a slow Mac**: the second click opens the panel again, as in 0.1.3. The constant then goes up, to at most 0.5 s.
