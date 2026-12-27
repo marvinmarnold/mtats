@@ -81,12 +81,6 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
                 <p class="meta">{mb} MB · macOS {minOS} or later · {date}</p>
                 <p class="trust">Signed with a Developer ID and notarized by Apple, so macOS opens it without any Gatekeeper workaround.</p>
                 <p class="trust"><a class="tap" href={releaseURL}>Also on GitHub Releases</a></p>
-                <details class="verify">
-                  <summary>Verify the download</summary>
-                  <p>Run this in Terminal and compare the output with the checksum below.</p>
-                  <pre><code>shasum -a 256 ~/Downloads/mtats-{latest.version}.dmg</code></pre>
-                  <code class="sha">{latest.sha256}</code>
-                </details>
               </>
             ) : (
               <>
@@ -152,6 +146,14 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
         </ol>
         <p>mtats lives in the menu bar and has no Dock icon. Updates arrive through the app itself: Settings → Check for Updates…, or automatically once a day.</p>
         <p>To remove mtats, quit it and move it to the Trash.</p>
+        {latest && (
+          <details class="verify">
+            <summary>Verify the download</summary>
+            <p>Run this in Terminal and compare the output with the checksum below.</p>
+            <pre><code>shasum -a 256 ~/Downloads/mtats-{latest.version}.dmg</code></pre>
+            <code class="sha">{latest.sha256}</code>
+          </details>
+        )}
       </section>
     </main>
     <footer>
@@ -161,8 +163,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
       <span aria-hidden="true">·</span>
       <a href={`${repo}/releases`}>Releases</a>
       {latest && <><span aria-hidden="true">·</span><span>Current version {latest.version}</span></>}
-      <span aria-hidden="true">·</span>
-      <span>© {year} The mtats contributors</span>
+      <span class="copy">© {year} The mtats contributors</span>
     </footer>
   </body>
 </html>

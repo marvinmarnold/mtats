@@ -9,7 +9,7 @@ const cores = [22, 9, 31, 6, 14, 4, 11, 3];
     <dl class="readings">
       <div>
         <dt>CPU</dt>
-        <dd><b>12%</b><span class="cores" aria-hidden="true">{cores.map((c) => <i style={`height:${c * 3}%`}></i>)}</span><small>each core</small></dd>
+        <dd><b>12%</b><svg class="cores" viewBox="0 0 80 100" preserveAspectRatio="none" aria-hidden="true">{cores.map((c, i) => <rect x={i * 10} y={100 - c * 3} width="9" height={c * 3} />)}</svg><small>each core</small></dd>
       </div>
       <div>
         <dt>Memory</dt>

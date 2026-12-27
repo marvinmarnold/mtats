@@ -103,22 +103,27 @@ p:last-child { margin-block-end: 0; }
 .readings b { display: block; font: 700 clamp(1.25rem, 1rem + 1.4vw, 2.25rem)/1.25 var(--mono); letter-spacing: -.04em; white-space: nowrap; }
 .readings b.rate { font-size: clamp(1rem, .85rem + .6vw, 1.375rem); line-height: 1.6; }
 .readings small { display: block; margin-block-start: var(--s-2); color: var(--muted); font-size: .8125rem; line-height: 1.35; }
-.cores { display: flex; align-items: flex-end; gap: 3px; height: 2rem; margin-block-start: var(--s-2); }
-.cores i { flex: 1; background: var(--muted); }
+.cores { display: block; width: 100%; height: 2rem; margin-block-start: var(--s-2); fill: var(--muted); }
 .meter { display: flex; height: .75rem; margin-block-start: var(--s-2); background: var(--border); }
 .meter i { background: var(--muted); }
 .meter i:nth-child(1) { background: var(--text); }
 .meter i:nth-child(3) { opacity: .5; }
 .drawing figcaption, #menubar figcaption { margin-block-start: var(--s-3); color: var(--muted); font-size: .9375rem; }
 #menubar figure { margin: 0; }
-#menubar img { margin-inline: auto; border-radius: 4px; }
-#menubar figcaption { text-align: center; }
+#menubar img { border-radius: 4px; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: var(--s-4) 0; border-block-start: 1px solid var(--text); text-align: start; vertical-align: top; }
 th { width: 30%; padding-inline-end: var(--s-4); font-weight: 750; }
 td { color: var(--muted); }
 .links { display: flex; flex-wrap: wrap; column-gap: var(--s-6); }
+/* The lower sections and the footer start at the hero's left edge; the measure holds lines near 70 characters. */
+.home main > section, .home footer { max-width: var(--wide); }
+.home main > section > * { max-width: 34rem; }
+.home main > section > .screens { max-width: none; }
+.home main > section > table { max-width: 44rem; }
+.trust { max-width: 34rem; }
+.copy { flex-basis: 100%; }
 
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
