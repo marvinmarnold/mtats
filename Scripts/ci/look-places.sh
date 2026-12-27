@@ -137,6 +137,7 @@ install "$OLD"
 run
 settings_open 8b-old; tick 8b-old "Compact menu bar"; settings_open 8b-old2; tick 8b-old2 "Compact menu bar"
 shot 8b-old-after; quit_app
+places # macOS forgets the places of items that 0.2.0 hid: the dragged order is what stands at the update
 markers_start
 install "$NEW"
 run; items_are 8b-new 4 "After the update"
