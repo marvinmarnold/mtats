@@ -6,6 +6,7 @@
 //   menubar click <x> <y> <pid> [<ms>]   one left click (points, origin top left), the button held 80 ms or <ms>, then
 //                             what the app's panels did until 1.5 s after the release
 //   menubar press <pid> <n>   the accessibility press on the app's n-th status item (from 0), as VoiceOver does it
+//   menubar choose <pid> <title>   picks an entry of the pop-up button in the app's open windows (the layout picker)
 //   menubar quit <pid>        asks the app to quit, as the Dock would
 // It never asks for a permission: what is not already granted is reported and left out.
 import AppKit
@@ -110,6 +111,30 @@ func press(_ pid: pid_t, _ index: Int) {
     guard error == .success else { fail("the press was refused: \(error.rawValue)") }
 }
 
+/// The first element of a role below `element`, the element itself counted.
+func find(_ element: AXUIElement, role: String, depth: Int = 0) -> AXUIElement? {
+    if attribute(element, kAXRoleAttribute) as? String == role { return element }
+    guard depth < 12, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return nil }
+    return children.lazy.compactMap { find($0, role: role, depth: depth + 1) }.first
+}
+
+func choose(_ pid: pid_t, _ title: String) {
+    guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 5)
+    let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    guard let button = windows.lazy.compactMap({ find($0, role: kAXPopUpButtonRole) }).first else { fail("no pop-up button in \(windows.count) windows") }
+    guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { fail("the pop-up button did not open") }
+    for _ in 0..<40 {
+        usleep(50_000)
+        guard let menu = find(button, role: kAXMenuRole),
+              let entry = (attribute(menu, kAXChildrenAttribute) as? [AXUIElement])?.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) else { continue }
+        guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else { fail("the entry was refused") }
+        return
+    }
+    fail("no entry \(title) in the pop-up button")
+}
+
 func items(_ pid: pid_t) {
     guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
     let app = AXUIElementCreateApplication(pid)
@@ -159,6 +184,7 @@ func quit(_ pid: pid_t) {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
+if args.first == "choose", args.count == 3, let pid = pid_t(args[1]) { choose(pid, args[2]); exit(0) }
 switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("windows", _): windows()
@@ -166,5 +192,5 @@ case ("items", let n) where n.count == 1: items(pid_t(n[0]))
 case ("click", let n) where n.count == 3 || n.count == 4: click(n[0], n[1], pid_t(n[2]), hold: n.count == 4 ? Int(n[3]) : 80)
 case ("press", let n) where n.count == 2: press(pid_t(n[0]), Int(n[1]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> [ms] | press <pid> <n> | quit <pid>")
+default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> [ms] | press <pid> <n> | choose <pid> <title> | quit <pid>")
 }
