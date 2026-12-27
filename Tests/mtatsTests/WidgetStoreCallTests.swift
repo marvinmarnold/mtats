@@ -68,16 +68,17 @@ final class WidgetStoreCallTests: XCTestCase {
         XCTAssertEqual(state.held?.arrived, fixture.now - 1, "nil is nothing new")
     }
 
-    func test_openingAPanel_callsThatWidgetAloneOnce_withPanelOpened() {
-        let fixture = StoreFixture(self), a = CountingWidget("a"), b = CountingWidget("b", .pushed)
-        _ = fixture.store.add(a)
-        _ = fixture.store.add(b)
+    func test_openingThePanel_callsEachSwitchedOnWidgetOnce_andClosingCallsNone() {
+        let fixture = StoreFixture(self), a = CountingWidget("a"), b = CountingWidget("b", .pushed), off = CountingWidget("off")
+        fixture.settings.setEnabled(false, widgetID: "off")
+        for widget in [a, b, off] { _ = fixture.store.add(widget) }
         fixture.now = Date(timeIntervalSinceReferenceDate: 100)
-        fixture.store.panel("b", isOpen: true)
-        XCTAssertEqual(a.calls.count, 1)
+        fixture.store.panel(isOpen: true)
+        XCTAssertEqual(a.calls.map(\.reason), [.tick, .panelOpened])
         XCTAssertEqual(b.calls.map(\.reason), [.panelOpened])
         XCTAssertEqual(b.calls.first?.now, fixture.now)
-        fixture.store.panel("b", isOpen: false)
-        XCTAssertEqual(b.calls.count, 1)
+        XCTAssertEqual(off.calls.count, 0)
+        fixture.store.panel(isOpen: false)
+        XCTAssertEqual([a.calls.count, b.calls.count, off.calls.count], [2, 1, 0])
     }
 }

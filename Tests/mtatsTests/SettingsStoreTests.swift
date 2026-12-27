@@ -86,18 +86,23 @@ final class SettingsStoreTests: XCTestCase {
 }
 
 final class CompactMenuBarSettingTests: XCTestCase {
-    func test_compactMenuBar_defaultsOff_andPersists() {
+    func test_compactMenuBar_hasNoChoiceUntilMade_andPersistsBoth() {
         let defaults = temporaryDefaults()
         let store = SettingsStore(defaults: defaults)
-        XCTAssertFalse(store.compactMenuBar)
-        store.compactMenuBar = true
-        XCTAssertTrue(SettingsStore(defaults: defaults).compactMenuBar)
+        XCTAssertNil(store.compactMenuBar)
+        for choice in [true, false] {
+            store.compactMenuBar = choice
+            XCTAssertEqual(SettingsStore(defaults: defaults).compactMenuBar, choice)
+        }
     }
 
     // Beta testers who turned on rc.1/rc.2's "Combine" toggle keep their choice.
-    func test_compactMenuBar_honoursTheEarlierCombineSetting() {
+    func test_compactMenuBar_honoursTheEarlierCombineSetting_untilAutomaticIsChosen() {
         let defaults = temporaryDefaults()
         defaults.set(true, forKey: "combineMenuBarItems")
-        XCTAssertTrue(SettingsStore(defaults: defaults).compactMenuBar)
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.compactMenuBar, true)
+        store.compactMenuBar = nil
+        XCTAssertNil(SettingsStore(defaults: defaults).compactMenuBar)
     }
 }

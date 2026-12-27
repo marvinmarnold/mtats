@@ -11,6 +11,10 @@ export PYTHONDONTWRITEBYTECODE=1
 # is <got> <wanted>. A bare [[ ]] would not do: in the bash 3.2 of macOS a false one does not stop a `set -e` script.
 is() { [[ "$1" == "$2" ]] || { printf 'test-look.sh:%s: got:\n%s\nwanted:\n%s\n' "${BASH_LINENO[0]}" "$1" "$2" >&2; exit 1; }; }
 
+# look-places.sh runs only on a hosted Mac with an older build: at least it has to parse.
+bash -n Scripts/ci/look.sh
+bash -n Scripts/ci/look-places.sh
+
 # Rates come from running totals: 60 ms in 10 s is 6 ms/s, whatever happened in between.
 HEAD=t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb
 row() { echo "$1,$2,1,$3,$4,0,20"; }
@@ -120,6 +124,23 @@ cat >"$T/ax.json" <<'J'
 J
 is "$($PY Scripts/ci/look.py panel "$T/ax.json")" "CPU / Total  31% (286 x 203 at 1, 2); no text read (360 x 390 at 5, 6)"
 
+# The check that fails a look: the panel is known by its content.
+panel_of() { # <file> <text>...
+  $PY -c 'import json, sys
+json.dump({"panels": [{"frame": {"x": 1, "y": 2, "w": 286, "h": 203}, "content": {"children": [{"value": t} for t in sys.argv[2:]]}}]}, open(sys.argv[1], "w"))' "$@"
+}
+check() { $PY Scripts/ci/look.py check "$@" 2>&1 || true; }
+FOOT=("Settings…" "Check for Updates…" "Quit")
+panel_of "$T/panel.json" CPU Total Memory Used "${FOOT[@]}"
+is "$(check open "$T/panel.json" CPU Memory)" ok
+# The second click of 0.1.3: the panel is still there.
+is "$(check closed "$T/panel.json" | cut -c1-11)" "MISS: open:"
+panel_of "$T/panel.json" CPU Total Memory "${FOOT[@]}" # one widget without its rows
+is "$(check open "$T/panel.json" CPU Memory)" "MISS: no Memory with a row"
+echo '{"panels": []}' >"$T/panel.json"
+is "$(check closed "$T/panel.json")" ok
+is "$(check open "$T/panel.json" CPU | cut -c1-30)" "MISS: no panel with the footer"
+
 # What a second click did: the windows before the press and after each change, with the release in between.
 answer() { printf '%s\n' "click at x 20, y 15" "$@" >"$T/timeline.txt"; $PY Scripts/ci/look.py answer "$T/timeline.txt"; }
 OPEN="before the press: 40 1.0"
@@ -146,13 +167,13 @@ is "$(look CI= RUNNING=none | grep -c 'runs in CI only$')" 1
 is "$(look CI=true RUNNING=com.mtats.look-test | grep -c 'com.mtats.look-test is already running')" 1
 is "$(look CI=true RUNNING=none)" "got to the compiler"
 
-# A whole look with stand-ins for everything that reads or changes the system. The app in it has an item and a gear
-# that is off the screen, opens a socket, has a name longer than nine letters, and does what 0.1.3 does: with Reduce
-# Motion on, a second click ends with the panel open again.
+# A whole look with stand-ins for everything that reads or changes the system. The app in it has four items, or one in
+# compact layout, a panel and a Settings window, opens a socket and has a name longer than nine letters. With BUG=yes
+# a second click leaves the panel open, as in 0.1.3.
 mkdir -p "$T/sys" "$T/home" "$T/Long.app/Contents/MacOS"
 sed 's/>fake</>fake-with-a-long-name</' "$T/Fake.app/Contents/Info.plist" >"$T/Long.app/Contents/Info.plist"
 bar "$T/without.bmp" 90
-bar "$T/with.bmp" 90 15
+bar "$T/with.bmp" 90 12 32 52 72
 cat >"$T/sys/any" <<'S'
 #!/bin/sh
 last() { for last; do :; done; echo "$last"; }
@@ -164,64 +185,70 @@ case $name in
   sips) case $6 in *not-running* | *after-quit*) cp "$NOW/../without.bmp" "$6" ;; *) cp "$NOW/../with.bmp" "$6" ;; esac ;;
   sudo) { echo t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb; echo 0,WindowServer,1,0,0,0,20; echo 10,WindowServer,1,50,5,0,20; } >"$5" ;;
   lsof) case "$*" in *"+c 0"*) n=fake-with-a-long-name ;; *) n=fake-with ;; esac; case "$*" in *-i*) echo "$n 1 me 3u IPv4 TCP" ;; esac ;;
+  open) case "$*" in *--args*) ;; *) echo settings >"$NOW/open" ;; esac ;;
   defaults) echo "$*" >>"$NOW/defaults"; [ "$2$REFUSE" != com.apple.universalaccessyes ] || exit 1; echo "$5" >"$NOW/$3" ;;
   killall | osascript | launchctl) echo "$name: no stand-in changes the system" >&2; exit 1 ;;
   menubar)
     open=$(cat "$NOW/open")
+    node() { echo "{\"title\": \"$1\", \"frame\": {\"x\": $2, \"y\": $3, \"w\": 10, \"h\": 10}}"; }
     case $1 in
       system) echo "{\"screens\": [{\"frame\": {\"x\": 0, \"y\": 0, \"w\": 100, \"h\": 80}, \"menuBarHeight\": 20}], \"reduceMotion\": $(cat "$NOW/reduceMotion")}" ;;
-      windows) echo '[]' ;;
+      windows) echo '[{"owner": "System Settings", "name": "Menu Bar", "onScreen": true, "layer": 0, "pid": 1, "frame": {"x": 0, "y": 30, "w": 90, "h": 40}}]' ;;
       items)
-        if [ "$open" = none ]; then panels=; else panels='{"frame": {"x": 1, "y": 26, "w": 90, "h": 70}, "content": {"value": "CPU"}}'; fi
-        if [ "$(cat "$NOW/compactMenuBar")" = true ]; then gear=; else gear=', {"title": "⚙", "frame": {"x": -60, "y": 0, "w": 24, "h": 20}}'; fi
-        echo "{\"error\": 0, \"items\": [{\"frame\": {\"x\": 10, \"y\": 0, \"w\": 40, \"h\": 20}}$gear], \"panels\": [$panels]}" ;;
+        case $open in
+          none) panels= ;;
+          settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Launch at login' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
+          *) rows=; for w in CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
+             panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$rows$(node 'Settings…' 40 60), $(node 'Check for Updates…' 50 60), $(node Quit 70 60)]}}" ;;
+        esac
+        if [ "$(cat "$NOW/compactMenuBar")" = true ]; then xs="10"; w=70; else xs="10 30 50 70"; w=16; fi
+        items=; for x in $xs; do items="$items{\"frame\": {\"x\": $x, \"y\": 0, \"w\": $w, \"h\": 20}},"; done
+        echo "{\"error\": 0, \"items\": [${items%,}], \"panels\": [$panels]}" ;;
       click)
         echo "$2 $3" >>"$NOW/clicks"
-        echo "click at x $2, y $3"; echo "before the press: $open"; echo "20: none"; echo "80: button released"
-        if [ "$3" -gt 20 ]; then now=none; elif [ "$open" = none ] || [ "$(cat "$NOW/reduceMotion")" = true ]; then now="7 1.0"; else now=none; fi
-        echo "120: $now"; echo "$now" >"$NOW/open" ;;
-      quit) echo none >"$NOW/open" ;;
+        [ $# -lt 7 ] || open=none
+        echo "click at x $2, y $3"; echo "before the press: $open"; echo "80: button released"
+        if [ "$3" -gt 20 ]; then case "$2 $3" in "45 65") now=settings ;; "65 35") now=$open ;; *) now=none ;; esac
+        elif [ "$open" != panel ] || [ "$BUG" = yes ]; then now=panel; else now=none; fi
+        case $now in panel) echo "120: 7 1.0" ;; *) echo "120: $now" ;; esac
+        echo "$now" >"$NOW/open" ;;
+      press) echo panel >"$NOW/open" ;;
+      key | quit) echo none >"$NOW/open" ;;
     esac ;;
 esac
 S
 chmod +x "$T/sys/any"
-for name in xcrun pgrep screencapture sips sudo lsof defaults killall osascript launchctl menubar; do ln -s any "$T/sys/$name"; done
-for name in open sleep caffeinate log lsappinfo spctl vtool xcodebuild; do ln -s /usr/bin/true "$T/sys/$name"; done
-whole_look() { # <name> [NAME=value ...]
+for name in xcrun pgrep screencapture sips sudo lsof open defaults killall osascript launchctl menubar; do ln -s any "$T/sys/$name"; done
+for name in sleep caffeinate log lsappinfo spctl vtool xcodebuild; do ln -s /usr/bin/true "$T/sys/$name"; done
+whole_look() { # <name> <exit status> [NAME=value ...]
+  local rc=0
   mkdir "$T/$1"
   echo none >"$T/$1/open"; echo true >"$T/$1/reduceMotion"; echo false >"$T/$1/compactMenuBar"
-  env PATH="$T/sys:$PATH" HOME="$T/home" CI=true RUNNER_ENVIRONMENT=github-hosted NOW="$T/$1" REFUSE= "${@:2}" Scripts/ci/look.sh "$T/Long.app" "$T/$1/out" >"$T/$1/log" 2>&1 || {
-    cat "$T/$1/log" >&2; return 1; }
+  env PATH="$T/sys:$PATH" HOME="$T/home" CI=true RUNNER_ENVIRONMENT=github-hosted NOW="$T/$1" REFUSE= BUG= "${@:3}" \
+    Scripts/ci/look.sh "$T/Long.app" "$T/$1/out" >"$T/$1/log" 2>&1 || rc=$?
+  [[ $rc == "$2" ]] || { cat "$T/$1/log" >&2; echo "exit $rc" >&2; return 1; }
 }
-rows() { sed -n "/^## $2\$/,/^## [^#]*\$/p" "$T/$1/out/results.md" | grep -E '^(\||Reduce|Written|Changed|The system)' | grep -v '^|--'; }
-whole_look moves
-is "$(rows moves "Clicks, normal layout")" 'Reduce Motion: on
-| Item | Open after the first click | A second click |
-| ⚙ | not clicked: outside the screen | |
-| item 1 | CPU (90 x 70 at 1, 26) | closed and opened again: CPU (90 x 70 at 1, 26) |
-| the last one again, then a click on the desktop | CPU (90 x 70 at 1, 26) | closed: nothing |'
-is "$(rows moves "Clicks again, with the usual animations")" 'Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false
-Reduce Motion: off
-| Item | Open after the first click | A second click |
-| ⚙ | not clicked: outside the screen | |
-| item 1 | CPU (90 x 70 at 1, 26) | closed: nothing |
-Written back to true. Reduce Motion: on'
-is "$(grep universalaccess "$T/moves/defaults" | tr '\n' ';')" \
+has() { grep -qF -- "$2" "$T/$1/out/results.md" || { echo "$1: missing: $2" >&2; grep -n MISS "$T/$1/out/results.md" >&2; return 1; }; }
+whole_look good 0
+has good 'Misses: 0'
+has good '| item 1 | CPU / 1 % (90 x 70 at 1, 26) | closed: nothing |'
+has good 'Return not proven'
+has good 'First launch: Drawn: 4 of 4 items drawn; the app itself lists 4'
+has good 'Sockets from launch on: 60 in 60 looks'
+has good 'A press 0.3 s after a click on the empty menu bar'
+is "$(grep universalaccess "$T/good/defaults" | tr '\n' ';')" \
   "write com.apple.universalaccess reduceMotion -bool false;write com.apple.universalaccess reduceMotion -bool true;"
-is "$(grep -c '^-' "$T/moves/clicks")" 0 # nothing was clicked at the gear's place
-grep -qF 'Sockets from launch on: 60 in 60 looks' "$T/moves/out/results.md"
-grep -qF 'One click near the left end (the CPU indicator), at x 26 (the item: x 10, 40 wide), opened: CPU' "$T/moves/out/results.md"
-# The setting cannot be changed: one table, and it says for whom it holds.
-whole_look stays REFUSE=yes
-is "$(rows stays "Clicks again, with the usual animations")" 'Changed on this runner, for this pass only: defaults write com.apple.universalaccess reduceMotion -bool false
-The system refused it.
-Reduce Motion is still on, so this look only shows what a person who has it on sees.
-Written back to true. Reduce Motion: on'
+whole_look compact-first 0 FIRST=compact
+has compact-first 'First launch: Drawn: 1 of 1 items drawn; the app itself lists 1'
+whole_look bug 1 BUG=yes
+has bug 'MISS: item 1, second click: open'
 
+# The setting cannot be changed: one pass, and it says for whom it holds.
+whole_look stays 0 REFUSE=yes
+has stays 'Reduce Motion is still on, so this look only shows'
 # CI=true can be set on anybody's Mac: the system setting is written on a GitHub-hosted runner and nowhere else.
-whole_look elsewhere RUNNER_ENVIRONMENT=self-hosted
-is "$(rows elsewhere "Clicks again, with the usual animations")" ''
-grep -qF 'Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is.' "$T/elsewhere/out/results.md"
+whole_look elsewhere 0 RUNNER_ENVIRONMENT=self-hosted
+has elsewhere 'Not repeated: not a GitHub-hosted runner, so Reduce Motion is left as it is.'
 is "$(grep -c universalaccess "$T/elsewhere/defaults")" 0
 
 # The hosted look is started by hand only (the file's other triggers are the probe's), sees no secret and may only read.

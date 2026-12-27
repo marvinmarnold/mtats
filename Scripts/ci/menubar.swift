@@ -3,7 +3,12 @@
 //   menubar system            displays, notch, Reduce Motion as any app reads it, and what this process is allowed to do
 //   menubar windows           every window the window server knows, front to back
 //   menubar items <pid>       the app's status items and its open windows and panels, through accessibility
-//   menubar click <x> <y> <pid>   one left click (points, origin top left), then what the app's panels did for 1.5 s
+//   menubar click <x> <y> <pid> [<ms> [<x0> <y0>]]   one left click (points, origin top left), the button held 80 ms or
+//                             <ms>, then what the app's panels did until 1.5 s after the release. With x0 y0, a click
+//                             there first and the measured one 0.3 s after its release: a press while a panel fades.
+//   menubar key <code>        one key down and up (53 is Escape)
+//   menubar press <pid> <n>   the accessibility press on the app's n-th status item (from 0), as VoiceOver does it
+//   menubar choose <pid> <title>   picks an entry of the pop-up button in the app's open windows (the layout picker)
 //   menubar quit <pid>        asks the app to quit, as the Dock would
 // It never asks for a permission: what is not already granted is reported and left out.
 import AppKit
@@ -66,7 +71,7 @@ func tree(_ element: AXUIElement, depth: Int = 0) -> [String: Any] {
         if let text = attribute(element, name) as? String, !text.isEmpty { node[key] = text }
     }
     if let rect = frame(element) { node["frame"] = box(rect) }
-    if depth < 8, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement], !children.isEmpty {
+    if depth < 12, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement], !children.isEmpty {
         node["children"] = children.map { tree($0, depth: depth + 1) }
     }
     return node
@@ -93,18 +98,64 @@ func panel(_ app: AXUIElement, at rect: CGRect) -> [String: Any]? {
     return tree(top)
 }
 
+/// The app's status items, as accessibility elements.
+func extras(_ app: AXUIElement) -> (error: AXError, items: [AXUIElement]) {
+    var bar: CFTypeRef?
+    let error = AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &bar)
+    return (error, error == .success ? attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? [] : [])
+}
+
+func press(_ pid: pid_t, _ index: Int) {
+    guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
+    let found = extras(AXUIElementCreateApplication(pid)).items
+    guard found.indices.contains(index) else { fail("no item \(index): the app has \(found.count)") }
+    let error = AXUIElementPerformAction(found[index], kAXPressAction as CFString)
+    guard error == .success else { fail("the press was refused: \(error.rawValue)") }
+}
+
+/// The first element of a role below `element`, the element itself counted.
+func find(_ element: AXUIElement, role: String, depth: Int = 0) -> AXUIElement? {
+    if attribute(element, kAXRoleAttribute) as? String == role { return element }
+    guard depth < 12, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return nil }
+    return children.lazy.compactMap { find($0, role: role, depth: depth + 1) }.first
+}
+
+func choose(_ pid: pid_t, _ title: String) {
+    guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 5)
+    let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    guard let button = windows.lazy.compactMap({ find($0, role: kAXPopUpButtonRole) }).first else { fail("no pop-up button in \(windows.count) windows") }
+    guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { fail("the pop-up button did not open") }
+    for _ in 0..<40 {
+        usleep(50_000)
+        guard let menu = find(button, role: kAXMenuRole),
+              let entry = (attribute(menu, kAXChildrenAttribute) as? [AXUIElement])?.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) else { continue }
+        guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else { fail("the entry was refused") }
+        return
+    }
+    fail("no entry \(title) in the pop-up button")
+}
+
 func items(_ pid: pid_t) {
     guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 5)
-    var bar: CFTypeRef?
-    let error = AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &bar)
-    let children = error == .success ? attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? [] : []
+    let (error, children) = extras(app)
     let panels = openWindows(pid).map { ["frame": box($0.frame), "content": panel(app, at: $0.frame) ?? [:]] as [String: Any] }
     printJSON(["error": Int(error.rawValue), "items": children.map { tree($0) }, "panels": panels])
 }
 
-func click(_ x: Double, _ y: Double, _ pid: pid_t) {
+func key(_ code: Int) {
+    guard CGPreflightPostEventAccess() else { fail("posting events is not granted to this process") }
+    let source = CGEventSource(stateID: .hidSystemState)
+    for down in [true, false] {
+        CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down)?.post(tap: .cghidEventTap)
+        usleep(50_000)
+    }
+}
+
+func click(_ x: Double, _ y: Double, _ pid: pid_t, hold: Int, first: CGPoint? = nil) {
     guard CGPreflightPostEventAccess() else { fail("posting events is not granted to this process") }
     let point = CGPoint(x: x, y: y)
     let source = CGEventSource(stateID: .hidSystemState)
@@ -115,7 +166,17 @@ func click(_ x: Double, _ y: Double, _ pid: pid_t) {
         if type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
         event.post(tap: .cghidEventTap)
     }
-    // Move first and pause, then hold the button for 80 ms: that is what a hand does.
+    if let first {
+        func send(_ type: CGEventType) {
+            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: first, mouseButton: .left)?.post(tap: .cghidEventTap)
+        }
+        send(.mouseMoved)
+        usleep(300_000)
+        send(.leftMouseDown)
+        usleep(80_000)
+        send(.leftMouseUp)
+    }
+    // Move first and pause, then hold the button: 80 ms is what a hand does.
     post(.mouseMoved)
     usleep(300_000)
     func open() -> String {
@@ -128,8 +189,8 @@ func click(_ x: Double, _ y: Double, _ pid: pid_t) {
     let start = DispatchTime.now().uptimeNanoseconds
     func elapsed() -> Int { Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000) }
     post(.leftMouseDown)
-    while elapsed() < 1500 {
-        if !released, elapsed() >= 80 { post(.leftMouseUp); released = true; print("\(elapsed()): button released") }
+    while elapsed() < hold + 1500 {
+        if !released, elapsed() >= hold { post(.leftMouseUp); released = true; print("\(elapsed()): button released") }
         let now = open()
         if now != last { print("\(elapsed()): \(now)"); last = now }
         usleep(8_000)
@@ -144,11 +205,15 @@ func quit(_ pid: pid_t) {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
+if args.first == "choose", args.count == 3, let pid = pid_t(args[1]) { choose(pid, args[2]); exit(0) }
 switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("windows", _): windows()
 case ("items", let n) where n.count == 1: items(pid_t(n[0]))
-case ("click", let n) where n.count == 3: click(n[0], n[1], pid_t(n[2]))
+case ("click", let n) where [3, 4, 6].contains(n.count):
+    click(n[0], n[1], pid_t(n[2]), hold: n.count > 3 ? Int(n[3]) : 80, first: n.count == 6 ? CGPoint(x: n[4], y: n[5]) : nil)
+case ("key", let n) where n.count == 1: key(Int(n[0]))
+case ("press", let n) where n.count == 2: press(pid_t(n[0]), Int(n[1]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> | quit <pid>")
+default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid>")
 }
