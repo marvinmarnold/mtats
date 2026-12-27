@@ -58,7 +58,7 @@ main > section.wide { max-width: var(--wide); }
 main > section { margin-block-start: var(--s-16); }
 #menubar { margin-block-start: var(--s-4); }
 footer { margin-block-start: var(--s-24); padding-block: var(--s-8); color: var(--muted); font-size: .9375rem;
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2) var(--s-3); border-top: 1px solid var(--border); }
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2) var(--s-5); border-top: 1px solid var(--border); }
 footer a { color: var(--muted); }
 
 .eyebrow { margin: 0 0 var(--s-4); font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -113,11 +113,6 @@ p:last-child { margin-block-end: 0; }
   main > section { margin-block-start: var(--s-12); }
   .button { display: flex; width: 100%; }
   .screens { grid-template-columns: 1fr; }
-}
-/* The footer wraps below this width; a separator would hang at a line end. */
-@media (max-width: 46rem) {
-  footer { column-gap: var(--s-5); }
-  footer span[aria-hidden] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

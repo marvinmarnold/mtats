@@ -141,10 +141,8 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
     </main>
     <footer>
       <a href={repo}>Source on GitHub (MIT)</a>
-      <span aria-hidden="true">·</span>
       <a href={`${repo}/releases`}>Releases</a>
-      {latest && <><span aria-hidden="true">·</span><span>Current version {latest.version}</span></>}
-      <span aria-hidden="true">·</span>
+      {latest && <span>Current version {latest.version}</span>}
       <span>© {year} The mtats contributors</span>
     </footer>
   </body>
