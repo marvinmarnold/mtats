@@ -42,6 +42,7 @@ public struct SystemProcesses: ProcessSource {
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0 else { return [] }
         size += 64 * MemoryLayout<kinfo_proc>.stride // processes born between the two calls
         var buffer = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride)
+        size = buffer.count * MemoryLayout<kinfo_proc>.stride // what was allocated, rounded down from what was asked
         guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
         return buffer.prefix(size / MemoryLayout<kinfo_proc>.stride).map { k in
             var comm = k.kp_proc.p_comm

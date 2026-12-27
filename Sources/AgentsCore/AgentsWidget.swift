@@ -22,16 +22,21 @@ public final class AgentsWidget: MTatsWidget {
         let queue = DispatchQueue(label: "com.mtats.agents", qos: .utility)
         let census = AgentCensus()
         var listed: [ListedAgent]?
+        var weekly = WeeklyLimit.Cache()
         self.init(gather: { ask in
-            if let binary = ClaudeAgents.find() {
-                if ask, let answer = ClaudeAgents.list(binary: binary) { listed = answer }
-            } else { listed = nil }
-            return AgentsWidget.reading(census.count(listed: listed), weekly: WeeklyLimit.read(now: Date()))
+            AgentsWidget.refresh(&listed, ask: ask, binary: ClaudeAgents.find()) { ClaudeAgents.list(binary: $0) }
+            return AgentsWidget.reading(census.count(listed: listed), weekly: WeeklyLimit.read(cache: &weekly, now: Date()))
         }, start: { job in queue.async(execute: job) })
     }
 
     init(gather: @escaping (Bool) -> Reading, start: @escaping (@escaping () -> Void) -> Void) {
         (self.gather, self.start) = (gather, start)
+    }
+
+    /// A list that could not be had again is dropped, so that nothing stale stays; the processes are then counted.
+    static func refresh(_ listed: inout [ListedAgent]?, ask: Bool, binary: String?, list: (String) -> [ListedAgent]?) {
+        guard let binary else { return listed = nil }
+        if ask { listed = list(binary) }
     }
 
     public func sample(_ context: SampleContext) -> Reading? {
@@ -63,7 +68,7 @@ public final class AgentsWidget: MTatsWidget {
         let waiting = summary.waiting
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
-        if summary.live > 0 || waiting > 0 {
+        if summary.live > 0 {
             var text = counted(summary.live, "agent", "agents")
             if case .at(let percent, _) = weekly { text += String(format: " · %.0f%%", percent) }
             lines = [Line(text, icon: waiting > 0 ? "exclamationmark.circle.fill" : nil)]
@@ -74,7 +79,7 @@ public final class AgentsWidget: MTatsWidget {
         let words: [AgentState: String] = [.needsYou: "needs you", .working: "working", .running: "running", .idle: "idle"]
         // The host draws 64 rows at most; the lines about the week must be among them.
         rows += summary.sessions.prefix(40).map {
-            Row($0.folder, words[$0.state]! + ($0.processes > 0 ? " · " + counted($0.processes, "process", "processes") : ""))
+            Row($0.folder, words[$0.state]! + " · " + ($0.processes > 0 ? counted($0.processes, "process", "processes") : "not running"))
         }
         if summary.sessions.count > 40 { rows.append(Row("", "And \(summary.sessions.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }

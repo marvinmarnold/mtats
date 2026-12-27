@@ -18,7 +18,8 @@ public struct AgentSummary: Equatable, Sendable {
     public var busiest: String?
     public var live: Int { sessions.filter { $0.processes > 0 }.count }
     public var processes: Int { sessions.reduce(0) { $0 + $1.processes } }
-    public var waiting: Int { sessions.filter { $0.state == .needsYou }.count }
+    /// Only a session with a live process: one that is gone must not keep the mark on.
+    public var waiting: Int { sessions.filter { $0.state == .needsYou && $0.processes > 0 }.count }
 }
 
 public final class AgentCensus {
@@ -71,14 +72,23 @@ public final class AgentCensus {
         }
         last = next
         let sessions = states.map { AgentSession(folder: $1.folder, state: $1.state, processes: count[$0] ?? 0) } + gone
+        // Those with no process come last.
+        func rank(_ s: AgentSession) -> Int { s.processes > 0 ? s.state.rawValue : AgentState.idle.rawValue + 1 }
         return AgentSummary(sessions: sessions.sorted {
-            ($0.state.rawValue, -$0.processes, $0.folder) < ($1.state.rawValue, -$1.processes, $1.folder)
+            (rank($0), -$0.processes, $0.folder) < (rank($1), -$1.processes, $1.folder)
         }, busiest: busiest?.folder)
     }
 }
 
-/// A session is shown by its folder's name, never by its path.
-public func folderName(_ path: String?) -> String {
+/// A session is shown by its folder's name, never by its path: short, and with nothing that draws no glyph.
+public func folderName(_ path: String?, home: String = NSHomeDirectory()) -> String {
+    func trimmed(_ p: String) -> String {
+        var p = p
+        while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+        return p
+    }
     guard let path, !path.isEmpty else { return "?" }
-    return path == NSHomeDirectory() ? "~" : (path as NSString).lastPathComponent
+    if trimmed(path) == trimmed(home) { return "~" }
+    let shown = (trimmed(path) as NSString).lastPathComponent.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+    return shown.isEmpty ? "?" : String(String(String.UnicodeScalarView(shown)).prefix(40))
 }

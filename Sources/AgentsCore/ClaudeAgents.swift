@@ -20,15 +20,23 @@ public enum ClaudeAgents {
 
     /// The app has the system's bare PATH and starts no login shell, so the usual places are looked in.
     public static func find(home: String = NSHomeDirectory(), user: String = NSUserName(),
-                            isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> String? {
+                            isExecutable: (String) -> Bool = isProgram) -> String? {
         ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
          "\(home)/.bun/bin", "\(home)/.nix-profile/bin", "/etc/profiles/per-user/\(user)/bin", "/run/current-system/sw/bin"]
             .map { $0 + "/claude" }.first(where: isExecutable)
     }
 
-    /// Blocks until the command ends, and kills it after 20 s. Never call it on the main thread. Nil on any failure.
-    public static func list(binary: String) -> [ListedAgent]? {
-        let process = Process(), pipe = Pipe()
+    /// A folder can be "executable" too, and is not a program.
+    public static func isProgram(_ path: String) -> Bool {
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && !folder.boolValue
+            && FileManager.default.isExecutableFile(atPath: path)
+    }
+
+    /// Blocks for little more than `timeout` at most, whatever the command or a process it leaves behind does,
+    /// and holds no more than `cap` bytes. Never call it on the main thread. Nil on any failure.
+    public static func list(binary: String, timeout: TimeInterval = 20, cap: Int = 1 << 20) -> [ListedAgent]? {
+        let process = Process(), pipe = Pipe(), exited = DispatchSemaphore(value: 0)
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = ["agents", "--json"]
         var environment = ProcessInfo.processInfo.environment
@@ -42,12 +50,37 @@ public enum ClaudeAgents {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { _ in exited.signal() }
         guard (try? process.run()) != nil else { return nil }
-        let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: limit)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        limit.cancel()
-        return process.terminationStatus == 0 ? parse(data) : nil
+        let output = read(pipe.fileHandleForReading.fileDescriptor, from: process, timeout: timeout, cap: cap)
+        try? pipe.fileHandleForReading.close()
+        // Foundation reaps the child, so a signal goes only to one it still says is running.
+        if output == nil, process.isRunning { process.terminate() }
+        if exited.wait(timeout: .now() + 2) != .success {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            return nil
+        }
+        guard let output, process.terminationStatus == 0 else { return nil }
+        return parse(output)
+    }
+
+    /// All that the child wrote, or nil when it took too long or wrote too much. A process it started may hold
+    /// the pipe open: once the child has ended and nothing waits to be read, that is the end.
+    private static func read(_ pipe: Int32, from process: Process, timeout: TimeInterval, cap: Int) -> Data? {
+        var data = Data(), buffer = [UInt8](repeating: 0, count: 65536)
+        let end = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < end {
+            let ended = !process.isRunning
+            var wait = pollfd(fd: pipe, events: Int16(POLLIN), revents: 0)
+            if poll(&wait, 1, 100) <= 0 {
+                if ended { return data }
+                continue
+            }
+            let count = Darwin.read(pipe, &buffer, buffer.count)
+            if count == 0 { return data }
+            guard count > 0, data.count + count <= cap else { return nil }
+            data.append(contentsOf: buffer[0..<count])
+        }
+        return nil
     }
 }

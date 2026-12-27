@@ -283,7 +283,7 @@ compact_clicks() { # name
 clicks() { # name
   defaults write "$ID" compactMenuBar -bool false
   start; sleep 20
-  items_are "$1-normal" 4 "Normal layout"
+  items_are "$1-normal" 5 "Normal layout"
   normal_clicks "$1-normal"
   quit_app
   start; sleep 20

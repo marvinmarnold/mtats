@@ -11,17 +11,48 @@ public enum WeeklyLimit: Equatable, Sendable {
 
     public static var folder: URL { URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents") }
 
-    public static func read(folder: URL = folder, now: Date) -> WeeklyLimit {
+    static let fileCap = 65536, filesCap = 200
+
+    /// What each file held when it was last read, so that an unchanged one is not read again.
+    public struct Cache {
+        struct Seen { var changed: Date, size: Int, reading: (at: Double, percent: Double, resets: Double)? }
+        var files: [String: Seen] = [:]
+        /// How many files the last call opened.
+        var opened = 0
+        public init() {}
+    }
+
+    public static func read(folder: URL = folder, cache: inout Cache, now: Date) -> WeeklyLimit {
         struct File: Decodable {
             struct Reading: Decodable { var at: Double; var weeklyPercent, resetsAt: Double? }
             var reading: Reading
         }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        let seen = names.filter { $0.hasSuffix(".json") }.compactMap {
-            (try? Data(contentsOf: folder.appendingPathComponent($0))).flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.reading
-        }.filter { $0.weeklyPercent != nil && $0.resetsAt != nil }
-        guard !seen.isEmpty else { return .notSetUp }
-        guard let newest = seen.filter({ $0.resetsAt! > now.timeIntervalSince1970 }).max(by: { $0.at < $1.at }) else { return .stale }
-        return .at(percent: newest.weeklyPercent!, resets: Date(timeIntervalSince1970: newest.resetsAt!))
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
+        // The newest first, and only ordinary files of a sensible size: opening a pipe would never return.
+        let files = entries.compactMap { url -> (url: URL, changed: Date, size: Int)? in
+            guard url.pathExtension == "json", let v = try? url.resourceValues(forKeys: keys), v.isRegularFile == true,
+                  let changed = v.contentModificationDate, let size = v.fileSize, size <= fileCap else { return nil }
+            return (url, changed, size)
+        }.sorted { $0.changed > $1.changed }.prefix(filesCap)
+        var next: [String: Cache.Seen] = [:]
+        cache.opened = 0
+        for file in files {
+            let name = file.url.lastPathComponent
+            if let old = cache.files[name], old.changed == file.changed, old.size == file.size { next[name] = old; continue }
+            cache.opened += 1
+            var seen = Cache.Seen(changed: file.changed, size: file.size, reading: nil)
+            if let handle = try? FileHandle(forReadingFrom: file.url), let data = try? handle.read(upToCount: fileCap),
+               let r = try? JSONDecoder().decode(File.self, from: data).reading,
+               let percent = r.weeklyPercent, let resets = r.resetsAt, [r.at, percent, resets].allSatisfy(\.isFinite) {
+                seen.reading = (r.at, min(max(percent, 0), 100), resets)
+            }
+            next[name] = seen
+        }
+        cache.files = next
+        let readings = next.values.compactMap(\.reading)
+        guard !readings.isEmpty else { return .notSetUp }
+        guard let newest = readings.filter({ $0.resets > now.timeIntervalSince1970 }).max(by: { $0.at < $1.at }) else { return .stale }
+        return .at(percent: newest.percent, resets: Date(timeIntervalSince1970: newest.resets))
     }
 }
