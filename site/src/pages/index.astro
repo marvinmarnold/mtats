@@ -35,7 +35,7 @@ const shots = [
   { src: '/screens/settings.png', caption: 'Settings', alt: 'Settings window: widget toggles, refresh interval, launch at login, public IP lookup, update controls' },
 ];
 const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
-const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU and network on Apple Silicon Macs.';
+const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU and network on Apple silicon Macs.';
 ---
 <html lang="en">
   <head>
@@ -61,10 +61,10 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
   </head>
   <body>
     <header class="hero">
-      <p class="eyebrow">Free · Open source · Apple Silicon</p>
+      <p class="eyebrow">Free · Open source · Apple silicon</p>
       <h1>mtats</h1>
       <p class="tagline">Mac stats you wear on your sleeve.</p>
-      <p class="lede">CPU, memory, GPU and network, right in the menu bar. For Apple Silicon Macs running macOS {minOS} or later.</p>
+      <p class="lede">CPU, memory, GPU and network, right in the menu bar. For Apple silicon Macs running macOS {minOS} or later.</p>
     </header>
     <main>
       <section class="wide" aria-label="Menu bar preview" id="menubar">
@@ -115,6 +115,15 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
           ))}
         </div>
       </section>}
+      <section id="light" aria-labelledby="light-h">
+        <h2 id="light-h">Light on your Mac</h2>
+        <p>Since 0.2.0 all widgets update together instead of each on its own timer. At the same speed, mtats wakes the Mac about a third as often as 0.1.5 did, or less:</p>
+        <ul>
+          <li>Updating every second: 2.38 wakeups a second (0.1.5: 9.17).</li>
+          <li>Updating every 2 seconds: 1.36 wakeups a second (0.1.5: 4.37).</li>
+        </ul>
+        <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS 26.6.2: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
+      </section>
       <section id="privacy" aria-labelledby="privacy-h">
         <h2 id="privacy-h">Privacy</h2>
         <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac.</p>
