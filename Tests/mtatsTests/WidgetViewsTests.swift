@@ -78,27 +78,61 @@ final class WidgetViewsTests: XCTestCase {
                                      with: on as NSNumber, with: "AXEnhancedUserInterface")
     }
 
-    /// What an assistive client reads in the panel of these rows, with an update waiting.
-    private func panelTree(_ name: String, _ icon: String, _ rows: [Row]) -> [String] {
-        // Never started: no request is made and no window opens.
+    /// Never started: no request is made and no window opens.
+    private func waitingUpdate() -> UpdateControls {
         let driver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
         let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
         let reminder = UpdateReminder {}
         reminder.willShow(updaterShowsIt: false)
-        let panel = PanelFrame(title: (name: name, icon: icon), updates: UpdateControls(updater: updater, reminder: reminder), openSettings: {}) {
-            PanelRows(rows: rows)
+        return UpdateControls(updater: updater, reminder: reminder)
+    }
+
+    private typealias Section = (name: String, icon: String, rows: [Row])
+
+    private func panel(_ sections: [Section], updates: UpdateControls?, maxHeight: CGFloat = 2000) -> some View {
+        PanelFrame(updates: updates, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: maxHeight) {
+            ForEach(sections, id: \.name) { PanelSection(title: $0.name, icon: $0.icon, rows: $0.rows) }
         }
+    }
+
+    private func read(_ view: some View) -> [String] {
         setAssistiveClient(true)
         defer { setAssistiveClient(false) }
-        let view = host(panel)
+        let view = host(view)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         return tree(view)
+    }
+
+    /// What an assistive client reads in the panel of one widget's rows, with an update waiting.
+    private func panelTree(_ name: String, _ icon: String, _ rows: [Row]) -> [String] {
+        read(panel([(name, icon, rows)], updates: waitingUpdate()))
     }
 
     private func assertHolds(_ found: [String], _ texts: [String], file: StaticString = #filePath, line: UInt = #line) {
         for text in texts {
             XCTAssertTrue(found.contains(text), "no '\(text)' in \(found)", file: file, line: line)
         }
+    }
+
+    func test_panel_holdsItsSectionsInOrder_theUpdateRowAndTheThreeFooterButtons() {
+        let names = ["CPU", "Memory", "Network", "GPU"]
+        let found = read(panel(names.map { ($0, "cpu", [Row("row of \($0)", "1")]) }, updates: waitingUpdate()))
+        assertHolds(found, names + ["Update available", "Settings…", "Check for Updates…", "Quit"])
+        XCTAssertEqual(found.filter(names.contains), names)
+    }
+
+    func test_panel_withManyRows_isNoHigherThanItsLimit_andKeepsItsFooter() {
+        let rows = (1...35).map { Row("Row \($0)", "\($0)") }
+        let sections: [Section] = [("CPU", "cpu", rows), ("Memory", "memorychip", rows)]
+        XCTAssertLessThanOrEqual(host(panel(sections, updates: nil, maxHeight: 400)).fittingSize.height, 400)
+        assertHolds(read(panel(sections, updates: nil, maxHeight: 400)), ["Settings…", "Quit"])
+    }
+
+    func test_panel_withFewRows_isAsHighAsTheyAre() {
+        let sections: [Section] = [("CPU", "cpu", [Row("Core 1", "1")])]
+        let height = host(panel(sections, updates: nil, maxHeight: 2000)).fittingSize.height
+        XCTAssertLessThan(height, 150)
+        XCTAssertEqual(height, host(panel(sections, updates: nil, maxHeight: 700)).fittingSize.height)
     }
 
     func test_panel_fromAFixedReading_withAnUpdateWaiting_holdsTheUpdateRowABarANoteAndTheSettingsLink() {
@@ -218,7 +252,7 @@ final class WidgetViewsTests: XCTestCase {
                 let name = "\(folder)-\(url.deletingPathExtension().lastPathComponent)"
                 try picture(WidgetLabel(icon: icon, lines: reading.lines, severity: reading.severity))
                     .write(to: target.appendingPathComponent("\(name)-menu-bar.png"))
-                try picture(PanelFrame(title: (name: title, icon: icon), updates: nil, openSettings: {}) { PanelRows(rows: reading.rows) })
+                try picture(panel([(title, icon, reading.rows)], updates: nil))
                     .write(to: target.appendingPathComponent("\(name)-dropdown.png"))
             }
         }

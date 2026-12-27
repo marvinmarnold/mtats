@@ -21,7 +21,7 @@ public struct SettingsView: View {
     private var settingsForm: some View {
         Form {
             if let updateControls {
-                UpdateRow(controls: updateControls, reminder: updateControls.reminder)
+                UpdateRow(reminder: updateControls.reminder, show: updateControls.checkForUpdates)
             }
             ForEach(widgets, id: \.id) { widget in
                 Toggle(widget.displayName, isOn: Binding(
@@ -80,11 +80,11 @@ public struct DiagnosticsView: View {
 
 /// Nothing until the updater has an update waiting. Never disabled: the updater brings that update to the front.
 struct UpdateRow: View {
-    let controls: UpdateControls
     @ObservedObject var reminder: UpdateReminder
+    let show: () -> Void
     var body: some View {
         if reminder.updateAvailable {
-            Button("Update available") { controls.checkForUpdates() }.buttonStyle(.link)
+            Button("Update available", action: show).buttonStyle(.link)
         }
     }
 }
