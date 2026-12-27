@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // mtats-agent term             one terminal for every agent on this Mac
+// mtats-agent term quit [--force]   ends it; background sessions keep running
 // term draw | home | go <n|next> | list | new     what tmux itself runs for it
 import AgentsCore
 import Foundation
@@ -15,6 +16,7 @@ func term(_ arguments: [String]) {
     case "go": termGo(arguments.count > 1 ? arguments[1] : "")
     case "list": termList()
     case "new": termNew()
+    case "quit": termQuit(force: arguments.contains("--force"))
     default: usage()
     }
 }
@@ -81,6 +83,7 @@ private func agents(_ table: [ProcessRecord]) -> [TermAgent] {
     return (cache.read()?.agents ?? []).map { e in
         var a = TermAgent(tool: e.tool == "antigravity" ? "agy" : e.tool, key: e.id, name: e.name, cwd: e.cwd, job: e.job, pid: e.pid,
                           started: e.started ?? 0, state: e.state, subtasks: e.subtasks)
+        a.stopped = !e.live
         // Antigravity is known by its process, which also says where it is and since when.
         if e.tool == "antigravity", let pid = Int32(e.id.dropFirst(4)), let p = table.first(where: { $0.pid == pid }) {
             (a.pid, a.cwd, a.started) = (pid, source.workingDirectory(pid), Double(p.start) / 1e6)
@@ -180,16 +183,14 @@ private func show(_ item: TermItem) {
 }
 
 private func openWindow(tool: String, name: String, folder: String?, job: String? = nil, command: [String]) {
-    var arguments = ["new-window", "-P", "-F", "#{window_id}", "-t", session + ":", "-n", Bar.cut(name, 40)]
+    var arguments = ["new-window", "-t", session + ":", "-n", Bar.cut(name, 40)]
     if let folder, FileManager.default.fileExists(atPath: folder) { arguments += ["-c", folder] }
-    // Two words or more, so that tmux runs the program itself and its process is the window's.
-    guard let id = tmux(arguments + ["/usr/bin/env"] + command)?.trimmingCharacters(in: .whitespacesAndNewlines) else {
-        return say("\(tool) could not be started.")
-    }
-    var tags = ["set-option", "-w", "-t", id, "@tool", tool, ";",
-                "set-option", "-w", "-t", id, "@started", "\(Date().timeIntervalSince1970)"]
-    if let job { tags += [";", "set-option", "-w", "-t", id, "@job", job] }
-    tmux(tags)
+    // Two words or more, so that tmux runs the program itself and its process is the window's. It is tagged in
+    // the same command: a redraw between the two would list an untagged window as one more session.
+    func tag(_ key: String, _ value: String) -> [String] { [";", "set-option", "-w", "-t", session + ":", key, value] }
+    var whole = arguments + ["/usr/bin/env"] + command + tag("@tool", tool) + tag("@started", "\(Date().timeIntervalSince1970)")
+    if let job { whole += tag("@job", job) }
+    guard tmux(whole) != nil else { return say("\(tool) could not be started.") }
     termDraw()
 }
 
@@ -235,4 +236,27 @@ private func termNew() {
     guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else { return say("No such folder.") }
     openWindow(tool: tools[tool].name, name: tools[tool].name == "shell" ? folderName(folder) : tools[tool].name, folder: folder,
          command: [tools[tool].path])
+}
+
+// MARK: leaving
+
+/// Whether mtats term, running now, has this session in one of its windows. An attached background session
+/// does not get MTATS_TERM, so its status line asks here.
+func shownInTerm(_ id: String?) -> Bool {
+    let written = (try? FileManager.default.attributesOfItem(atPath: nowFile.path))?[.modificationDate] as? Date
+    guard let id, let written, Date().timeIntervalSince(written) < 30 else { return false }
+    return readNow()?.items.contains { $0.key == id && $0.window != nil } == true
+}
+
+/// Ends the private tmux. What was started inside it ends with it, so that is said first.
+private func termQuit(force: Bool) {
+    guard tmux(["has-session", "-t", "=" + session]) != nil else { return print("mtats term is not running.") }
+    let inside = windows().all.filter { $0.job == nil && $0.tool != "shell" }
+    if !inside.isEmpty, !force {
+        complain("\(inside.count) agent(s) started inside mtats term would stop (\(inside.map(\.tool).joined(separator: ", "))). "
+            + "Type /bg in them first, or run `mtats-agent term quit --force`.")
+    }
+    tmux(["kill-server"])
+    try? FileManager.default.removeItem(at: nowFile)
+    print("mtats term has quit. Background sessions keep running.")
 }

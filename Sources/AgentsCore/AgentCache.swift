@@ -98,7 +98,7 @@ public struct AgentCache {
             let status = r["status"] as? String, state = r["state"] as? String
             let live = r["pid"] != nil
             let shown: AgentState = status == "waiting" ? .needsYou : status == "busy" ? .working
-                : state == "blocked" ? .needsYou : .idle
+                : state == "blocked" && live ? .needsYou : .idle // with no process it is stopped, and marks nothing
             let name = (r["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? folderName(r["cwd"] as? String)
             var entry = AgentEntry(id: id, name: name, state: shown, subtasks: live ? subtasks(id) : 0, live: live)
             (entry.cwd, entry.pid) = (r["cwd"] as? String, (r["pid"] as? NSNumber)?.int32Value)

@@ -11,6 +11,8 @@ public struct TermAgent: Sendable {
     public var started: Double
     public var state: AgentState
     public var subtasks: Int
+    /// Listed, but no process runs.
+    public var stopped = false
     public init(tool: String = "claude", key: String, name: String, cwd: String? = nil, job: String? = nil, pid: Int32? = nil,
                 started: Double = 0, state: AgentState = .idle, subtasks: Int = 0) {
         (self.tool, self.key, self.name, self.cwd, self.job, self.pid) = (tool, key, name, cwd, job, pid)
@@ -42,11 +44,12 @@ public struct TermItem: Codable, Equatable, Sendable {
     public var state: AgentState
     public var subtasks: Int
     public var number = 0
+    public var stopped: Bool?
     /// It runs in another terminal: it can be seen but not shown here.
     public var elsewhere: Bool { window == nil && job == nil }
 
     public var stateWords: String {
-        var words = state == .needsYou ? "needs you" : state == .working ? "working" : state == .idle ? "idle" : "running"
+        var words = stopped == true ? "stopped" : state == .needsYou ? "needs you" : state == .working ? "working" : state == .idle ? "idle" : "running"
         if subtasks > 0 { words += ", \(subtasks) subtask" + (subtasks == 1 ? "" : "s") }
         return words
     }
@@ -83,10 +86,12 @@ public enum Term {
                 (at, hops) = (parent(at) ?? 0, hops + 1)
             }
             if let window { taken.insert(window.id) }
-            return TermItem(key: a.key, tool: a.tool, name: a.name, folder: folderName(a.cwd), cwd: a.cwd, job: a.job,
+            var item = TermItem(key: a.key, tool: a.tool, name: a.name, folder: folderName(a.cwd), cwd: a.cwd, job: a.job,
                             window: window?.id, windowIndex: window?.index,
                             started: a.started > 0 ? a.started : window?.started ?? 0,
                             state: window?.bell == true ? .needsYou : a.state, subtasks: a.subtasks)
+            item.stopped = a.stopped && window == nil ? true : nil
+            return item
         }
         for w in windows where !taken.contains(w.id) {
             out.append(TermItem(key: w.job.map { "job-" + $0 } ?? "window-" + w.id, tool: w.tool, name: w.name,

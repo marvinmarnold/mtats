@@ -127,6 +127,12 @@ try:
     check("Option+%s switches in under 100 ms" % two, ok and ms < 100, "%d ms" % ms)
     ok, ms = timed(lambda: key("M-a"), shows("cccc3333"))
     check("Option+A lands on the waiting one", ok, "%d ms, first time" % ms)
+    wait(lambda: False, 3)
+    jobs = T(dev, "list-windows", "-F", "#{@job}").split()
+    listed = [i["name"] for i in json.load(open(state + "/term.json"))["items"]]
+    check("no session is opened or listed twice",
+          len(jobs) == len(set(jobs)) and all(listed.count(n) == 1 for n in ("checkout", "docs", "api"))
+          and strip().count("docs") == 1, "windows %s; strip %s" % (" ".join(jobs), strip().strip()))
     keep("80 columns: on the one that needs you")
 
     key("M-s")

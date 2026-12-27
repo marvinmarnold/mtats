@@ -166,36 +166,49 @@ public enum Bar {
     private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int) -> [Piece] {
         guard all.count > 1 else { return [] }
         let sorted = all.sorted { ($0.state, $0.live ? 0 : 1, $0.name, $0.id) < ($1.state, $1.live ? 0 : 1, $1.name, $1.id) }
-        func pieces(_ a: AgentEntry) -> [Piece] {
-            var tail = " " + a.state.word
-            if a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
+        func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
+            var tail = short ? "" : " " + (a.live ? a.state.word : "stopped")
+            if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
             if a.id == here { tail += " (here)" }
             return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), nameLength) + tail, a.state.colour)]
         }
-        func rest(_ shown: Set<Int>) -> String {
-            let others = sorted.indices.filter { !shown.contains($0) }.map { sorted[$0].state }
+        func rest(_ shown: [Int: Bool], short: Bool) -> String {
+            let others = sorted.indices.filter { shown[$0] == nil }.map { sorted[$0].state }
+            if short { return others.isEmpty ? "" : "+\(others.count)" }
             return [AgentState.needsYou, .working, .idle, .unknown].compactMap { state in
                 let n = others.filter { $0 == state }.count
                 return n == 0 ? nil : "+\(n) \(state == .needsYou && n > 1 ? "need you" : state.word)"
             }.joined(separator: " ")
         }
         let head = "\(all.count) agents"
-        func line(_ shown: Set<Int>) -> [Piece] {
-            var out = [Piece(head, "1")] + sorted.indices.filter { shown.contains($0) }.flatMap { pieces(sorted[$0]) }
-            let tail = rest(shown)
+        func line(_ shown: [Int: Bool], shortRest: Bool) -> [Piece] {
+            var out = [Piece(head, "1")] + sorted.indices.flatMap { i in shown[i].map { pieces(sorted[i], short: $0) } ?? [] }
+            let tail = rest(shown, short: shortRest)
             if !tail.isEmpty { out.append(Piece("  " + tail, "2")) }
             return out
         }
-        func fits(_ shown: Set<Int>) -> Bool { width(line(shown).map(\.text).joined()) <= limit }
-        var shown = Set<Int>()
-        // This session first claims its room, then the rest join in order. Idle ones are only counted on a busy Mac.
-        if let mine = sorted.firstIndex(where: { $0.id == here }), fits([mine]) { shown.insert(mine) }
-        for i in sorted.indices where !shown.contains(i) {
-            if sorted[i].state >= .idle && all.count > 4 { continue }
-            if !fits(shown.union([i])) { break }
-            shown.insert(i)
+        func fits(_ shown: [Int: Bool]) -> Bool { width(line(shown, shortRest: true).map(\.text).joined()) <= limit }
+        // Those that need the person claim their room first, without their words when that names more of them.
+        let waiting = sorted.indices.filter { sorted[$0].state == .needsYou }
+        var shown = Dictionary(uniqueKeysWithValues: waiting.map { ($0, false) })
+        if !fits(shown) { shown = shown.mapValues { _ in true } }
+        for i in waiting.reversed() where !fits(shown) { shown[i] = nil }
+        /// Adds it in words, or bare when `bare` allows that. False when there is no room.
+        func add(_ i: Int, bare: Bool) -> Bool {
+            for short in bare ? [false, true] : [false] where fits(shown.merging([i: short]) { _, new in new }) {
+                shown[i] = short
+                return true
+            }
+            return false
         }
-        return line(shown)
+        // Then this session, then the rest in order. Idle ones are only counted on a busy Mac.
+        if let mine = sorted.firstIndex(where: { $0.id == here }), shown[mine] == nil { _ = add(mine, bare: true) }
+        for i in sorted.indices where shown[i] == nil && sorted[i].state != .needsYou {
+            if sorted[i].state >= .idle && all.count > 4 { continue }
+            if !add(i, bare: false) { break }
+        }
+        let long = line(shown, shortRest: false)
+        return width(long.map(\.text).joined()) <= limit ? long : line(shown, shortRest: true)
     }
 
     private static func subtasks(_ names: [String], width limit: Int) -> [Piece] {

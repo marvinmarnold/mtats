@@ -13,7 +13,7 @@ final class AgentCacheTests: XCTestCase {
          {"sessionId":"c","pid":3,"status":"idle","state":"working","name":"moth"},{"sessionId":"d","state":"blocked","name":"fern"}]
         """.utf8)
         let out = AgentCache.claudeEntries(rows) { _ in 2 }
-        XCTAssertEqual(out.map(\.state), [.needsYou, .working, .idle, .needsYou])
+        XCTAssertEqual(out.map(\.state), [.needsYou, .working, .idle, .idle])
         XCTAssertEqual(out.map(\.name), ["kite", "tide", "moth", "fern"])
         XCTAssertEqual(out.map(\.subtasks), [2, 2, 2, 0])
         XCTAssertEqual(out.map(\.live), [true, true, true, false])

@@ -70,6 +70,8 @@ func bar() {
     let input = BarInput(data), now = Date()
     var settings = BarSettings(FileManager.default.contents(atPath: home + "/.config/mtats/agent.json"))
     if environment["NO_COLOR"]?.isEmpty == false { settings.colour = false }
+    // The strip of mtats term already shows every agent.
+    if environment["MTATS_TERM"] != nil || shownInTerm(input.sessionID) { settings.lines.removeAll { $0 == "agents" } }
     var here = input.sessionID, subtasks = input.subtasks, key: String?
     if input.tool == "antigravity" {
         if let pid = ownAgyPID(SystemProcesses().table()) {

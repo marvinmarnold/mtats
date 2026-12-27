@@ -59,7 +59,7 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(120, agents: [twelve()[0]]).count, 1)
         XCTAssertEqual(lines(120, agents: twelve())[1],
                        "12 agents  ! checkout needs you  * api working  * mtats working, 3 subtasks (here)  +9 idle")
-        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents  ! checkout needs you  * mtats working, 3 subtasks (here)  +1 working…")
+        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents  ! checkout needs you  * mtats working, 3 subtasks (here)  +10")
         let narrow = lines(40, agents: twelve())[1]
         XCTAssertTrue(narrow.hasPrefix("12 agents"), narrow)
         XCTAssertTrue(lines(80, agents: twelve())[1].contains("(here)"))
@@ -94,5 +94,18 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(i.subtasks, ["finder (search)"])
         XCTAssertEqual(AgyState(i).state, .working)
         XCTAssertEqual(AgyState(i).folder, "kite")
+    }
+
+    func testThoseThatNeedYouAreNamedFirstAt80Columns() {
+        var agents = [AgentEntry(id: "me", name: "a-long-working-session", state: .working, subtasks: 12)]
+        agents += (1...3).map { AgentEntry(id: "w\($0)", name: "waiting-\($0)", state: .needsYou, subtasks: 9) }
+        agents += (1...9).map { AgentEntry(id: "i\($0)", name: "idle-\($0)", state: .idle) }
+        var settings = BarSettings()
+        (settings.lines, settings.colour) = (["agents"], false)
+        let line = Bar.lines(input: BarInput(), agents: agents, here: "me", subtasks: [], settings: settings, width: 74,
+                             now: Date(timeIntervalSince1970: 0))[0]
+        for n in 1...3 { XCTAssertTrue(line.contains("! waiting-\(n)"), line) }
+        XCTAssertLessThanOrEqual(Bar.width(line), 74)
+        XCTAssertFalse(line.contains("…"), line)
     }
 }
