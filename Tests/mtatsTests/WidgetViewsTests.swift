@@ -114,6 +114,22 @@ final class WidgetViewsTests: XCTestCase {
         }
     }
 
+    func test_settings_holdsTheHelpRowTheLookupWordsAndARefusedBundle_andNoDiagnosticsTab() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let builtIn = root.appendingPathComponent("builtin"), user = root.appendingPathComponent("user")
+        try FileManager.default.createDirectory(at: user.appendingPathComponent("Unsigned.bundle/Contents"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: builtIn, withIntermediateDirectories: true)
+        let defaults = temporaryDefaults(), loader = PluginLoader(defaults: defaults)
+        _ = loader.loadAll(builtInDirectory: builtIn, userDirectory: user, warnBeforeFirstThirdPartyLoad: { _ in false })
+        let view = SettingsView(settings: SettingsStore(defaults: defaults), loader: loader, widgets: [], updateControls: nil, onToggle: {})
+        let found = read(view)
+        assertHolds(found, ["Open Menu Bar Settings…", loader.diagnosticMessages[0],
+                            "Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.",
+                            "Asks an outside service when you open any mtats panel, at most once in five minutes, never in Low Power Mode."])
+        XCTAssertFalse(found.contains("Diagnostics"))
+    }
+
     func test_panel_holdsItsSectionsInOrder_theUpdateRowAndTheThreeFooterButtons() {
         let names = ["CPU", "Memory", "Network", "GPU"]
         let found = read(panel(names.map { ($0, "cpu", [Row("row of \($0)", "1")]) }, updates: waitingUpdate()))

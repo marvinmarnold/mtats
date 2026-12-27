@@ -12,13 +12,6 @@ public struct SettingsView: View {
     let onToggle: () -> Void
 
     public var body: some View {
-        TabView {
-            settingsForm.tabItem { Text("Settings") }
-            DiagnosticsView(loader: loader).tabItem { Text("Diagnostics") }
-        }.padding()
-    }
-
-    private var settingsForm: some View {
         Form {
             if let updateControls {
                 UpdateRow(reminder: updateControls.reminder, show: updateControls.checkForUpdates)
@@ -43,38 +36,33 @@ public struct SettingsView: View {
                 get: { settings.publicIPLookupEnabled },
                 set: { settings.publicIPLookupEnabled = $0; onToggle() }
             ))
-            Toggle("Compact menu bar", isOn: Binding(
-                get: { settings.compactMenuBar ?? false },
-                set: { settings.compactMenuBar = $0; onToggle() }
-            ))
-            Text("One tightly spaced item. Turns on by itself only if macOS hides indicators behind the notch and no external display is connected.")
+            Text("Asks an outside service when you open any mtats panel, at most once in five minutes, never in Low Power Mode.")
                 .font(.caption).foregroundStyle(.secondary)
+            Picker("Menu bar", selection: Binding(
+                get: { settings.compactMenuBar },
+                set: { settings.compactMenuBar = $0; onToggle() }
+            )) {
+                Text("Automatic").tag(Bool?.none)
+                Text("One item for each").tag(Bool?.some(false))
+                Text("One item for all").tag(Bool?.some(true))
+            }
+            Text("Automatic: one item for all on a Mac whose only display has a notch, otherwise one for each.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Open Menu Bar Settings…") {
+                // An address that System Settings does not know opens it at its first page.
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!)
+            }
+            // spec §4.2: a plugin that was skipped has a visible reason.
+            ForEach(loader.diagnosticMessages, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
             if let updateControls {
                 UpdatesSection(controls: updateControls)
             }
             // mtats is LSUIElement (no Dock icon, no app menu) — this is the only menu-bar
             // utility's usual way to quit that a user has, short of Activity Monitor.
             Button("Quit mtats") { NSApp.terminate(nil) }
-        }.padding()
-    }
-}
-
-/// spec §4.2: a plugin the Host skipped (bad signature, API-version mismatch) gets "a visible
-/// reason in a diagnostics view" — this is that view, reading PluginLoader's published log.
-public struct DiagnosticsView: View {
-    @ObservedObject var loader: PluginLoader
-
-    public var body: some View {
-        VStack(alignment: .leading) {
-            if loader.diagnosticMessages.isEmpty {
-                Text("No issues — every plugin found loaded successfully.")
-                    .foregroundStyle(.secondary)
-            } else {
-                List(loader.diagnosticMessages, id: \.self) { message in
-                    Text(message)
-                }
-            }
-        }.padding()
+        }.padding().frame(width: 360).fixedSize(horizontal: false, vertical: true) // captions wrap
     }
 }
 
