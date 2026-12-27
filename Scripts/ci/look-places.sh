@@ -97,11 +97,18 @@ cat >"$T/Markers.app/Contents/Info.plist" <<S
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>$MARK</string>
 <key>CFBundleExecutable</key><string>markers</string><key>LSUIElement</key><true/></dict></plist>
 S
-defaults write $MARK "NSStatusItem Preferred Position left" -float 600
-defaults write $MARK "NSStatusItem Preferred Position right" -float 200
-open "$T/Markers.app"; sleep 5
-MARKERS=$(pgrep -f "^$REAL/Markers.app" | head -1 || true)
-[[ -n "$MARKERS" ]] || miss "the marker app did not start"
+# macOS rewrites a marker's place when its neighbours go, so they are placed anew each time.
+markers_stop() { [[ -z "${MARKERS:-}" ]] || kill "$MARKERS" 2>/dev/null || true; MARKERS=""; sleep 2; }
+markers_start() {
+  markers_stop
+  defaults write $MARK "NSStatusItem Preferred Position left" -float 600
+  defaults write $MARK "NSStatusItem Preferred Position right" -float 200
+  open "$T/Markers.app"; sleep 5
+  MARKERS=$(pgrep -f "^$REAL/Markers.app" | head -1 || true)
+  [[ -n "$MARKERS" ]] || miss "the marker app did not start"
+}
+MARKERS=""
+markers_start
 # x <pid>: the left ends of that app's items, one a line.
 x_of() {
   "$T/menubar" items "$1" >"$T/x.json" 2>/dev/null || echo '{}' >"$T/x.json"
@@ -129,12 +136,14 @@ install "$OLD"
 run
 settings_open 8b-old; tick 8b-old "Compact menu bar"; settings_open 8b-old2; tick 8b-old2 "Compact menu bar"
 shot 8b-old-after; quit_app
+markers_start
 install "$NEW"
 run; items_are 8b-new 4 "After the update"
 settings_open 8b-settings
 choose "One item for all"; items_are 8b-all 1 "One item for all"; between 8b-compact "One item for all"
 quit_app; run; items_are 8b-restart 1 "After a quit and a start"; between 8b-restarted "After a quit and a start"
 quit_app
+markers_stop
 
 section "Places, in the running app"
 # Started with no -compactMenuBar argument, which would override what the picker writes.
@@ -170,10 +179,9 @@ ordered 9-none none
 section "The older build and Escape"
 fresh; install "$OLD"; run
 items_are 9-old-escape 5 "The older build"
-IFS=$'\t' read -r _ x y w h _ <"$T/9-old-escape.tsv"
-say "A click on its first item opened: $(press 9-escape-old-first "$(centre "$x" "$w")" "$(centre "$y" "$h")")"
+IFS=$'\t' read -r _ x y w h _ < <(tail -1 "$T/9-old-escape.tsv") # the rightmost: a widget, not the gear
+say "A click on its rightmost item opened: $(press 9-escape-old-first "$(centre "$x" "$w")" "$(centre "$y" "$h")")"
 "$T/menubar" key 53 2>/dev/null || true
 say "Escape leaves, in the older build: $(after 9-escape-old)"
 quit_app
 EXE="${EXE/#$APP/$NEW}"; APP="$NEW"
-[[ -z "$MARKERS" ]] || kill "$MARKERS" 2>/dev/null || true
