@@ -10,9 +10,9 @@
   "dependencies": {
     "@fontsource-variable/archivo": "6.0.1",
     "@fontsource-variable/jetbrains-mono": "6.0.1",
-    "astro": "7.3.5"
+    "astro": "7.5.3"
   },
   "devDependencies": {
-    "firebase-tools": "15.31.0"
+    "firebase-tools": "16.0.1"
   }
 }
