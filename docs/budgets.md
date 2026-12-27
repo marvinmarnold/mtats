@@ -69,7 +69,7 @@ The figure that counts for 0.1.3 is the higher image's, macOS 27: 10.46 interrup
 | 2 s | **`macos-26`, counts** | 2.15, 2.22, 2.45 | **2.22** | 2.05, 4.01, 4.43 | 18.41, 18.35, 18.53 |
 | 2 s | `xcode-27` | 1.58, 1.70, 1.80 | 1.70 | 3.98, 3.26, 2.35 | 19.77, 19.24, 19.69 |
 
-**The comparison before 0.2.0**, 2026-12-26, on the build machine (macOS 26.6.2), by the recipe above: 0.1.5 against the build of `main` at 03c8a58, twelve counted recordings in one session. Four more were void and were taken again, by a rule fixed before the session and not in the recipe: a recording does not count if, while it runs, the load goes above 8, a build or test process above 20% of a core, or any process above 80%. It passed.
+**The comparison before 0.2.0**, 2026-12-26, on the build machine (a virtual Mac on Apple M4 Pro, macOS 26.6.2), by the recipe above: 0.1.5 against the build of `main` at 03c8a58, twelve counted recordings in one session. Four more were void and were taken again, by a rule fixed before the session and not in the recipe: a recording does not count if, while it runs, the load goes above 8, a build or test process above 20% of a core, or any process above 80%. It passed.
 
 | Speed | 0.1.5, CPU ms/s | Median | New build, CPU ms/s | Median | New / old | Allowed | Target |
 |---|---|---|---|---|---|---|---|
