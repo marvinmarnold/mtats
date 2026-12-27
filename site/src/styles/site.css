@@ -46,6 +46,8 @@ body {
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--link); text-decoration: underline; text-underline-offset: .15em; }
 a:hover { text-decoration-thickness: 2px; }
+/* Inline padding grows the tap target past 24px without moving the text. */
+a:not(.button) { padding-block: .25em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 code, pre { font-family: var(--mono); font-size: .875rem; line-height: 1.6; }
 pre { background: var(--code); padding: var(--s-3) var(--s-4); border-radius: .5rem; overflow-x: auto; margin: var(--s-3) 0; }
@@ -60,6 +62,8 @@ footer { margin-block-start: var(--s-24); padding-block: var(--s-8); color: var(
 footer a { color: var(--muted); }
 
 .eyebrow { margin: 0 0 var(--s-4); font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.wordmark { display: flex; align-items: center; gap: var(--s-4); }
+.wordmark img { flex: none; }
 h1 { margin: 0; font-size: clamp(3rem, 2.25rem + 3vw, 4.5rem); font-weight: 700; line-height: 1; letter-spacing: -.03em; }
 .tagline { margin: var(--s-3) 0 0; font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.75rem); font-weight: 500; line-height: 1.3; letter-spacing: -.01em; }
 .lede { margin: var(--s-4) 0 0; color: var(--muted); max-width: 36rem; }
@@ -109,6 +113,11 @@ p:last-child { margin-block-end: 0; }
   main > section { margin-block-start: var(--s-12); }
   .button { display: flex; width: 100%; }
   .screens { grid-template-columns: 1fr; }
+}
+/* The footer wraps below this width; a separator would hang at a line end. */
+@media (max-width: 46rem) {
+  footer { column-gap: var(--s-5); }
+  footer span[aria-hidden] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
