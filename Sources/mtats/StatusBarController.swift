@@ -64,8 +64,7 @@ public final class StatusBarController {
     /// In the list's order, which is all that places items that nobody dragged.
     private func makeItems() {
         let (defaults, key) = (UserDefaults.standard, "NSStatusItem Preferred Position mtats.") // a new compact item takes the rightmost place, the smallest number
-        // 0.2 stored the compact item as hidden, and an item named under that loses the place it was just given.
-        for stored in ["Visible", "VisibleCC"] { defaults.removeObject(forKey: "NSStatusItem \(stored) mtats.compact") }
+        for stored in ["Visible", "VisibleCC"] { defaults.removeObject(forKey: "NSStatusItem \(stored) mtats.compact") } // 0.2 hid it: an item named under that loses its place
         if let all = asked.first(where: { $0.name == "mtats.compact" }), defaults.object(forKey: key + "compact") == nil,
            let right = all.ids.compactMap({ defaults.object(forKey: key + "widget." + $0) as? Double }).min() { defaults.set(right, forKey: key + "compact") }
         for group in asked {
