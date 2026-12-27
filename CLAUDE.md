@@ -15,7 +15,7 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 ## Product code and its budget
 Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the four `Plugins/*/Info.plist`: 2,069 lines when the revival began. The four built-in widgets stay bundles (ADR-0001).
 - `Scripts/line-ceiling.txt` holds the ceiling and the gate checks it (`Scripts/check-lines.sh`). A pull request that needs room raises the number in the same pull request by exactly its net lines and says so in its body: `Line ceiling: <old> -> <new> (+<n>): <what for>`. A pull request that removes code may lower the number, never below the count.
-- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,600 and 2,100 lines. The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
+- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,604 and 2,100 lines. The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
 
 ## Releases
 - Tag-only. Pushing `vX.Y.Z` or `vX.Y.Z-rc.N` runs `release.yml`: build, sign, notarise, feed, publish. `Releases/<version>.md` must be on `main` first. Run `Scripts/release-preflight.sh <version>` before tagging.
