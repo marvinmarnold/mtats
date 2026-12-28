@@ -2,7 +2,6 @@
 // The tmux behind `mtats-agent term`: where it is, its private socket and the configuration written for it.
 // The person's own tmux and ~/.tmux.conf are never read or written.
 import AgentsCore
-import AgentsTool
 import Foundation
 
 struct TermSettings {

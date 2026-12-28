@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import XCTest
 import AgentsCore
-@testable import AgentsTool
+@testable import mtats_agent
 
 /// All names and numbers here are made up.
 final class BarTests: XCTestCase {

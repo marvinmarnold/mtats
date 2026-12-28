@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import XCTest
 import AgentsCore
-@testable import AgentsTool
+@testable import mtats_agent
 
 final class AgentCacheTests: XCTestCase {
     private var folder: URL!

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import XCTest
 import AgentsCore
-@testable import AgentsTool
+@testable import mtats_agent
 
 /// All numbers here are made up.
 final class LimitShareTests: XCTestCase {

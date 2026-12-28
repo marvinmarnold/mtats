@@ -5,7 +5,6 @@
 // mtats-agent watch [interval s] [seconds]                live sessions and their load
 // mtats-agent receipt                                     one receipt for each session seen
 import AgentsCore
-import AgentsTool
 import Foundation
 
 let environment = ProcessInfo.processInfo.environment
