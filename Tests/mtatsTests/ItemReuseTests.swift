@@ -140,7 +140,10 @@ final class ItemReuseTests: XCTestCase {
     }
 
     // Items that nobody dragged have no saved place, so the order of showing is all that places them.
-    func test_afterAChangeToCompactAndBack_theItemsStandInListOrder() {
+    func test_afterAChangeToCompactAndBack_theItemsStandInListOrder() throws {
+        // An installed mtats crowds the bar with its own items, and macOS then places new ones out of order.
+        try XCTSkipUnless(NSRunningApplication.runningApplications(withBundleIdentifier: "com.mtats.app").isEmpty,
+                          "quit the running mtats to check the item order")
         _ = NSApplication.shared
         let defaults = temporaryDefaults()
         let settings = SettingsStore(defaults: defaults)
