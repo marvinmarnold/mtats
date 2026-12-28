@@ -117,8 +117,10 @@ try:
 
     ok, ms = timed(lambda: click("checkout"), shows("aaaa1111"))
     check("a click opens a background session with claude attach", ok, "%d ms, first time" % ms)
+    wait(lambda: False, 0.5)  # two clicks closer together are a double-click to tmux
     click("docs")
-    wait(shows("bbbb2222"))
+    check("a second background session opens", wait(shows("bbbb2222"), 10), strip())
+    wait(lambda: False, 0.5)
     ok, ms = timed(lambda: click("checkout"), shows("aaaa1111"))
     check("a click switches in under 100 ms", ok and ms < 100, "%d ms" % ms)
     two = number_of("docs")
