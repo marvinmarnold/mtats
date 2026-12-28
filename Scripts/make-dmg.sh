@@ -20,7 +20,7 @@ mkdir "$STAGE/.background"
 cp "$ROOT/Resources/dmg/background.tiff" "$STAGE/.background/"
 cp "$ROOT/Resources/dmg/DS_Store" "$STAGE/.DS_Store"
 retry hdiutil create -volname mtats -srcfolder "$STAGE" -fs HFS+ -format UDRW -ov "$RW"
-hdiutil attach -nobrowse -noautoopen -mountpoint "$MNT" "$RW" >/dev/null
+retry hdiutil attach -nobrowse -noautoopen -mountpoint "$MNT" "$RW"
 # Finder's kHasCustomIcon flag (0x0400) lives at byte offset 8 of the 32-byte com.apple.FinderInfo attribute.
 xattr -wx com.apple.FinderInfo \
   "0000000000000000040000000000000000000000000000000000000000000000" "$MNT"
