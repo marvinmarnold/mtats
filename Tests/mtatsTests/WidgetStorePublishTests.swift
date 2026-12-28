@@ -36,7 +36,7 @@ final class WidgetStorePublishTests: XCTestCase {
     }
 
     func test_readingDifferingOnlyInRowsOrLoad_doesNotNotifyTheLabel() {
-        fixture.store.panel("a", isOpen: true)
+        fixture.store.panel(isOpen: true)
         let label = labelReader(state)
         var other = fixtureReading
         other.rows = [Row("Total", "51%")]
@@ -50,7 +50,7 @@ final class WidgetStorePublishTests: XCTestCase {
     }
 
     func test_equalReadingOrNil_notifiesNobody() {
-        fixture.store.panel("a", isOpen: true)
+        fixture.store.panel(isOpen: true)
         let label = labelReader(state), rows = rowsReader(state)
         tick(fixtureReading)
         tick(nil)
@@ -65,7 +65,7 @@ final class WidgetStorePublishTests: XCTestCase {
         tick(other)
         XCTAssertFalse(label.notified)
         XCTAssertFalse(closed.notified)
-        fixture.store.panel("a", isOpen: true)
+        fixture.store.panel(isOpen: true)
         let openLabel = labelReader(state), open = rowsReader(state)
         other.rows = [Row("Total", "52%")]
         tick(other)
@@ -79,14 +79,14 @@ final class WidgetStorePublishTests: XCTestCase {
         var seenDuringTheCall: [Row]?
         widget.during = { [unowned self] in seenDuringTheCall = state.rows }
         widget.next = nil
-        fixture.store.panel("a", isOpen: true)
+        fixture.store.panel(isOpen: true)
         XCTAssertEqual(seenDuringTheCall, fixtureReading.rows)
         XCTAssertEqual(state.rows, fixtureReading.rows)
     }
 
     func test_afterClosing_noRowsAreWritten() {
-        fixture.store.panel("a", isOpen: true)
-        fixture.store.panel("a", isOpen: false)
+        fixture.store.panel(isOpen: true)
+        fixture.store.panel(isOpen: false)
         var other = fixtureReading
         other.rows = [Row("Total", "99%")]
         let rows = rowsReader(state)

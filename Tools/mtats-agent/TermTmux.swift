@@ -2,6 +2,7 @@
 // The tmux behind `mtats-agent term`: where it is, its private socket and the configuration written for it.
 // The person's own tmux and ~/.tmux.conf are never read or written.
 import AgentsCore
+import AgentsTool
 import Foundation
 
 struct TermSettings {
@@ -24,7 +25,7 @@ var termHelper: String { Bundle.main.executablePath ?? CommandLine.arguments[0] 
 func program(_ name: String) -> String? {
     let places = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
         + [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-    return places.map { $0 + "/" + name }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    return places.map { $0 + "/" + name }.first(where: ClaudeAgents.isProgram)
 }
 
 /// Beside this helper (where the app will put it), then on PATH, then $MTATS_TMUX.

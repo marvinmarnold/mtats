@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import AppKit
 import MTatsPluginKit
+import SwiftUI
 import XCTest
 @testable import mtats
 
@@ -27,10 +28,8 @@ final class PanelWiringTests: XCTestCase {
         let before = Set(allButtons().map(ObjectIdentifier.init))
         controller.present(widgets: [widget])
         wait(0.5)
-        // The widget's own item: new, with its label inside, and not the gear, whose action is the controller's.
-        let button = try XCTUnwrap(allButtons().first {
-            !before.contains(ObjectIdentifier($0)) && !$0.subviews.isEmpty && $0.target !== controller
-        })
+        // The widget's own item: new, with its label inside.
+        let button = try XCTUnwrap(allButtons().first { !before.contains(ObjectIdentifier($0)) && !$0.subviews.isEmpty })
 
         button.performClick(nil)
         wait(1)
@@ -39,9 +38,41 @@ final class PanelWiringTests: XCTestCase {
 
         button.performClick(nil)
         wait(1.5)
+        XCTAssertNil((button.target as? Panel)?.open, "the second click left the panel open")
         widget.next = Reading(lines: [Line("2%")], rows: [Row("r", "2")])
         store.tick()
         XCTAssertEqual(store.states[0].label.lines, [Line("2%")], "the clock ran")
         XCTAssertEqual(store.states[0].rows, [Row("r", "1")], "rows were written after the panel closed")
+    }
+
+    /// A press while the old popover still fades opens a new one.
+    func test_aSecondOpening_isANewPopover() throws {
+        guard ProcessInfo.processInfo.environment["MTATS_PANEL_CLICKS"] != nil else { return }
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "nothing fades with Reduce Motion on")
+        _ = NSApplication.shared
+        var changes: [Bool] = []
+        let panel = Panel(content: { AnyView(Text("panel").padding()) }, onChange: { changes.append($0) })
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        item.button?.title = "x"
+        wait(0.5)
+        let button = try XCTUnwrap(item.button)
+        panel.press(button)
+        let first = try XCTUnwrap(panel.open)
+        XCTAssertTrue(first.isShown)
+        wait(0.5)
+        panel.press(button)
+        XCTAssertNil(panel.open)
+        wait(0.26) // just past `PanelPress.samePress`, inside the closing animation
+        // macOS now and then drops a fade (13 ms measured, about 0.53 s as a rule): then nothing was tried.
+        try XCTSkipIf(!first.isShown, "the first popover was already gone at the second press")
+        panel.press(button)
+        let second = try XCTUnwrap(panel.open)
+        XCTAssertFalse(first === second)
+        XCTAssertTrue(second.isShown)
+        wait(1)
+        panel.close()
+        wait(1)
+        XCTAssertEqual(changes, [true, false, true, false])
     }
 }

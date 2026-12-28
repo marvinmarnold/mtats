@@ -2,6 +2,7 @@
 // What the status line helper keeps: one small file for each session and a log of readings. Numbers, the
 // session id and the folder's name. Never a prompt, a reply, a transcript path or an email address: the fields
 // below are all that is ever written.
+import AgentsCore
 import Foundation
 
 /// One status line call, or (with `unmetered`) a note that a session without a status line was busy.

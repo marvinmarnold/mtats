@@ -18,9 +18,9 @@ rejects() { # <expected words>: check-bundle.sh refuses the copy, and for that r
   local out; out=$(Scripts/check-bundle.sh "$T/mtats.app" --release 2>&1) && fail "should be rejected: $1"
   grep -qF -- "$1" <<<"$out" || fail "expected '$1', got: $out"
 }
-# The minimum macOS of each of our six binaries, and no fewer than six.
+# The minimum macOS of each of our seven binaries, and no fewer than seven.
 OURS=(MacOS/mtats Frameworks/libMTatsPluginKit.dylib)
-for w in CPU RAM GPU Network; do OURS+=("Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"); done
+for w in Agents CPU RAM GPU Network; do OURS+=("Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"); done
 for f in "${OURS[@]}"; do
   ditto "$APP" "$T/mtats.app"
   vtool -set-build-version macos 14.0 14.0 -replace -output "$T/old" "$T/mtats.app/Contents/$f" 2>/dev/null
@@ -28,7 +28,7 @@ for f in "${OURS[@]}"; do
   rejects "$f is stamped minos 14.0"
 done
 ditto "$APP" "$T/mtats.app"; rm -r "$T/mtats.app/Contents/Resources/Plugins/GPUWidget.bundle"
-rejects "found 5"
+rejects "found 6"
 # A copy for the smoke test can never ship.
 rm -r "$T/mtats.app"; Scripts/smoke-copy.sh "$APP" "$T/mtats.app"
 rejects "CFBundleIdentifier must be com.mtats.app"
@@ -39,4 +39,9 @@ hdiutil attach -quiet -nobrowse -mountpoint "$T/mnt" "$T/x.dmg"
 [[ "$(readlink "$T/mnt/Applications")" == "/Applications" ]] || fail "Applications symlink missing"
 [[ -f "$T/mnt/.VolumeIcon.icns" ]] || fail "volume icon missing"
 xattr -px com.apple.FinderInfo "$T/mnt" | tr -d ' \n' | grep -qi '^0000000000000000040' || fail "custom-icon flag missing"
+# The designed window: its picture, its layout, and the one naming the other under this volume's name.
+[[ -f "$T/mnt/.background/background.tiff" ]] || fail "window background missing"
+[[ -f "$T/mnt/.DS_Store" ]] || fail "window layout missing"
+VOLNAME=$(/usr/sbin/diskutil info -plist "$T/mnt" | plutil -extract VolumeName raw -)
+/usr/bin/python3 Scripts/dmg/check-layout.py "$T/mnt" "$VOLNAME" || fail "window layout is wrong"
 echo "check-package: OK ($APP)"

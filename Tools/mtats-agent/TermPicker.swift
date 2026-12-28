@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The list in a popup of mtats term: type to filter, arrows to move, Enter to take, Esc to leave.
-import AgentsCore
+import AgentsTool
 import Foundation
 
 /// The row taken, or with `typed` what was typed when no row matches it. Nil when left.

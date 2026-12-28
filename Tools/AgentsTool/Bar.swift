@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The terminal bar: what a tool sent on stdin, and the lines drawn from it. No files are read here.
+import AgentsCore
 import Foundation
 
 public struct BarSettings: Equatable, Sendable {
@@ -69,11 +70,12 @@ public struct BarInput: Equatable, Sendable {
     }
 }
 
-public enum AgentState: Int, Codable, Sendable, Comparable {
-    case needsYou, working, idle, unknown
-    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+/// The engine's states, as the terminal stores and orders them: idle before those only known to run.
+extension AgentState: Codable, Comparable {
+    private var rank: Int { [0, 1, 3, 2][rawValue] }
+    public static func < (a: Self, b: Self) -> Bool { a.rank < b.rank }
     var mark: String { ["!", "*", "-", "-"][rawValue] }
-    var word: String { ["needs you", "working", "idle", "running"][rawValue] }
+    var word: String { ["needs you", "working", "running", "idle"][rawValue] }
     var colour: String? { ["1;33", "32", "2", "2"][rawValue] }
 }
 
@@ -175,7 +177,7 @@ public enum Bar {
         func rest(_ shown: [Int: Bool], short: Bool) -> String {
             let others = sorted.indices.filter { shown[$0] == nil }.map { sorted[$0].state }
             if short { return others.isEmpty ? "" : "+\(others.count)" }
-            return [AgentState.needsYou, .working, .idle, .unknown].compactMap { state in
+            return [AgentState.needsYou, .working, .idle, .running].compactMap { state in
                 let n = others.filter { $0 == state }.count
                 return n == 0 ? nil : "+\(n) \(state == .needsYou && n > 1 ? "need you" : state.word)"
             }.joined(separator: " ")

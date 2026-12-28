@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import XCTest
-@testable import AgentsCore
+import AgentsCore
+@testable import AgentsTool
 
 private final class FakeProcesses: ProcessSource {
     var processes: [Int32: (ProcessRecord, ProcessUsage)] = [:]

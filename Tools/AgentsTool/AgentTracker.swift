@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // CPU, memory and processes for each agent session. Counting live processes only misses almost all short ones;
 // the kernel adds a finished child's CPU time to the parent that waited for it, so both are counted.
+import AgentsCore
 import Foundation
 
 public struct SessionLoad: Codable, Equatable, Sendable {
@@ -48,12 +49,7 @@ public final class AgentTracker {
         let source = SystemProcesses()
         let me = getuid()
         self.init(source: source, uid: me) { table in
-            let claude = roots.claudePIDs()
-            var found: [Int32: String] = [:]
-            for p in table where p.uid == me { found[p.pid] = roots.tool(p, claudePIDs: claude, source: source) }
-            // A tool that starts itself again is still one session.
-            let parent = Dictionary(table.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
-            return found.filter { pid, tool in tool == "claude" || found[parent[pid] ?? 0] != tool }
+            roots.sessions(table, claudePIDs: roots.claudePIDs(), uid: me, source: source)
         }
     }
 
@@ -150,10 +146,4 @@ public final class AgentTracker {
         (usage, last, rootOf, lastAt) = (next, current, assigned, now)
         return AgentSnapshot(sessions: out.sorted { $0.cpuMs > $1.cpuMs }, notAttributedMs: other)
     }
-}
-
-/// A session is shown by its folder's name, never by its path.
-public func folderName(_ path: String?) -> String {
-    guard let path, !path.isEmpty else { return "?" }
-    return path == NSHomeDirectory() ? "~" : (path as NSString).lastPathComponent
 }

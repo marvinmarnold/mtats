@@ -3,6 +3,7 @@
 // Sources: `claude agents --json` (documented), the process table, what an Antigravity status line told us, and
 // the `subagents/*.meta.json` files Claude Code keeps (not documented: anything missing is skipped). No
 // transcript is opened; of one only its date is looked at.
+import AgentsCore
 import Foundation
 
 public enum Subtasks {
@@ -43,7 +44,7 @@ public struct AgyState: Codable, Equatable, Sendable {
         case "idle": .idle
         case "working", "tool_use", "reviewing", "initializing": .working
         case "authenticating", "error": .needsYou
-        default: .unknown
+        default: .running
         }
         state = input.confirmationPending ? .needsYou : said
         (folder, subtasks) = (input.folder ?? "?", input.subtasks.count)
@@ -90,20 +91,22 @@ public struct AgentCache {
         return true
     }
 
-    /// The entries in the answer of `claude agents --json`.
+    /// The entries in the answer of `claude agents --json`. The engine reads the state; the names and ids that it
+    /// leaves out are read here.
     public static func claudeEntries(_ data: Data, subtasks: (String) -> Int) -> [AgentEntry] {
-        let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
-        return rows.compactMap { r in
-            guard let id = r["sessionId"] as? String ?? r["id"] as? String else { return nil }
-            let status = r["status"] as? String, state = r["state"] as? String
-            let live = r["pid"] != nil
-            let shown: AgentState = status == "waiting" ? .needsYou : status == "busy" ? .working
-                : state == "blocked" && live ? .needsYou : .idle // with no process it is stopped, and marks nothing
-            let name = (r["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? folderName(r["cwd"] as? String)
-            var entry = AgentEntry(id: id, name: name, state: shown, subtasks: live ? subtasks(id) : 0, live: live)
-            (entry.cwd, entry.pid) = (r["cwd"] as? String, (r["pid"] as? NSNumber)?.int32Value)
-            entry.started = (r["startedAt"] as? NSNumber).map { $0.doubleValue / 1000 }
-            if r["kind"] as? String == "background" { entry.job = r["id"] as? String }
+        struct Extra: Decodable {
+            var sessionId, id, name, kind: String?
+            var startedAt: Double?
+        }
+        guard let listed = ClaudeAgents.parse(data), let extras = try? JSONDecoder().decode([Extra].self, from: data) else { return [] }
+        return zip(listed, extras).compactMap { agent, extra in
+            guard let id = extra.sessionId ?? extra.id else { return nil }
+            let live = agent.pid != nil
+            let name = extra.name.flatMap { $0.isEmpty ? nil : $0 } ?? folderName(agent.cwd)
+            // With no process it is stopped, and marks nothing.
+            var entry = AgentEntry(id: id, name: name, state: live ? agent.agentState : .idle, subtasks: live ? subtasks(id) : 0, live: live)
+            (entry.cwd, entry.pid, entry.started) = (agent.cwd, agent.pid, extra.startedAt.map { $0 / 1000 })
+            if extra.kind == "background" { entry.job = extra.id }
             return entry
         }
     }

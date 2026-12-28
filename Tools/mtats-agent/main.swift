@@ -5,6 +5,7 @@
 // mtats-agent watch [interval s] [seconds]                live sessions and their load
 // mtats-agent receipt                                     one receipt for each session seen
 import AgentsCore
+import AgentsTool
 import Foundation
 
 let environment = ProcessInfo.processInfo.environment
@@ -119,20 +120,7 @@ func startRefresh() {
 
 /// `claude agents --json`, or nothing when there is no `claude` or it does not answer in 20 s.
 func claudeAnswer() -> Data {
-    let places = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
-        + [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-    guard let claude = places.map({ $0 + "/claude" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return Data() }
-    let process = Process(), pipe = Pipe()
-    process.executableURL = URL(fileURLWithPath: claude)
-    process.arguments = ["agents", "--json"]
-    process.standardOutput = pipe
-    process.standardError = FileHandle.nullDevice
-    process.standardInput = FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return Data() }
-    DispatchQueue.global().asyncAfter(deadline: .now() + 20) { if process.isRunning { process.terminate() } }
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    return data
+    (program("claude") ?? ClaudeAgents.find(home: home)).flatMap { ClaudeAgents.output(binary: $0) } ?? Data()
 }
 
 func refresh() {
@@ -142,11 +130,11 @@ func refresh() {
             Subtasks.folder(session: id, claude: claudeFolder).map { Subtasks.running(in: $0, now: now).count } ?? 0
         }
         let source = SystemProcesses(), table = source.table()
-        let names = Dictionary(table.map { ($0.pid, $0.name) }, uniquingKeysWith: { a, _ in a })
-        for p in table where p.name == "agy" && p.uid == getuid() && names[p.ppid] != "agy" {
+        let agy = AgentRoots().sessions(table, claudePIDs: [], uid: getuid(), source: source).filter { $0.value == "antigravity" }
+        for p in table where agy[p.pid] != nil {
             let said = cache.agyState(pid: p.pid)
             all.append(AgentEntry(tool: "antigravity", id: "agy-\(p.pid)", name: said?.folder ?? folderName(source.workingDirectory(p.pid)),
-                                  state: said?.state ?? .unknown, subtasks: said?.subtasks ?? 0))
+                                  state: said?.state ?? .running, subtasks: said?.subtasks ?? 0))
         }
         return all
     }

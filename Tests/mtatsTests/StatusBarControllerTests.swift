@@ -1,26 +1,37 @@
 // SPDX-License-Identifier: MIT
+import SwiftUI
 import XCTest
 @testable import mtats
 
 final class StatusBarControllerTests: XCTestCase {
-    // The ⚙ item delivers its click with `button.target = self; button.action = #selector(openSettings)`.
+    // Every item delivers its press with `button.target = panel; button.action = #selector(Panel.press(_:))`.
     // AppKit can only dispatch that to an NSObject that responds to the selector; a plain Swift class
-    // receives nothing and the click silently does nothing.
-    func test_settingsActionTarget_respondsToOpenSettings() {
-        let defaults = temporaryDefaults()
-        let controller = StatusBarController(settings: SettingsStore(defaults: defaults), loader: PluginLoader(defaults: defaults))
-        XCTAssertTrue(controller is NSObject, "status-item action targets must be NSObject subclasses")
-        XCTAssertTrue((controller as AnyObject).responds(to: NSSelectorFromString("openSettings")))
+    // receives nothing and the press silently does nothing.
+    func test_thePanel_respondsToPress() {
+        let panel: AnyObject = Panel(content: { AnyView(EmptyView()) }, onChange: { _ in })
+        XCTAssertTrue(panel is NSObject, "status-item action targets must be NSObject subclasses")
+        XCTAssertTrue(panel.responds(to: NSSelectorFromString("press:")))
     }
 
-    // End to end through the real selector, as the button would: the Settings window appears.
-    func test_openSettingsAction_createsTheSettingsWindow() {
+    func test_openSettings_createsTheSettingsWindow() {
         _ = NSApplication.shared
         let defaults = temporaryDefaults()
         let controller = StatusBarController(settings: SettingsStore(defaults: defaults), loader: PluginLoader(defaults: defaults))
-        (controller as AnyObject).perform(NSSelectorFromString("openSettings"))
+        controller.openSettings()
         let window = NSApp.windows.first { $0.title == "mtats Settings" }
         XCTAssertNotNil(window)
         window?.close()
+    }
+
+    func test_theSettingsWindow_isAsHighAsItsRows() throws {
+        _ = NSApplication.shared
+        let defaults = temporaryDefaults()
+        let controller = StatusBarController(settings: SettingsStore(defaults: defaults), loader: PluginLoader(defaults: defaults))
+        controller.openSettings()
+        let window = try XCTUnwrap(NSApp.windows.first { $0.title == "mtats Settings" && $0.isVisible })
+        defer { window.close() }
+        let content = try XCTUnwrap(window.contentView)
+        XCTAssertGreaterThan(content.fittingSize.height, 280) // the height it is made with
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).height, content.fittingSize.height, accuracy: 1)
     }
 }

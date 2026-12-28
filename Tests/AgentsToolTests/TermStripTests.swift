@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import XCTest
-@testable import AgentsCore
+import AgentsCore
+@testable import AgentsTool
 
 /// All sessions here are made up.
 final class TermStripTests: XCTestCase {

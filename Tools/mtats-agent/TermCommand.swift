@@ -3,6 +3,7 @@
 // mtats-agent term quit [--force]   ends it; background sessions keep running
 // term draw | home | go <n|next> | list | new     what tmux itself runs for it
 import AgentsCore
+import AgentsTool
 import Foundation
 
 private let session = "mtats"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The strip of `mtats-agent term`: which sessions it lists, their numbers, and what fits in the width.
 // Nothing is read here; the caller hands over the sessions and the tmux windows.
+import AgentsCore
 import Foundation
 
 /// A session as the list of agents knows it.
@@ -96,7 +97,7 @@ public enum Term {
         for w in windows where !taken.contains(w.id) {
             out.append(TermItem(key: w.job.map { "job-" + $0 } ?? "window-" + w.id, tool: w.tool, name: w.name,
                                 folder: folderName(w.cwd), cwd: w.cwd, job: w.job, window: w.id, windowIndex: w.index,
-                                started: w.started, state: w.bell ? .needsYou : .unknown, subtasks: 0))
+                                started: w.started, state: w.bell ? .needsYou : .running, subtasks: 0))
         }
         return out
     }
