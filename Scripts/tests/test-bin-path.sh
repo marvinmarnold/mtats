@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Hosted runners (Xcode 26.6) don't create the .build/<config> symlink that newer toolchains do;
-# the packaging scripts must ask SwiftPM for the real product directory instead.
+# Not every toolchain creates the .build/<config> convenience symlink, so the packaging scripts must ask
+# SwiftPM for the real product directory.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"

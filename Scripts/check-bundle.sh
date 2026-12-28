@@ -37,7 +37,9 @@ for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   OURS+=("$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 done
 (( ${#OURS[@]} == 7 )) || fail "expected seven binaries of our own (the Host, the kit, five widgets), found ${#OURS[@]}"
-Scripts/check-min-macos.sh "${OURS[@]}" || fail "a binary is not built as Scripts/min-macos.txt and ADR-0003 state"
+STAMPS=(); if (( RELEASE )); then STAMPS=(--release); fi
+Scripts/check-min-macos.sh ${STAMPS[@]+"${STAMPS[@]}"} "${OURS[@]}" \
+  || fail "a binary is not built as Scripts/min-macos.txt, Scripts/linker-version.txt and ADR-0003 state"
 # No load path into a build or toolchain folder, in any of the seven.
 for bin in "${OURS[@]}"; do
   for arch in $(archs "$bin"); do
