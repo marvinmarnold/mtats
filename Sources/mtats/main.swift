@@ -23,7 +23,6 @@ if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
 
-StatusItemMigration.run(defaults: .standard)
 let settings = SettingsStore()
 let loader = PluginLoader()
 let builtInDirectory = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Plugins")

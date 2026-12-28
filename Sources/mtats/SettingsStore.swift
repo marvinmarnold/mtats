@@ -53,13 +53,13 @@ public final class SettingsStore: ObservableObject {
         }
     }
 
-    /// Compact layout: every indicator in one tightly spaced menu bar item. Normal (the default)
-    /// is one item per widget. Independent of this, the controller switches to compact on its own
-    /// when macOS hides items (notch / full menu bar). Falls back to the key rc.1/rc.2 used.
-    public var compactMenuBar: Bool {
-        get { (defaults.object(forKey: "compactMenuBar") ?? defaults.object(forKey: "combineMenuBarItems")) as? Bool ?? false }
+    /// One item for all (true), one for each (false), or no choice: `BarLayout.isCompact` then decides.
+    /// Falls back to the key rc.1/rc.2 used.
+    public var compactMenuBar: Bool? {
+        get { (defaults.object(forKey: "compactMenuBar") ?? defaults.object(forKey: "combineMenuBarItems")) as? Bool }
         set {
             objectWillChange.send()
+            defaults.removeObject(forKey: "combineMenuBarItems")
             defaults.set(newValue, forKey: "compactMenuBar")
         }
     }

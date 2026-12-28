@@ -35,8 +35,8 @@ final class FetchRuleTests: XCTestCase {
 
     private func open(after seconds: TimeInterval = 0) {
         fixture.now += seconds
-        fixture.store.panel("network", isOpen: true)
-        fixture.store.panel("network", isOpen: false)
+        fixture.store.panel(isOpen: true)
+        fixture.store.panel(isOpen: false)
     }
 
     private func setLookup(_ on: Bool) {

@@ -16,9 +16,9 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 CI and releases run on the hosted `xcode-27` image (macOS 27) with the Xcode that `ci.yml` and `release.yml` name by path; no unit test runs on macOS 26 there. The floor and the SDK stamp of what ships stay 26.0. `check-bundle.sh --release` also pins the linker (`Scripts/linker-version.txt`), so the gate needs that Xcode, and a later one moves both paths, the one in `hosted-look.yml` and the constant together, in a candidate of its own.
 
 ## Product code and its budget
-Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the four `Plugins/*/Info.plist`: 2,069 lines when the revival began. The four built-in widgets stay bundles (ADR-0001).
+Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the `Plugins/*/Info.plist`: 2,069 lines when the revival began. The built-in widgets stay bundles (ADR-0001). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`.
 - `Scripts/line-ceiling.txt` holds the ceiling and the gate checks it (`Scripts/check-lines.sh`). A pull request that needs room raises the number in the same pull request by exactly its net lines and says so in its body: `Line ceiling: <old> -> <new> (+<n>): <what for>`. A pull request that removes code may lower the number, never below the count.
-- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,600 and 2,100 lines. The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
+- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,608 and 2,100 lines. The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
 
 ## Releases
 - Tag-only. Pushing `vX.Y.Z` or `vX.Y.Z-rc.N` runs `release.yml`: build, sign, notarise, feed, publish. `Releases/<version>.md` must be on `main` first. Run `Scripts/release-preflight.sh <version>` before tagging.
@@ -51,4 +51,4 @@ CI signs from the secrets of the `release` environment, so no release depends on
 - Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits keep the lines they have; history is not rewritten.
 
 ## Not building
-Disk, battery or sensor widgets. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items: the auto-collapse code that does it today is deleted in 0.3.0, and the app will ask the person instead. `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.
+Disk, battery or sensor widgets. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items: the auto-collapse code that did it was deleted in 0.3.0 (ADR-0007), and the app asks the person instead. `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.

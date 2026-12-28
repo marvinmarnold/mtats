@@ -12,6 +12,8 @@ Requires macOS 26 or later, Apple silicon.
 2. Drag mtats to Applications.
 3. Open mtats from Applications.
 
+What changed: [Releases](https://github.com/marvinmarnold/mtats/releases).
+
 mtats lives in the menu bar and has no Dock icon. It checks for updates once a day; a switch in Settings turns that off.
 
 ## Privacy

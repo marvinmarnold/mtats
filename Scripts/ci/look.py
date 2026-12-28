@@ -5,6 +5,11 @@
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
   look.py panel <ax.json>                                 the app's open panels, or "nothing"
   look.py answer <timeline.txt>                           what a click did to the panel that was open before it
+  look.py check open <ax.json> <widget name>...           fails unless one panel holds each widget's name and a row, and the footer
+  look.py check closed <ax.json>                          fails unless nothing is open
+  look.py check settings <ax.json>                        fails unless the Settings window is open and no panel is
+  look.py find <ax.json> <text>                           the middle of the first element that reads <text>: x y
+  look.py window <windows.json> <owner> <name>            fails unless such a window is on screen
   look.py drawn <items.tsv> <ax.json> <bar w> <bar h> <with.bmp> <without.bmp> ...   markdown table and one verdict line
 
 "Drawn" is decided from pictures alone: the app's own word, and the window list's, only say where to look.
@@ -52,6 +57,35 @@ def panel(ax):
         f, seen = p["frame"], texts(p.get("content", {}))
         out.append("%s (%d x %d at %d, %d)" % (" / ".join(seen[:2]) or "no text read", f["w"], f["h"], f["x"], f["y"]))
     return "; ".join(out) or "nothing"
+
+
+FOOTER = ["Settings…", "Check for Updates…", "Quit"]
+
+
+def misses(ax, state, widgets):
+    """What keeps the app's open windows from being the wanted state: nothing open, or the panel with every widget."""
+    if "panels" not in ax:
+        return ["the app's windows were not read"]
+    if state == "closed":
+        return ["open: " + panel(ax)] if ax["panels"] else []
+    seen = [texts(p.get("content", {})) for p in ax["panels"]]
+    if state == "settings":
+        panels = any(all(b in t for b in FOOTER) for t in seen)
+        return [] if not panels and any("Launch at login" in t for t in seen) else ["not Settings alone; open: " + panel(ax)]
+    shown = next((t for t in seen if all(b in t for b in FOOTER)), None)
+    if shown is None:
+        return ["no panel with the footer %s; open: %s" % (", ".join(FOOTER), panel(ax))]
+    edges = set(widgets) | set(FOOTER)
+    # a widget's rows are the texts between its name and the next name or the footer
+    return ["no %s with a row" % name for name in widgets
+            if name not in shown or shown.index(name) + 1 >= len(shown) or shown[shown.index(name) + 1] in edges]
+
+
+def find(node, text):
+    """The first element below `node` that reads `text`, as its frame."""
+    if text in (node.get("title"), node.get("value"), node.get("description")) and "frame" in node:
+        return node["frame"]
+    return next((f for f in (find(c, text) for c in node.get("children", [])) if f), None)
 
 
 def answer(lines):
@@ -133,6 +167,21 @@ def read_items(path):
 def main(argv):
     if len(argv) == 2 and argv[0] == "panel":
         print(panel(json.load(open(argv[1]))))
+    elif len(argv) >= 3 and argv[:2] in (["check", "open"], ["check", "closed"], ["check", "settings"]):
+        found = misses(json.load(open(argv[2])), argv[1], argv[3:])
+        if found:
+            sys.exit("MISS: " + "; ".join(found))
+        print("ok")
+    elif len(argv) == 3 and argv[0] == "find":
+        ax = json.load(open(argv[1]))
+        nodes = [p.get("content", {}) for p in ax.get("panels", [])] + ax.get("items", [])
+        f = next((f for f in (find(n, argv[2]) for n in nodes) if f), None)
+        if not f:
+            sys.exit("MISS: nothing reads %s" % argv[2])
+        print("%d %d" % (f["x"] + f["w"] / 2, f["y"] + f["h"] / 2))
+    elif len(argv) == 4 and argv[0] == "window":
+        if not any(w["onScreen"] and w["owner"] == argv[2] and w["name"] == argv[3] for w in json.load(open(argv[1]))):
+            sys.exit("MISS: no window %s of %s" % (argv[3], argv[2]))
     elif len(argv) == 2 and argv[0] == "answer":
         print(answer(open(argv[1]).read().splitlines()))
     elif len(argv) == 4 and argv[0] == "items":
