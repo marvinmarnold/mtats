@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import probe  # noqa: E402  (the recorder: its CSV is read the way it writes it)
 
 APP = "mtats"
-WIDGETS = ("CPUWidget", "GPUWidget", "NetworkWidget", "RAMWidget")
+WIDGETS = ("AgentsWidget", "CPUWidget", "GPUWidget", "NetworkWidget", "RAMWidget")
 NETWORK = ("IPv4", "IPv6", "NPOLICY", "CHAN")  # what app.sh's network_lines keeps
 MENU_BAR = ("MenuBarAgent", "ControlCenter")  # macOS 27, then macOS 26
 TICK_SHARE = 0.8

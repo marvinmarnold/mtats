@@ -12,6 +12,8 @@ Requires macOS 26 or later, Apple silicon.
 2. Drag mtats to Applications.
 3. Open mtats from Applications.
 
+What changed: [Releases](https://github.com/marvinmarnold/mtats/releases).
+
 mtats lives in the menu bar and has no Dock icon. It checks for updates once a day; a switch in Settings turns that off.
 
 ## Privacy
@@ -20,11 +22,11 @@ mtats has no telemetry, no crash reporting and no accounts; what it sends, and t
 
 ## Build from source
 
-You need Xcode 26.6 or later. Build, run the tests, package the app as a debug build, then start it:
+You need Xcode 27.1 or later. Build, run the tests, package the app as a debug build, then start it:
 
 ```
-swift build --build-system swiftbuild
-Scripts/swift-test.sh
+swift build
+swift test
 Scripts/package-app.sh
 open -n .build/mtats.app
 ```
