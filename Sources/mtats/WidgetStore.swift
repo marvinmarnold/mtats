@@ -14,7 +14,6 @@ struct LabelContent: Equatable { var lines: [Line] = []; var severity = Severity
     fileprivate(set) var rows: [Row] = []
     @ObservationIgnored fileprivate(set) var held: (reading: Reading, arrived: Date)?
     @ObservationIgnored fileprivate var isOn = false
-    @ObservationIgnored fileprivate var isOpen = false
     /// The intervals of the ticks since the last call.
     @ObservationIgnored fileprivate var waited: TimeInterval = 0
     fileprivate init(_ widget: MTatsWidget) { self.widget = widget }
@@ -27,6 +26,7 @@ final class WidgetStore {
     private(set) var tickCount = 0
     private(set) var timer: Timer?
     private var displayAsleep = false
+    private var panelIsOpen = false
     private let settings: SettingsStore
     private let printsTicks: Bool
     private let lowPower: () -> Bool
@@ -68,13 +68,13 @@ final class WidgetStore {
         setClock()
     }
 
-    /// An opened panel shows the rows held, then what one call brings; a closed one is written no more.
-    func panel(_ id: String, isOpen: Bool) {
-        guard let state = states.first(where: { $0.widget.id == id }) else { return }
-        state.isOpen = isOpen
-        guard isOpen else { return }
-        if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
-        call(state, .panelOpened)
+    /// An opened panel shows the rows held, then what one call to each widget brings; a closed one is written no more.
+    func panel(isOpen: Bool) {
+        panelIsOpen = isOpen
+        for state in states where isOpen && state.isOn {
+            if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
+            call(state, .panelOpened)
+        }
     }
 
     /// One firing of the clock. The timer calls it, and so does a test.
@@ -96,7 +96,7 @@ final class WidgetStore {
         state.held = (reading, context.now)
         let label = LabelContent(lines: reading.lines, severity: reading.severity)
         if label != state.label { state.label = label }
-        if state.isOpen, reading.rows != state.rows { state.rows = reading.rows }
+        if panelIsOpen, reading.rows != state.rows { state.rows = reading.rows }
     }
 
     /// The timer exists only with something to sample on a display that is awake, at 5 s in Low Power Mode.

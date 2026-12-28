@@ -23,7 +23,8 @@ iconutil -c iconset Resources/AppIcon.icns -o "$T/roundtrip.iconset" || fail "co
 # Pixel probe. Usage: probe.swift <png> <check>...; a check is "x,y,RRGGBB,alpha,tol" in that PNG's pixel
 # coordinates (NSBitmapImageRep.getPixel addresses rows from the top, and render-icon.swift flips the context so
 # SVG y=0 is the top row, so on a 1024 render SVG coordinates apply directly), or "red" (some opaque pixel is
-# clearly the Pulse M red, i.e. the trace survives downscaling).
+# clearly the Pulse M red, i.e. the trace survives downscaling), or "ink:x:y:w:h" (at least a twentieth of that box
+# is near the #15151A ink, i.e. the text is there).
 cat > "$T/probe.swift" <<'EOF'
 import AppKit
 let args = CommandLine.arguments
@@ -41,6 +42,15 @@ for check in args.dropFirst(2) {
             let p = px(x, y); if p[3] == 255 && p[0] >= 160 && p[1] <= 90 && p[2] <= 90 { found = true }
         } }
         if !found { print("\(args[1]): no red pixel"); ok = false }
+        continue
+    }
+    if check.hasPrefix("ink:") {
+        let b = check.split(separator: ":").dropFirst().map { Int($0)! }
+        var n = 0
+        for y in b[1]..<(b[1] + b[3]) { for x in b[0]..<(b[0] + b[2]) {
+            let p = px(x, y); if p[0] < 70 && p[1] < 70 && p[2] < 70 { n += 1 }
+        } }
+        if n * 20 < b[2] * b[3] { print("\(args[1]) \(check): only \(n) ink pixels"); ok = false }
         continue
     }
     let f = check.split(separator: ",").map(String.init)
@@ -73,8 +83,13 @@ TILE_CHECKS=(0,0,000000,0,0 90,2,F3EBD9,255,2 30,112,D7322D,255,3)
 probe "$T/apple-touch-icon.png" "${TILE_CHECKS[@]}"
 probe site/public/apple-touch-icon.png "${TILE_CHECKS[@]}"
 probe site/public/favicon-32.png red 0,0,000000,0,0
-# OG card: dark ground, 360 px tile at (120,135); SVG (512,556) lands at (300,334) and SVG (512,134) at (300,150).
-probe site/public/og.png 20,20,0E1218,255,2 300,334,D7322D,255,3 300,150,F3EBD9,255,2
+# OG card: cream paper with a grid line at x = 48; the trace's left tail on y = 544 (red centre, outline 26 px above),
+# the M's first peak (915,400) and middle valley (1013,514); ink where the name and the two description lines are.
+# Checked on a fresh render and the committed file.
+OG_CHECKS=(20,20,F3EBD9,255,2 48,20,E6DCC4,255,2 40,544,D7322D,255,3 40,518,15151A,255,3 915,400,D7322D,255,3
+  1013,514,D7322D,255,3 ink:80:90:420:100 ink:80:245:800:50 ink:80:305:800:50)
+probe "$T/og.png" "${OG_CHECKS[@]}"
+probe site/public/og.png "${OG_CHECKS[@]}"
 # favicon.svg is the master with only the root element changed (D8); site budgets from spec 2026-10-17 §8.
 grep -q '#D7322D' Resources/AppIcon.svg || fail "Resources/AppIcon.svg is not Pulse M"
 diff <(tail -n +2 Resources/AppIcon.svg) <(tail -n +2 site/public/favicon.svg) >/dev/null || fail "site/public/favicon.svg out of sync with Resources/AppIcon.svg"
