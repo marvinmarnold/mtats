@@ -37,7 +37,8 @@ public struct BarInput: Equatable, Sendable {
     public init(_ data: Data) {
         guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         func dig(_ path: String...) -> Any? { path.reduce(j as Any?) { ($0 as? [String: Any])?[$1] } }
-        func number(_ x: Any?) -> Double? { (x as? NSNumber)?.doubleValue }
+        // Bounded, so that no payload can trap an Int conversion.
+        func number(_ x: Any?) -> Double? { (x as? NSNumber).map(\.doubleValue).flatMap { abs($0) < 1e15 ? $0 : nil } }
         if j["product"] as? String == "antigravity" { tool = "antigravity" }
         sessionID = j["session_id"] as? String
         model = dig("model", "display_name") as? String ?? dig("model", "id") as? String
@@ -152,7 +153,7 @@ public enum Bar {
     private static func session(_ input: BarInput, width limit: Int, now: Date) -> [Piece] {
         func parts(_ word: String) -> [String] {
             var out: [String] = []
-            if let m = input.model { out.append(clean(m) + (input.effort.map { " " + $0 } ?? "")) }
+            if let m = input.model { out.append(clean(m) + (input.effort.map { " " + clean($0) } ?? "")) }
             if let c = input.context { out.append("context \(Int(c))%") }
             for (name, window) in [("5h", input.fiveHour), ("week", input.weekly)] {
                 guard let window else { continue }

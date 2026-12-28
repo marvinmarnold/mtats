@@ -100,16 +100,22 @@ public struct AgentCache {
         }
         guard let listed = ClaudeAgents.parse(data), let extras = try? JSONDecoder().decode([Extra].self, from: data) else { return [] }
         return zip(listed, extras).compactMap { agent, extra in
-            guard let id = extra.sessionId ?? extra.id else { return nil }
+            // Ids become path and command words.
+            guard let id = extra.sessionId ?? extra.id, isPlainID(id) else { return nil }
             let live = agent.pid != nil
             let name = extra.name.flatMap { $0.isEmpty ? nil : $0 } ?? folderName(agent.cwd)
             // With no process it is stopped, and marks nothing.
             var entry = AgentEntry(id: id, name: name, state: live ? agent.agentState : .idle, subtasks: live ? subtasks(id) : 0, live: live)
             (entry.cwd, entry.pid, entry.started) = (agent.cwd, agent.pid, extra.startedAt.map { $0 / 1000 })
-            if extra.kind == "background" { entry.job = extra.id }
+            if extra.kind == "background" { entry.job = extra.id.flatMap { isPlainID($0) ? $0 : nil } }
             return entry
         }
     }
+}
+
+/// Letters, digits, "-" and "_", not starting like a flag.
+func isPlainID(_ s: String) -> Bool {
+    !s.isEmpty && s.first != "-" && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
 }
 
 func writePrivate(_ data: Data, to url: URL) {

@@ -183,12 +183,15 @@ private func show(_ item: TermItem) {
 }
 
 private func openWindow(tool: String, name: String, folder: String?, job: String? = nil, command: [String]) {
-    var arguments = ["new-window", "-t", session + ":", "-n", Bar.cut(name, 40)]
-    if let folder, FileManager.default.fileExists(atPath: folder) { arguments += ["-c", folder] }
+    // tmux reads an argument ending in ";" as the end of a command.
+    func word(_ s: String) -> String { s.hasSuffix(";") ? s.dropLast() + "\\;" : s }
+    let title = Bar.cut(Bar.clean(name).replacingOccurrences(of: separator, with: " "), 40)
+    var arguments = ["new-window", "-t", session + ":", "-n", word(title)]
+    if let folder, FileManager.default.fileExists(atPath: folder) { arguments += ["-c", word(folder)] }
     // Two words or more, so that tmux runs the program itself and its process is the window's. It is tagged in
     // the same command: a redraw between the two would list an untagged window as one more session.
     func tag(_ key: String, _ value: String) -> [String] { [";", "set-option", "-w", "-t", session + ":", key, value] }
-    var whole = arguments + ["/usr/bin/env"] + command + tag("@tool", tool) + tag("@started", "\(Date().timeIntervalSince1970)")
+    var whole = arguments + ["/usr/bin/env"] + command.map(word) + tag("@tool", tool) + tag("@started", "\(Date().timeIntervalSince1970)")
     if let job { whole += tag("@job", job) }
     guard tmux(whole) != nil else { return say("\(tool) could not be started.") }
     termDraw()

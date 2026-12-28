@@ -46,6 +46,7 @@ public struct Setup {
         let mode = (try? FileManager.default.attributesOfItem(atPath: real.path))?[.posixPermissions] ?? 0o600
         var data = try JSONSerialization.data(withJSONObject: j, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys])
         data.append(10)
+        try FileManager.default.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: real, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: real.path)
     }

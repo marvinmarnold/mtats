@@ -44,7 +44,8 @@ public enum StatusLine {
         guard let j = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any], let id = j["session_id"] as? String,
               !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
         func dig(_ path: String...) -> Any? { path.reduce(j as Any?) { ($0 as? [String: Any])?[$1] } }
-        func number(_ x: Any?) -> Double? { (x as? NSNumber)?.doubleValue }
+        // Bounded, so that no payload can trap an Int conversion.
+        func number(_ x: Any?) -> Double? { (x as? NSNumber).map(\.doubleValue).flatMap { abs($0) < 1e15 ? $0 : nil } }
         let cwd = dig("workspace", "current_dir") as? String ?? j["cwd"] as? String
         let tokens = [number(dig("context_window", "total_input_tokens")), number(dig("context_window", "total_output_tokens"))].compactMap { $0 }
         let percent = number(dig("rate_limits", "seven_day", "used_percentage"))
