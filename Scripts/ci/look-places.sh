@@ -67,7 +67,7 @@ old_keys() { # name, what, build, items
   quit_app
 }
 old_keys 7-old-keys-old "With Item-N stored as hidden, the older build" "$OLD" 5
-old_keys 7-old-keys-new "With Item-N stored as hidden, this build" "$NEW" 4
+old_keys 7-old-keys-new "With Item-N stored as hidden, this build" "$NEW" 5
 
 section "Upgrade, one widget off and compact on"
 fresh
@@ -78,7 +78,7 @@ run; shot 8a-old; quit_app
 install "$NEW"
 run; items_are 8a-new 1 "After the update"
 settings_open 8a-settings
-choose "One item for each"; items_are 8a-each 3 "One item for each"
+choose "One item for each"; items_are 8a-each 4 "One item for each"
 settings_open 8a-again; tick 8a-again GPU; items_are 8a-all 5 "The GPU widget on again"
 quit_app
 
@@ -172,7 +172,7 @@ ordered() { # name, "written" or "none"
   first=$(order "$1-first")
   say "Start, order $2: $first"
   if [[ "$2" == written && "$first" != unnamed ]]; then
-    [[ "$first" == "mtats.widget.network mtats.widget.cpu mtats.widget.gpu mtats.widget.ram" ]] || miss "the written order was not taken"
+    [[ "$first" == "mtats.widget.agents mtats.widget.network mtats.widget.cpu mtats.widget.gpu mtats.widget.ram" ]] || miss "the written order was not taken"
   fi
   settings_open "$1-settings"
   choose "One item for all"; items_are "$1-all" 1 "One item for all"
