@@ -24,4 +24,13 @@ public struct AgentRoots {
         default: return nil
         }
     }
+
+    /// The process each of this user's sessions starts at, and its tool. A tool that starts itself again is still
+    /// one session.
+    public func sessions(_ table: [ProcessRecord], claudePIDs: Set<Int32>, uid: UInt32, source: ProcessSource) -> [Int32: String] {
+        var found: [Int32: String] = [:]
+        for p in table where p.uid == uid { found[p.pid] = tool(p, claudePIDs: claudePIDs, source: source) }
+        let parent = Dictionary(table.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
+        return found.filter { pid, tool in tool == "claude" || found[parent[pid] ?? 0] != tool }
+    }
 }

@@ -39,13 +39,8 @@ public final class AgentCensus {
         let table = source.table()
         let current = Dictionary(table.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         let claudePIDs = listed == nil ? roots.claudePIDs() : []
-        var found: [Int32: String] = [:]
-        for p in table where p.uid == uid {
-            guard let tool = roots.tool(p, claudePIDs: claudePIDs, source: source), tool != "claude" || listed == nil else { continue }
-            found[p.pid] = tool
-        }
-        // A tool that starts itself again is still one session.
-        found = found.filter { pid, tool in tool == "claude" || found[current[pid]?.ppid ?? 0] != tool }
+        // With a list, no pid is claude's here: its sessions come from the list.
+        let found = roots.sessions(table, claudePIDs: claudePIDs, uid: uid, source: source)
         var states: [Int32: (folder: String, state: AgentState)] = [:]
         for (pid, _) in found { states[pid] = (folderName(source.workingDirectory(pid)), .running) }
         var gone: [AgentSession] = []

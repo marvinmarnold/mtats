@@ -3,7 +3,6 @@
 import PackageDescription
 
 let kit: Target.Dependency = .product(name: "MTatsPluginKit", package: "MTatsPluginKit")
-
 let package = Package(
     name: "mtats",
     platforms: [.macOS("26.0")],
@@ -30,7 +29,7 @@ let package = Package(
         .testTarget(name: "GPUCoreTests", dependencies: ["GPUCore"]),
         .target(name: "GPUWidget", dependencies: ["GPUCore", kit], path: "Plugins/GPUWidget", exclude: ["Info.plist"]),
         .target(name: "AgentsCore", dependencies: [kit]),
-        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore"]),
+        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "mtats-agent"]),
         .target(name: "AgentsWidget", dependencies: ["AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
         .binaryTarget(
             name: "Sparkle",
@@ -38,6 +37,7 @@ let package = Package(
             checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
         ),
         .executableTarget(name: "mtats", dependencies: [kit, "Sparkle"]),
+        .executableTarget(name: "mtats-agent", dependencies: ["AgentsCore"], path: "Tools/mtats-agent"),
         .testTarget(name: "mtatsTests", dependencies: ["mtats", "CPUCore", "RAMCore", "GPUCore", "NetworkCore", kit, "Sparkle"]),
     ]
 )

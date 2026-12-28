@@ -36,6 +36,11 @@ public enum ClaudeAgents {
     /// Blocks for little more than `timeout` at most, whatever the command or a process it leaves behind does,
     /// and holds no more than `cap` bytes. Never call it on the main thread. Nil on any failure.
     public static func list(binary: String, timeout: TimeInterval = 20, cap: Int = 1 << 20) -> [ListedAgent]? {
+        output(binary: binary, timeout: timeout, cap: cap).flatMap(parse)
+    }
+
+    /// What the command wrote, bounded as `list` says.
+    public static func output(binary: String, timeout: TimeInterval = 20, cap: Int = 1 << 20) -> Data? {
         let process = Process(), pipe = Pipe(), exited = DispatchSemaphore(value: 0)
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = ["agents", "--json"]
@@ -61,7 +66,7 @@ public enum ClaudeAgents {
             return nil
         }
         guard let output, process.terminationStatus == 0 else { return nil }
-        return parse(output)
+        return output
     }
 
     /// All that the child wrote, or nil when it took too long or wrote too much. A process it started may hold
