@@ -110,6 +110,11 @@ def shows(job):
 
 try:
     T(dev, "kill-server")
+    subprocess.run([helper, "setup", "--yes"], env=env, capture_output=True)
+    copy = os.path.join(os.path.dirname(state), "bin", "mtats-agent")
+    started = subprocess.run([copy, "setup"], env=env, capture_output=True, text=True) if os.path.exists(copy) else None
+    check("the copy setup installs starts", started is not None and started.returncode == 0,
+          started.stderr[:200] if started else "no copy")
     open_window(80, 20)
     check("strip drawn, three sessions, one waits",
           wait(lambda: all(w in strip() for w in ("checkout", "docs", "api", "!", "+ new"))), strip())

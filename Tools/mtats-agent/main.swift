@@ -160,9 +160,15 @@ func setup() {
             print("helper: \(me) -> \(installed.path)")
             if apply {
                 try FileManager.default.createDirectory(at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
-                let next = installed.appendingPathExtension("new\(getpid())")
-                try FileManager.default.copyItem(atPath: me, toPath: next.path)
-                guard rename(next.path, installed.path) == 0 else { throw Setup.Failure(description: "could not install the helper") }
+                // The helper loads the kit's library from its own folder, so the two go together.
+                let kit = "libMTatsPluginKit.dylib"
+                for (from, to) in [(URL(fileURLWithPath: me).deletingLastPathComponent().appendingPathComponent(kit),
+                                    installed.deletingLastPathComponent().appendingPathComponent(kit)),
+                                   (URL(fileURLWithPath: me), installed)] {
+                    let next = to.appendingPathExtension("new\(getpid())")
+                    try FileManager.default.copyItem(at: from, to: next)
+                    guard rename(next.path, to.path) == 0 else { throw Setup.Failure(description: "could not install the helper") }
+                }
             }
         }
         for t in targets { print(try setup.install(t, binary: installed.path, wrap: options.contains("--wrap"), apply: apply)) }
