@@ -30,11 +30,11 @@ function png(path: string) {
   return { src: path, w: Math.round(b.readUInt32BE(16) / 2), h: Math.round(b.readUInt32BE(20) / 2) };
 }
 const shots = [
-  { src: '/screens/cpu.png', caption: 'CPU', alt: 'CPU dropdown: total usage and one bar per core' },
-  { src: '/screens/memory.png', caption: 'Memory', alt: 'Memory dropdown: used percentage and wired, active, inactive, compressed and free bytes' },
+  { src: '/screens/cpu.png', caption: 'CPU', alt: 'The mtats panel with the CPU section open: a five-minute history graph, total usage, one column for each of eight cores, thermal state, load average, uptime and the busiest app; Network and Memory folded' },
+  { src: '/screens/memory.png', caption: 'Memory', alt: 'The mtats panel with the Memory section open: a history graph, used percentage, memory pressure, swap, app memory, cached files, wired, active, inactive, compressed and free bytes, and the apps using the most memory; CPU and Network folded' },
   { src: '/screens/gpu.png', caption: 'GPU', alt: 'GPU dropdown: utilization percentage' },
-  { src: '/screens/network.png', caption: 'Network', alt: 'Network dropdown: download and upload rates, local and public IP, per-interface rates' },
-  { src: '/screens/settings.png', caption: 'Settings', alt: 'Settings window: widget toggles, refresh interval, launch at login, public IP lookup, update controls' },
+  { src: '/screens/network.png', caption: 'Network', alt: 'The mtats panel with the Network section open: download and upload rates and the rate of each of two interfaces; CPU and Memory folded' },
+  { src: '/screens/settings.png', caption: 'Settings', alt: 'mtats settings: a checkbox and order arrows for each widget, menu bar look for CPU and Memory, refresh interval, launch at login, public IP lookup, menu bar layout and Quit' },
 ];
 const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
 // The logo's line as a load trace; it ends in the M.
@@ -122,6 +122,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
       </section>
       {screens.length > 0 && <section id="screenshots" class="wide" aria-labelledby="screens-h">
         <h2 id="screens-h">What you get</h2>
+        <p>The app's own views, drawn with live readings from a virtual Mac; address rows, some app names and the update settings are left out.</p>
         <div class="screens">
           {screens.map((s) => (
             <figure>
