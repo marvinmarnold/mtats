@@ -9,6 +9,8 @@ public struct BarSettings: Equatable, Sendable {
     public var colour = true
     public var nameLength = 18
     public var links = true
+    /// Signs the links (`LinkKey`).
+    public var linkKey: Data?
     public init() {}
 
     /// Every key is optional, and a file that cannot be read means the defaults.
@@ -170,14 +172,14 @@ public enum Bar {
         return text.isEmpty ? [] : [Piece(text)]
     }
 
-    private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int, links: Bool) -> [Piece] {
+    private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int, links: Bool, key: Data?) -> [Piece] {
         guard all.count > 1 else { return [] }
         let sorted = all.sorted { ($0.state, $0.live ? 0 : 1, $0.name, $0.id) < ($1.state, $1.live ? 0 : 1, $1.name, $1.id) }
         func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
             var tail = short ? "" : " " + (a.live ? a.state.word : "stopped")
             if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
             if a.id == here { tail += " (here)" }
-            let link = links ? AgentLink.url(a.id) : nil
+            let link = links ? AgentLink.url(a.id, key: key) : nil
             return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), nameLength) + tail, a.state.colour, link: link)]
         }
         func rest(_ shown: [Int: Bool], short: Bool) -> String {
@@ -233,7 +235,7 @@ public enum Bar {
         settings.lines.compactMap { which -> String? in
             let pieces: [Piece] = switch which {
             case "session": session(input, width: limit, now: now)
-            case "agents": agents(all, here: here, width: limit, nameLength: settings.nameLength, links: settings.links)
+            case "agents": agents(all, here: here, width: limit, nameLength: settings.nameLength, links: settings.links, key: settings.linkKey)
             case "subtasks": subtasks(names, width: limit)
             default: []
             }

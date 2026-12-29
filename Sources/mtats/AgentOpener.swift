@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Opens the agent a `mtats://agent/<id>` link names. It only focuses or attaches, never stops or types into a
-// session, and nothing from the link reaches a shell or a script. Attaching to a stopped job starts it again, so
-// for a link from outside the app the person is asked first.
+// session, and nothing from the link reaches a shell or a script. `OpenPolicy` says when the person is asked.
 import AgentOpen
 import AppKit
 
@@ -23,6 +22,8 @@ private struct Found {
     /// Nil when Claude Code cannot be found, which only an agent of another tool gets this far with.
     var claude: String?
     var processes: [Int32: Proc]
+    /// The birth times of this user's processes.
+    var born: [Int32: Int64]
     /// Set for an agent of another tool: the words its tab's title may hold.
     var toolWords: [String]?
 }
@@ -31,20 +32,28 @@ final class AgentOpener {
     /// One sentence for the panel about the last link, or nil.
     private(set) var notice: String?
     private var busy = false
+    private var gate = OpenGate()
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private let queue = DispatchQueue(label: "com.mtats.open", qos: .userInitiated)
 
     private static let ghostty = "com.mitchellh.ghostty", iterm = "com.googlecode.iterm2", terminal = "com.apple.Terminal"
     private struct Refused: Error { let app: String }
 
-    /// `inApp` is a press on a row of the panel; any other link may come from anywhere, a web page too.
+    /// `inApp` is a press on a row of the built-in agents widget; any other link may come from anywhere, a web
+    /// page too. While one is being handled, also while it asks, others are dropped.
     func open(_ url: URL, inApp: Bool = false) {
-        guard !busy, let id = AgentLink.id(url) else { return }
+        guard !busy, let link = AgentLink.parse(url), gate.accept(at: now, inApp: inApp) else { return }
         busy = true
+        let id = link.id
+        let folder = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents")
+        let source: LinkSource = inApp ? .inApp
+            : AgentLink.isSigned(id, link.signature, key: LinkKey.load(folder: folder)) ? .signed : .unsigned
         queue.async { [self] in
             let found = Self.look(for: id)
             DispatchQueue.main.async { [self] in
-                if let found { act(found, inApp: inApp) }
+                if let found { act(found, source: source) }
                 else if AgentLink.process(id) != nil { notice = "mtats found no terminal tab for this agent." }
+                gate.finished(at: now)
                 busy = false
             }
         }
@@ -59,6 +68,13 @@ final class AgentOpener {
         let claude = places.map({ $0 + "/claude" }).first(where: FileManager.default.isExecutableFile)
         let list = claude.flatMap { run($0, ["agents", "--json"]) }
             .flatMap { try? JSONDecoder().decode([ListedSession].self, from: $0) } ?? []
+        let born = births()
+        // A listed pid that is not a process of this user is a stopped session.
+        let live = list.map { session in
+            var session = session
+            session.pid = OpenPolicy.livePID(session.pid, born: born)
+            return session
+        }
         var processes: [Int32: Proc] = [:]
         for line in String(decoding: run("/bin/ps", ["-axo", "pid=,ppid=,tty=,command="]) ?? Data(), as: UTF8.self).split(separator: "\n") {
             let f = line.split(separator: " ").map(String.init)
@@ -66,32 +82,37 @@ final class AgentOpener {
             processes[pid] = Proc(ppid: ppid, tty: f[2].hasPrefix("tty") ? "/dev/" + f[2] : nil, words: Array(f.dropFirst(3)))
         }
         func found(_ agent: ListedSession) -> Found {
-            let shared = list.filter { $0.pid != nil && $0.cwd == agent.cwd }.count > (agent.pid == nil ? 0 : 1)
-            return Found(agent: agent, folderAlone: agent.kind != "background" && !shared, claude: claude, processes: processes)
+            let shared = live.filter { $0.pid != nil && $0.cwd == agent.cwd }.count > (agent.pid == nil ? 0 : 1)
+            return Found(agent: agent, folderAlone: agent.kind != "background" && !shared, claude: claude, processes: processes, born: born)
         }
         guard let key = AgentLink.process(id) else {
-            return list.first { $0.sessionId == id || $0.id == id }.map(found)
+            return live.first { $0.sessionId == id || $0.id == id }.map(found)
         }
-        guard birth(key.pid) == key.start else { return nil }
+        guard born[key.pid] == key.start else { return nil }
         // A one-shot run has no terminal of its own: the session or the terminal that started it is opened.
         var at = key.pid, hops = 0
         while at > 1, hops < 24 {
-            if at != key.pid, let session = list.first(where: { $0.pid == at }) { return found(session) }
+            if at != key.pid, let session = live.first(where: { $0.pid == at }) { return found(session) }
             if processes[at]?.tty != nil { break }
             (at, hops) = (processes[at]?.ppid ?? 0, hops + 1)
         }
         if processes[at]?.tty == nil { at = key.pid }
         let line = processes[key.pid]?.words.joined(separator: " ").lowercased() ?? ""
-        return Found(agent: ListedSession(pid: at, cwd: folder(key.pid)), claude: claude, processes: processes,
+        return Found(agent: ListedSession(pid: at, cwd: folder(key.pid)), claude: claude, processes: processes, born: born,
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
     }
 
-    /// When this user's process of that pid was born, in microseconds since 1970.
-    private static func birth(_ pid: Int32) -> Int64? {
-        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid], info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
-        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_eproc.e_ucred.cr_uid == getuid() else { return nil }
-        let t = info.kp_proc.p_un.__p_starttime
-        return Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec)
+    /// The birth time of each of this user's processes, in microseconds since 1970.
+    private static func births() -> [Int32: Int64] {
+        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())], size = 0
+        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0 else { return [:] }
+        var table = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 64)
+        size = table.count * MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, 4, &table, &size, nil, 0) == 0 else { return [:] }
+        return Dictionary(table.prefix(size / MemoryLayout<kinfo_proc>.stride).map { entry in
+            let t = entry.kp_proc.p_un.__p_starttime
+            return (entry.kp_proc.p_pid, Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec))
+        }, uniquingKeysWith: { a, _ in a })
     }
 
     private static func folder(_ pid: Int32) -> String? {
@@ -127,13 +148,13 @@ final class AgentOpener {
 
     // MARK: - The order: a window of mtats term, an open tab, a new tab that attaches, the terminal
 
-    private func act(_ found: Found, inApp: Bool) {
+    private func act(_ found: Found, source: LinkSource) {
         notice = nil
         let agent = found.agent, processes = found.processes
         let job = agent.id.flatMap { AgentLink.isID($0) ? $0 : nil }
-        let attach = processes.first { _, p in
-            guard let at = p.words.firstIndex(of: "attach"), at > 0, at + 1 < p.words.count else { return false }
-            return p.words[at + 1] == job && p.words[..<at].contains { $0.hasSuffix("claude") }
+        let attach = processes.first { pid, p in
+            guard found.born[pid, default: 0] > 0, let at = p.words.firstIndex(of: "attach"), at > 0, at + 1 < p.words.count else { return false }
+            return p.words[at + 1] == job && p.words[..<at].contains { $0.hasSuffix("claude") || $0.contains("/claude/versions/") }
         }?.key
         let pids = [attach, agent.pid].compactMap { $0 }
         do {
@@ -155,9 +176,17 @@ final class AgentOpener {
             } else if found.toolWords != nil {
                 notice = "mtats found no terminal tab for this agent."
                 raise(app)
-            } else if agent.kind == "background" || agent.pid == nil, attach == nil, let job, let claude = found.claude {
+            } else if agent.kind == "background" || agent.pid == nil, let job,
+                      let claude = OpenPolicy.binary(running: agent.pid.flatMap(Self.program), found: found.claude) {
                 // With no process it is stopped, and attaching starts it again.
-                if agent.pid != nil || inApp || confirmed(agent.name ?? "this agent") { try newTab(claude: claude, job: job) }
+                let decision = OpenPolicy.decide(source, stopped: agent.pid == nil,
+                                                 tabPresent: attach != nil || gate.justOpened(job, at: now))
+                if decision == .focus {
+                    raise(app ?? running().first)
+                } else if decision == .open || confirmed(agent, stopped: decision == .askToStart) {
+                    try newTab(claude: claude, job: job)
+                    gate.opened(job, at: now)
+                }
             } else {
                 raise(app ?? running().first)
             }
@@ -167,14 +196,27 @@ final class AgentOpener {
         } catch {}
     }
 
-    private func confirmed(_ name: String) -> Bool {
+    private func confirmed(_ agent: ListedSession, stopped: Bool) -> Bool {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Open \(String(name.filter { !$0.isNewline }.prefix(60)))? It will start again."
-        alert.addButton(withTitle: "Open")
+        alert.messageText = stopped ? "Start this stopped agent again?" : "Open this agent in a new tab?"
+        let name = OpenPolicy.shown(agent.name ?? "no name", limit: 60)
+        let folder = OpenPolicy.shown(((agent.cwd ?? "?") as NSString).abbreviatingWithTildeInPath, limit: 120)
+        alert.informativeText = "mtats is asking, because a link wants this.\n\n“\(name)”\n\(folder)"
         alert.addButton(withTitle: "Cancel")
-        alert.buttons[0].keyEquivalent = "" // a link from a web page must not be accepted by a key already on its way
-        return alert.runModal() == .alertFirstButtonReturn
+        alert.addButton(withTitle: "Open")
+        // Cancel has the focus and takes Return, so no key already on its way opens anything.
+        alert.layout()
+        alert.buttons[0].keyEquivalent = "\r"
+        alert.buttons[1].keyEquivalent = ""
+        alert.window.initialFirstResponder = alert.buttons[0]
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private static func program(_ pid: Int32) -> String? {
+        var path = [CChar](repeating: 0, count: 4096)
+        let length = proc_pidpath(pid, &path, 4096)
+        return length > 0 ? String(decoding: path.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
     }
 
     /// A window of `mtats-agent term`, when a client is looking at it.

@@ -109,13 +109,16 @@ public final class StatusBarController {
         return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) }) {
             ForEach(self.shown, id: \.widget.id) { state in
+                // Only a press on a row of the built-in agents widget counts as the person's own.
+                let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows) }
+                    .environment(\.openURL, OpenURLAction { [weak self] url in
+                        self?.panel.close()
+                        self?.opener.open(url, inApp: own)
+                        return .handled
+                    })
             }
-        }.environment(\.openURL, OpenURLAction { [weak self] url in
-            self?.panel.close()
-            self?.opener.open(url, inApp: true)
-            return .handled
-        }))
+        })
     }
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running.
