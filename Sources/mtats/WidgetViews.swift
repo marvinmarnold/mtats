@@ -111,6 +111,8 @@ struct PanelFrame<Content: View>: View {
                 // The first section's divider is moved out of sight.
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
+                    // After the first layout: before it there is nothing to scroll to.
+                    .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
             }
             Divider()
             HStack {
@@ -126,38 +128,108 @@ struct PanelFrame<Content: View>: View {
     }
 }
 
-/// One widget in the panel: its title and its rows.
+/// One widget in the panel: its heading, which folds it, its history and its rows.
 struct PanelSection: View {
+    @Environment(PanelSelection.self) private var selection: PanelSelection?
     let title: String
     let icon: String?
     let rows: [Row]
     var graph: [Sample] = []
+    var id = ""
     var body: some View {
-        Divider().padding(.horizontal, Grid.margin)
-        HStack(spacing: 6) { WidgetIcon(name: icon, side: 15).frame(width: 18); Text(title).accessibilityAddTraits(.isHeader); Spacer() }
-            .font(.headline).padding([.horizontal, .top], Grid.margin)
-        if graph.count > 1 { HistoryGraph(title: title, samples: graph) }
-        PanelRows(rows: rows)
+        let folded = selection?.folded.contains(id) == true
+        VStack(spacing: 0) {
+            Divider().padding(.horizontal, Grid.margin)
+            Button { selection?.toggle(id) } label: {
+                HStack(spacing: 6) {
+                    WidgetIcon(name: icon, side: 15).frame(width: 18)
+                    Text(title)
+                    Spacer()
+                    Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityHidden(true)
+                }.font(.headline).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(folded ? "folded" : "")
+            .padding([.horizontal, .top], Grid.margin).padding(.bottom, folded ? Grid.margin : 0)
+            if !folded {
+                if graph.count > 1 { HistoryGraph(title: title, samples: graph) }
+                PanelRows(rows: rows)
+            }
+        }
     }
 }
 
 struct PanelRows: View {
     @Environment(\.openURL) private var openURL
+    @Environment(PanelSelection.self) private var selection: PanelSelection?
     let rows: [Row]
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(rows.prefix(64).enumerated()), id: \.offset) { _, row in
-                if let url = row.link.flatMap(URL.init(string:)), url.scheme == "mtats" {
-                    LinkedRow(row: row) { openURL(url) }
-                } else if row.label.isEmpty {
-                    Text(row.value).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    RowLine(row: row).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(PanelLayout.parts(Array(rows.prefix(64))).enumerated()), id: \.offset) { _, part in
+                switch part {
+                case .row(let row): one(row)
+                case .columns(let rows): LoadColumns(rows: rows)
+                case .heading(let text):
+                    Text(text).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                        .accessibilityAddTraits(.isHeader)
+                case .stopped(let rows):
+                    let open = selection?.showsStopped == true
+                    Button { selection?.showsStopped.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: open ? "chevron.down" : "chevron.right").frame(width: 12).accessibilityHidden(true)
+                            Text("\(rows.count) stopped")
+                        }.foregroundStyle(.secondary).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if open { ForEach(Array(rows.enumerated()), id: \.offset) { _, row in one(row).opacity(0.75) } }
                 }
             }
         }
         .font(.system(size: 11)).padding(Grid.margin)
         .frame(width: Grid.width, alignment: .leading)
+    }
+
+    @ViewBuilder private func one(_ row: Row) -> some View {
+        if let url = row.link.flatMap(URL.init(string:)), url.scheme == "mtats" {
+            LinkedRow(row: row) { openURL(url) }
+        } else if row.label.isEmpty {
+            Text(row.value).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        } else {
+            RowLine(row: row).textSelection(.enabled)
+        }
+    }
+}
+
+/// One thin column for each numbered bar, with the value of the one under the pointer.
+private struct LoadColumns: View {
+    let rows: [Row]
+    @State private var hovered: Int?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("\(rows[0].label) to \(rows.count)")
+                Spacer()
+                if let hovered, rows.indices.contains(hovered) { Text("\(rows[hovered].label): \(rows[hovered].value.trimmingCharacters(in: .whitespaces))") }
+            }.foregroundStyle(.secondary).accessibilityHidden(true)
+            HStack(spacing: 2) {
+                ForEach(rows.indices, id: \.self) { index in
+                    let held = min(max(rows[index].fraction ?? 0, 0), 1)
+                    let severity = Severity(fraction: held)
+                    GeometryReader { space in
+                        Rectangle().fill(severity == .normal ? Color.accentColor : severity.color)
+                            .frame(height: max(space.size.height * held, 1)).frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .background(Color.primary.opacity(0.08))
+                    .contentShape(Rectangle())
+                    .onHover { hovered = $0 ? index : hovered == index ? nil : hovered }
+                    .help("\(rows[index].label): \(rows[index].value)")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(rows[index].label)
+                    .accessibilityValue(rows[index].value.trimmingCharacters(in: .whitespaces))
+                }
+            }.frame(height: 28)
+        }
     }
 }
 
@@ -166,7 +238,12 @@ private struct RowLine: View {
     let row: Row
     var body: some View {
         HStack(spacing: 8) {
-            if let held = row.fraction.map({ min(max($0, 0), 1) }) {
+            if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 {
+                VStack(spacing: 0) {
+                    HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
+                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                }
+            } else if let held = row.fraction.map({ min(max($0, 0), 1) }) {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(width: Grid.label, alignment: .leading)
                 ProgressView(value: held).controlSize(.small).frame(height: 14).tint(Severity(fraction: held).color)
                     .accessibilityLabel(row.label)
@@ -181,7 +258,19 @@ private struct RowLine: View {
     }
 }
 
-/// A row that opens something: a button, so that the keyboard and VoiceOver reach it.
+/// The state an agent's row begins with, as a mark whose shape says it without its colour.
+private struct StateMark: View {
+    let value: String
+    var body: some View {
+        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", .orange)
+            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
+            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
+        Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+    }
+}
+
+/// A row that opens something: a button, so that the keyboard and VoiceOver reach it. The name stands over the
+/// value, and one that needs the person has two lines for it.
 private struct LinkedRow: View {
     @Environment(PanelSelection.self) private var selection: PanelSelection?
     let row: Row
@@ -190,12 +279,22 @@ private struct LinkedRow: View {
     var body: some View {
         let chosen = row.link != nil && selection?.link == row.link
         Button(action: act) {
-            RowLine(row: row).padding(.horizontal, 4).padding(.vertical, 2).contentShape(Rectangle())
-                .background(chosen ? Color.accentColor.opacity(0.3) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                StateMark(value: row.value)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.label).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                    Text(row.value).font(.system(size: 10)).foregroundStyle(.secondary)
+                        .lineLimit(row.value.hasPrefix("needs you") || PanelLayout.isStopped(row) ? 2 : 1).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 4).padding(.vertical, 2).contentShape(Rectangle())
+            .background(chosen ? Color.accentColor.opacity(0.3) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, -4).padding(.vertical, -2)
         .onHover { hovering = $0 }
+        .help("\(row.label): \(row.value)")
         .id(row.link)
         .onChange(of: selection?.presses) { if chosen { act() } }
         .accessibilityLabel("Open \(row.label), \(row.value)")

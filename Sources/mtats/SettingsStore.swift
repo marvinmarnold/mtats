@@ -51,6 +51,12 @@ public final class SettingsStore: ObservableObject {
         return other
     }
 
+    /// The panel's folded sections, by widget id.
+    var foldedSections: Set<String> {
+        get { Set(defaults.stringArray(forKey: "panelFolded") ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: "panelFolded") }
+    }
+
     public static let speeds: [TimeInterval] = [1, 2, 5]
 
     /// 2 when nothing is stored; a stored speed that is no longer offered reads as the next slower one.

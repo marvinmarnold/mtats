@@ -19,6 +19,17 @@ enum PanelPress: Equatable {
     var link: String?
     /// Return was pressed: the chosen row then acts as if it was clicked.
     var presses = 0
+    var showsStopped = false
+    /// The sections folded to their heading, by widget id, and where to keep them.
+    var folded: Set<String> = []
+    /// The section the panel opens at.
+    @ObservationIgnored var start: String?
+    @ObservationIgnored var save: (Set<String>) -> Void = { _ in }
+
+    func toggle(_ id: String) {
+        folded.formSymmetricDifference([id])
+        save(folded)
+    }
 
     /// The link `step` places from the current one, held at both ends; with none chosen, the first or the last.
     static func step(_ links: [String], from current: String?, by step: Int) -> String? {
@@ -39,6 +50,7 @@ final class Panel: NSObject, NSPopoverDelegate {
     private var keyMonitor: Any?
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
+    var onPress: (NSStatusBarButton) -> Void = { _ in }
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
@@ -46,7 +58,9 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     @objc func press(_ button: NSStatusBarButton) {
         switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
-        case .open: show(below: button)
+        case .open:
+            onPress(button)
+            show(below: button)
         case .close: close()
         case .nothing: break
         }

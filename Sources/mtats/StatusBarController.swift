@@ -27,10 +27,12 @@ public final class StatusBarController {
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
-            selection.link = nil
+            (selection.link, selection.showsStopped) = (nil, false)
             store.panel(isOpen: $0)
         })
         panel.onKey = { [unowned self] in key($0) }
+        panel.onPress = { [unowned self] in openAt($0) }
+        selection.save = { [settings] in settings.foldedSections = $0 }
         return panel
     }()
 
@@ -124,9 +126,18 @@ public final class StatusBarController {
 
     // MARK: - What the panel and Settings show
 
+    /// Before the panel of a pressed item is made: what is folded, and where it starts.
+    private func openAt(_ button: NSStatusBarButton) {
+        let name = items.first { $0.value.item.button === button }?.key
+        let opening = PanelLayout.opening(item: asked.first { $0.name == name }?.ids ?? [], all: shown.map(\.widget.id))
+        selection.folded = settings.foldedSections
+        selection.start = opening.at
+        if let unfold = opening.unfold, selection.folded.contains(unfold) { selection.toggle(unfold) }
+    }
+
     /// Down and up choose among the rows that open something; Return and Enter press the chosen one.
     private func key(_ code: UInt16) -> Bool {
-        let links = shown.flatMap(\.rows).compactMap(\.link).filter { $0.hasPrefix("mtats:") }
+        let links = PanelLayout.links(shown.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
         switch code {
         case 125, 126: selection.link = PanelSelection.step(links, from: selection.link, by: code == 125 ? 1 : -1)
         case 36, 76:
@@ -146,7 +157,8 @@ public final class StatusBarController {
             ForEach(self.shown, id: \.widget.id) { state in
                 // Only a press on a row of the built-in agents widget counts as the person's own.
                 let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
-                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph) }
+                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id) }
+                    .id(state.widget.id)
                     .environment(\.openURL, OpenURLAction { [weak self] url in
                         self?.panel.close()
                         self?.opener.open(url, inApp: own)
