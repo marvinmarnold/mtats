@@ -13,6 +13,6 @@
     "astro": "7.5.3"
   },
   "devDependencies": {
-    "firebase-tools": "15.31.0"
+    "firebase-tools": "16.0.1"
   }
 }
