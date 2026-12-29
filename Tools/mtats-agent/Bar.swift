@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The terminal bar: what a tool sent on stdin, and the lines drawn from it. No files are read here.
+import AgentOpen
 import AgentsCore
 import Foundation
 
@@ -7,6 +8,7 @@ public struct BarSettings: Equatable, Sendable {
     public var lines = ["session", "agents", "subtasks"]
     public var colour = true
     public var nameLength = 18
+    public var links = true
     public init() {}
 
     /// Every key is optional, and a file that cannot be read means the defaults.
@@ -14,6 +16,7 @@ public struct BarSettings: Equatable, Sendable {
         guard let data, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         if let l = j["lines"] as? [String] { lines = l }
         if let c = (j["colour"] ?? j["color"]) as? Bool { colour = c }
+        if let l = j["links"] as? Bool { links = l }
         if let n = j["nameLength"] as? Int { nameLength = min(max(n, 4), 80) }
     }
 }
@@ -98,8 +101,8 @@ public struct AgentEntry: Codable, Equatable, Sendable {
 /// A piece of a line with one colour, so that a line can be cut before it is painted.
 private struct Piece {
     var text: String
-    var colour: String?
-    init(_ text: String, _ colour: String? = nil) { (self.text, self.colour) = (text, colour) }
+    var colour, link: String?
+    init(_ text: String, _ colour: String? = nil, link: String? = nil) { (self.text, self.colour, self.link) = (text, colour, link) }
 }
 
 public enum Bar {
@@ -137,7 +140,8 @@ public enum Bar {
             var text = p.text
             if width(text) > left { text = String(cut(text, left + 1).dropLast()) }
             left -= width(text)
-            out += colour && p.colour != nil && !text.isEmpty ? "\u{1B}[\(p.colour!)m\(text)\u{1B}[0m" : text
+            let painted = colour && p.colour != nil && !text.isEmpty ? "\u{1B}[\(p.colour!)m\(text)\u{1B}[0m" : text
+            out += p.link.map { text.isEmpty ? painted : AgentLink.wrap(painted, link: $0) } ?? painted
         }
         return cutting && limit > 0 ? out + "…" : out
     }
@@ -166,14 +170,15 @@ public enum Bar {
         return text.isEmpty ? [] : [Piece(text)]
     }
 
-    private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int) -> [Piece] {
+    private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int, links: Bool) -> [Piece] {
         guard all.count > 1 else { return [] }
         let sorted = all.sorted { ($0.state, $0.live ? 0 : 1, $0.name, $0.id) < ($1.state, $1.live ? 0 : 1, $1.name, $1.id) }
         func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
             var tail = short ? "" : " " + (a.live ? a.state.word : "stopped")
             if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
             if a.id == here { tail += " (here)" }
-            return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), nameLength) + tail, a.state.colour)]
+            let link = links ? AgentLink.url(a.id) : nil
+            return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), nameLength) + tail, a.state.colour, link: link)]
         }
         func rest(_ shown: [Int: Bool], short: Bool) -> String {
             let others = sorted.indices.filter { shown[$0] == nil }.map { sorted[$0].state }
@@ -228,7 +233,7 @@ public enum Bar {
         settings.lines.compactMap { which -> String? in
             let pieces: [Piece] = switch which {
             case "session": session(input, width: limit, now: now)
-            case "agents": agents(all, here: here, width: limit, nameLength: settings.nameLength)
+            case "agents": agents(all, here: here, width: limit, nameLength: settings.nameLength, links: settings.links)
             case "subtasks": subtasks(names, width: limit)
             default: []
             }

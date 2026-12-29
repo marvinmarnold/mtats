@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import AgentOpen
 import Foundation
 import MTatsPluginKit
 
@@ -79,7 +80,7 @@ public final class AgentsWidget: MTatsWidget {
         let words: [AgentState: String] = [.needsYou: "needs you", .working: "working", .running: "running", .idle: "idle"]
         // The host draws 64 rows at most; the lines about the week must be among them.
         rows += summary.sessions.prefix(40).map {
-            Row($0.folder, words[$0.state]! + " · " + ($0.processes > 0 ? counted($0.processes, "process", "processes") : "not running"))
+            Row($0.folder, words[$0.state]! + " · " + ($0.processes > 0 ? counted($0.processes, "process", "processes") : "not running"), link: $0.id.flatMap(AgentLink.url))
         }
         if summary.sessions.count > 40 { rows.append(Row("", "And \(summary.sessions.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }

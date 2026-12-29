@@ -17,6 +17,7 @@ public final class StatusBarController {
     private var places: [String: Any] = [:]
     private var writeBack: Timer?
     private var settingsWindow: NSWindow?
+    let opener = AgentOpener()
     private let settings: SettingsStore
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
@@ -105,12 +106,16 @@ public final class StatusBarController {
     private func panelView() -> AnyView {
         // The panel goes first, so that it is not in front of what the button opens.
         func closing(_ act: @escaping () -> Void) -> () -> Void { { [weak self] in self?.panel.close(); act() } }
-        return AnyView(PanelFrame(updates: updateControls, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
+        return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) }) {
             ForEach(self.shown, id: \.widget.id) { state in
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows) }
             }
-        })
+        }.environment(\.openURL, OpenURLAction { [weak self] url in
+            self?.panel.close()
+            self?.opener.open(url, inApp: true)
+            return .handled
+        }))
     }
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running.

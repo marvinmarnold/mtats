@@ -9,6 +9,8 @@ public struct AgentSession: Equatable, Sendable {
     public var state: AgentState
     /// 0 for a session that Claude Code still lists with no process of its own.
     public var processes: Int
+    /// The session id, when Claude Code listed it.
+    public var id: String? = nil
 }
 
 public struct AgentSummary: Equatable, Sendable {
@@ -41,12 +43,12 @@ public final class AgentCensus {
         let claudePIDs = listed == nil ? roots.claudePIDs() : []
         // With a list, no pid is claude's here: its sessions come from the list.
         let found = roots.sessions(table, claudePIDs: claudePIDs, uid: uid, source: source)
-        var states: [Int32: (folder: String, state: AgentState)] = [:]
+        var states: [Int32: (folder: String, state: AgentState)] = [:], ids: [Int32: String] = [:]
         for (pid, _) in found { states[pid] = (folderName(source.workingDirectory(pid)), .running) }
         var gone: [AgentSession] = []
         for agent in listed ?? [] {
-            if let pid = agent.pid, current[pid]?.uid == uid { states[pid] = (folderName(agent.cwd), agent.agentState) }
-            else if agent.agentState == .needsYou { gone.append(AgentSession(folder: folderName(agent.cwd), state: .needsYou, processes: 0)) }
+            if let pid = agent.pid, current[pid]?.uid == uid { states[pid] = (folderName(agent.cwd), agent.agentState); ids[pid] = agent.sessionId }
+            else if agent.agentState == .needsYou { gone.append(AgentSession(folder: folderName(agent.cwd), state: .needsYou, processes: 0, id: agent.sessionId)) }
         }
 
         // Each process belongs to the nearest session above it. A finished child's CPU time is in its parent's.
@@ -66,7 +68,7 @@ public final class AgentCensus {
             if rise > busiest?.rise ?? 0 { busiest = (session.folder, rise) }
         }
         last = next
-        let sessions = states.map { AgentSession(folder: $1.folder, state: $1.state, processes: count[$0] ?? 0) } + gone
+        let sessions = states.map { AgentSession(folder: $1.folder, state: $1.state, processes: count[$0] ?? 0, id: ids[$0]) } + gone
         // Those with no process come last.
         func rank(_ s: AgentSession) -> Int { s.processes > 0 ? s.state.rawValue : AgentState.idle.rawValue + 1 }
         return AgentSummary(sessions: sessions.sorted {
