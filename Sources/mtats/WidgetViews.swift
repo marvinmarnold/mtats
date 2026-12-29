@@ -238,7 +238,7 @@ private struct RowLine: View {
     let row: Row
     var body: some View {
         HStack(spacing: 8) {
-            if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 {
+            if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 || row.value.count > 6 {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
                     ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
@@ -251,7 +251,8 @@ private struct RowLine: View {
             } else {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(minWidth: Grid.name, alignment: .leading)
                 Spacer(minLength: 0)
-                Text(row.value).lineLimit(1).layoutPriority(1)
+                // A value in words, such as the memory pressure, may take a second line.
+                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
             }
         }
         .help("\(row.label): \(row.value)")

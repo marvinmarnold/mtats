@@ -34,7 +34,7 @@ enum PanelLayout {
                 if row == stopped.first { parts.append(.stopped(stopped)) }
             } else if row.label.isEmpty, let next, isStopped(next) {
                 continue // the note over the stopped ones: their number stands for it
-            } else if index > 0, row.label.isEmpty, row.value.count <= 48, !row.value.hasSuffix("."), !row.value.hasSuffix("…"),
+            } else if index > 0, row.label.isEmpty, row.value.count <= 48, !row.value.contains(where: { $0.isNumber || ".…".contains($0) }),
                       next.map({ !$0.label.isEmpty }) == true {
                 parts.append(.heading(row.value))
             } else {
@@ -42,6 +42,17 @@ enum PanelLayout {
             }
         }
         endRun()
+        // The columns stand under the section's first figure, however far down the widget put its bars.
+        if let at = parts.firstIndex(where: { if case .columns = $0 { return true } else { return false } }), at > 1 {
+            parts.insert(parts.remove(at: at), at: 1)
+        }
+        // A headed list ends with its note and goes last, so that no other figure reads as one of its entries.
+        if let from = parts.firstIndex(where: { if case .heading = $0 { return true } else { return false } }),
+           let to = parts[from...].firstIndex(where: { if case .row(let row) = $0 { return row.label.isEmpty } else { return false } }) {
+            let list = parts[from...to]
+            parts.removeSubrange(from...to)
+            parts += list
+        }
         return parts
     }
 
