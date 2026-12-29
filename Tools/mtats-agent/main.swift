@@ -4,6 +4,7 @@
 // mtats-agent statusline ['<your status line command>']   keeps this session's numbers, then runs yours unchanged
 // mtats-agent watch [interval s] [seconds]                live sessions and their load
 // mtats-agent receipt                                     one receipt for each session seen
+import AgentOpen
 import AgentsCore
 import Foundation
 
@@ -71,6 +72,7 @@ func bar() {
     let now = Date()
     var settings = BarSettings(FileManager.default.contents(atPath: home + "/.config/mtats/agent.json"))
     if environment["NO_COLOR"]?.isEmpty == false { settings.colour = false }
+    if settings.links { settings.linkKey = LinkKey.load(folder: store.folder) }
     // The strip of mtats term already shows every agent.
     if environment["MTATS_TERM"] != nil || shownInTerm(input.sessionID) { settings.lines.removeAll { $0 == "agents" } }
     var here = input.sessionID, subtasks = input.subtasks, key: String?

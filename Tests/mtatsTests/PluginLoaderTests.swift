@@ -21,8 +21,8 @@ final class PluginLoaderTests: XCTestCase {
 
     /// A bundle built for the old protocol: the literal 1, not the kit's number less one.
     func test_plistThatSaysVersion1_isRefused() {
-        XCTAssertEqual(pluginAPIVersion, 2)
-        XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: ["MTatsPluginAPIVersion": 1]))
+        XCTAssertEqual(pluginAPIVersion, 3)
+        XCTAssertFalse(PluginLoader.isAPIVersionCompatible(infoDictionary: ["MTatsPluginAPIVersion": 2]))
     }
 
     func test_loadAll_createsAMissingUserDirectoryRatherThanSkippingItSilently() {

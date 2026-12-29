@@ -5,9 +5,9 @@ import Foundation
 /// One entry of the list. `id` is what `claude attach` takes.
 public struct ListedAgent: Equatable, Decodable, Sendable {
     public var pid: Int32?
-    public var cwd: String?
+    public var cwd, sessionId: String?
     public var status, state, waitingFor: String?
-    public var sessionId, id, name, kind: String?
+    public var id, name, kind: String?
     /// Milliseconds since 1970.
     public var startedAt: Double?
 

@@ -134,3 +134,22 @@ final class BarTests: XCTestCase {
         XCTAssertLessThanOrEqual(Bar.width(line), 96)
     }
 }
+
+final class BarLinkTests: XCTestCase {
+    func test_linksTakeNoColumns() {
+        let agents = ["898d1332-085f-4ff2-84d3-5096871bdbc0", "256c8b81-7b85-402c-843b-8c82d07eb5f8"]
+            .map { AgentEntry(id: $0, name: "a session with a long name", state: .working) }
+        var settings = BarSettings()
+        settings.lines = ["agents"]
+        for width in [20, 40, 120] {
+            func draw(_ links: Bool) -> [String] {
+                settings.links = links
+                return Bar.lines(input: BarInput(), agents: agents, here: nil, subtasks: [], settings: settings, width: width, now: Date())
+            }
+            let linked = draw(true)
+            let stripped = linked.map { $0.replacingOccurrences(of: "\u{1B}\\]8;;[^\u{1B}]*\u{1B}\\\\", with: "", options: .regularExpression) }
+            XCTAssertEqual(stripped, draw(false), "width \(width)")
+            if width == 120 { XCTAssertTrue(linked[0].contains("mtats://agent/898d1332-085f-4ff2-84d3-5096871bdbc0")) }
+        }
+    }
+}

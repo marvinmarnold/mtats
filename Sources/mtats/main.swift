@@ -67,6 +67,10 @@ statusBar.present(widgets: widgets)
 /// Opening mtats again (Spotlight, Finder, Dock-less relaunch) opens Settings, so Settings stays
 /// reachable even when macOS hides every status item behind the notch.
 final class ReopenDelegate: NSObject, NSApplicationDelegate {
+    /// A `mtats://agent/<id>` link, from a terminal or anywhere else.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if !isSmokeTest, let url = urls.first { statusBar.opener.open(url) }
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         statusBar.openSettings()
         return true

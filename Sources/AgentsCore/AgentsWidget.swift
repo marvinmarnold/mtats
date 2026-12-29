@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import AgentOpen
 import Foundation
 import MTatsPluginKit
 
@@ -91,7 +92,7 @@ public final class AgentsWidget: MTatsWidget {
             parts.append(a.folder)
             if let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
             if let by = a.startedBy { parts.append("started by " + by) }
-            return Row(a.name, parts.joined(separator: " · "))
+            return Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id))
         }
         // Notes are drawn dimmed: these wait, but not for the person now.
         let stopped = shown.filter { !$0.live }
@@ -99,7 +100,7 @@ public final class AgentsWidget: MTatsWidget {
         rows += stopped.map { a in
             let since = notes[a.id]?.updated?.timeIntervalSince1970 ?? a.started
             let parts = [a.name, a.toolName, since.map { age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]
-            return Row("", parts.compactMap { $0 }.joined(separator: " · "))
+            return Row("", parts.compactMap { $0 }.joined(separator: " · "), link: AgentLink.url(a.id))
         }
         if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }
