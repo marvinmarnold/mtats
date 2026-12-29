@@ -6,6 +6,8 @@ import MTatsPluginKit
 
 private struct FakeProcesses: ProcessSource {
     var records: [ProcessRecord] = []
+    var scripts: [Int32: String] = [:]
+    func script(_ pid: Int32) -> String? { scripts[pid] }
     func table() -> [ProcessRecord] { records }
     func usage(_ pid: Int32) -> ProcessUsage? { nil }
     func path(_ pid: Int32) -> String { "" }
@@ -27,6 +29,40 @@ final class AgentListTests: XCTestCase {
      {"sessionId":"bbbbbbbb","id":"bbbb","kind":"background","pid":2,"status":"busy","cwd":"/x/kite","name":"moth"},
      {"sessionId":"c","state":"blocked","cwd":"/x/hill","name":"fern"},{"sessionId":"d","state":"blocked","cwd":"/x/hill"}]
     """
+
+    func testEveryToolIsNamedAndTheBackgroundServerIsNoAgent() {
+        let dsh = "/made/up/dsh-1/node_modules/@deepseek-ai/dsh/lib/bin.js"
+        let records = [ProcessRecord(pid: 2, ppid: 1, start: 1, uid: 7), ProcessRecord(pid: 10, ppid: 2, start: 5, uid: 7),
+                       ProcessRecord(pid: 11, ppid: 10, start: 6, uid: 7, name: "node"),
+                       ProcessRecord(pid: 12, ppid: 10, start: 6, uid: 7, name: "node"),
+                       ProcessRecord(pid: 13, ppid: 10, start: 6, uid: 7, name: "agy"),
+                       ProcessRecord(pid: 14, ppid: 1, start: 6, uid: 7, name: "agy")]
+        let agents = AgentList.make(listed: [ListedAgent(pid: 10, sessionId: "a", name: "tide")], table: records,
+                                    source: FakeProcesses(records: records, scripts: [11: dsh, 12: "/made/up/server.js"]),
+                                    roots: AgentRoots(claudeSessions: URL(fileURLWithPath: "/nowhere")), uid: 7)
+        XCTAssertEqual(Set(agents.map(\.toolName)), ["Claude Code", "GLM", "Antigravity"])
+        XCTAssertEqual(agents.count, 3)
+        XCTAssertEqual(agents.first { $0.tool == "glm" }?.id, "11-6")
+        XCTAssertEqual(agents.first { $0.tool == "glm" }?.startedBy, "tide")
+        let head = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows[0].value
+        XCTAssertEqual(head, "3 agents (1 Antigravity, 1 Claude Code, 1 GLM)")
+    }
+
+    func testAStoppedOneShowsWhatItNeedsAndDoesNotNeedYouNow() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("ab12"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"{"needs":"approve the\nplan","updatedAt":"1970-01-02T00:00:00.000Z","other":1}"#.utf8)
+            .write(to: folder.appendingPathComponent("ab12/state.json"))
+        let note = JobNote.read(job: "ab12", folder: folder)
+        XCTAssertEqual(note, JobNote(needs: "approve the plan", updated: Date(timeIntervalSince1970: 86400)))
+        XCTAssertNil(JobNote.read(job: "gone", folder: folder))
+        let gone = AgentEntry(id: "g", name: "fern", state: .idle, live: false)
+        let reading = AgentsWidget.reading(AgentSummary(agents: [gone]), weekly: .notSetUp, notes: ["g": note!],
+                                           now: Date(timeIntervalSince1970: 86400 * 4))
+        XCTAssertEqual(reading.severity, .normal)
+        XCTAssertEqual(reading.rows[2], Row("", "fern · Claude Code · 3d · approve the plan"))
+    }
 
     func testTheStripAndThePanelAgreeOnTheSameInput() {
         let agents = make(listed)

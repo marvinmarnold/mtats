@@ -67,7 +67,8 @@ func ownAgyPID(_ table: [ProcessRecord]) -> Int32? {
 func bar() {
     let data = FileHandle.standardInput.readDataToEndOfFile()
     if arguments.count > 2, arguments[1] == "--wrap" { wrapped(arguments[2], input: data) }
-    let input = BarInput(data), now = Date()
+    var input = BarInput(data)
+    let now = Date()
     var settings = BarSettings(FileManager.default.contents(atPath: home + "/.config/mtats/agent.json"))
     if environment["NO_COLOR"]?.isEmpty == false { settings.colour = false }
     // The strip of mtats term already shows every agent.
@@ -76,7 +77,7 @@ func bar() {
     if input.tool == "antigravity" {
         if let pid = ownAgyPID(SystemProcesses().table()) {
             cache.record(agy: AgyState(input), pid: pid)
-            here = "agy-\(pid)"
+            here = SystemProcesses().table().first { $0.pid == pid }?.key ?? here
         }
     } else {
         key = ownSessionKey()
@@ -87,6 +88,15 @@ func bar() {
     if var file = StatusLine.parse(data, key: key, now: now, tool: input.tool) {
         file.subtasks = subtasks.count
         store.record(file)
+    }
+    // Claude's week is the same figure the panel shows, not what this session last heard.
+    if input.tool == "claude" {
+        var seen = WeeklyLimit.Cache()
+        switch WeeklyLimit.read(folder: store.folder, cache: &seen, now: now) {
+        case .at(let percent, let resets): input.weekly = Limit(percent, resetsAt: resets.timeIntervalSince1970)
+        case .stale: input.weekly = nil
+        case .notSetUp: break
+        }
     }
     let known = cache.read()
     var agents = known.flatMap { now.timeIntervalSince1970 - $0.at < 120 ? $0.agents : nil } ?? []

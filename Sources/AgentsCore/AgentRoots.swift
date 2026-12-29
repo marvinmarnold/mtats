@@ -16,11 +16,14 @@ public struct AgentRoots {
     }
 
     /// The tool whose session starts at this process, or nil. Codex and Antigravity are matched by executable
-    /// name and have not been tried against the real tools.
+    /// name and have not been tried against the real tools. GLM runs as `node` with the script of its harness.
     public func tool(_ p: ProcessRecord, claudePIDs: Set<Int32>, source: ProcessSource) -> String? {
         if claudePIDs.contains(p.pid) { return source.path(p.pid).contains("claude") ? "claude" : nil }
         switch p.name {
-        case "codex", "agy": return p.name == "agy" ? "antigravity" : "codex"
+        case "codex": return "codex"
+        // One with no parent left is Antigravity's background server, which is not an agent.
+        case "agy": return p.ppid == 1 ? nil : "antigravity"
+        case "node": return source.script(p.pid)?.hasSuffix("/node_modules/@deepseek-ai/dsh/lib/bin.js") == true ? "glm" : nil
         default: return nil
         }
     }

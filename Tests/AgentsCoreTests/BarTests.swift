@@ -42,8 +42,8 @@ final class BarTests: XCTestCase {
     }
 
     func testTheSessionLine() {
-        XCTAssertEqual(lines(200), ["Opus 4.8 high | context 42% | 5h 31% resets 2h10m | week 18% resets 3d3h"])
-        XCTAssertEqual(lines(60), ["Opus 4.8 high | context 42% | 5h 31% 2h10m | week 18% 3d3h"])
+        XCTAssertEqual(lines(200), ["Opus 4.8 high | context 42% | 5h 31% resets 2h10m | Claude week 18% resets 3d3h"])
+        XCTAssertEqual(lines(70), ["Opus 4.8 high | context 42% | 5h 31% 2h10m | Claude week 18% 3d3h"])
     }
 
     func testBeforeTheFirstReplyNoLimitIsShown() {
@@ -52,18 +52,18 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(80, input: BarInput(Data("not json".utf8))), [])
         var weekOnly = early
         weekOnly.weekly = Limit(7)
-        XCTAssertEqual(lines(80, input: weekOnly), ["Opus | week 7%"])
+        XCTAssertEqual(lines(80, input: weekOnly), ["Opus | Claude week 7%"])
     }
 
     func testNoneOneAndTwelveSessions() {
         XCTAssertEqual(lines(120).count, 1)
         XCTAssertEqual(lines(120, agents: [twelve()[0]]).count, 1)
         XCTAssertEqual(lines(120, agents: twelve())[1],
-                       "12 agents · 1 needs you  ! checkout needs you  * api working  * mtats working, 3 subtasks (here)  +9 idle")
-        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents · 1 needs you  ! checkout needs you  * api working  * mtats (here)  +9")
+                       "12 agents · 1 needs you  ! checkout [Claude] needs you  * mtats [Claude] working, 3 subtasks (here)  +1 working +9 idle")
+        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents · 1 needs you  ! checkout [Claude] needs you  +2 working +9 idle")
         let narrow = lines(40, agents: twelve())[1]
         XCTAssertTrue(narrow.hasPrefix("12 agents"), narrow)
-        XCTAssertTrue(lines(80, agents: twelve())[1].contains("(here)"))
+        XCTAssertTrue(lines(100, agents: twelve())[1].contains("(here)"))
     }
 
     func testSubtasksOnlyWhenThereAreSome() {
@@ -73,7 +73,7 @@ final class BarTests: XCTestCase {
 
     func testSettingsAndColour() {
         let s = BarSettings(Data(#"{"lines":["agents"],"colour":false,"nameLength":4}"#.utf8))
-        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["2 agents · 1 needs you  ! che… needs you  * mta… working, 3 subtasks (here)"])
+        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["2 agents · 1 needs you  ! che… [Claude Code] needs you  * mta… [Claude Code] working, 3 subtasks (here)"])
         XCTAssertTrue(lines(200, settings: BarSettings())[0].hasPrefix("Opus"))
         XCTAssertTrue(lines(200, agents: twelve(), settings: BarSettings())[1].contains("\u{1B}["))
         XCTAssertEqual(BarSettings(Data("broken".utf8)), BarSettings())
@@ -103,10 +103,10 @@ final class BarTests: XCTestCase {
         agents += (1...9).map { AgentEntry(id: "i\($0)", name: "idle-\($0)", state: .idle) }
         var settings = BarSettings()
         (settings.lines, settings.colour) = (["agents"], false)
-        let line = Bar.lines(input: BarInput(), agents: agents, here: "me", subtasks: [], settings: settings, width: 74,
+        let line = Bar.lines(input: BarInput(), agents: agents, here: "me", subtasks: [], settings: settings, width: 96,
                              now: Date(timeIntervalSince1970: 0))[0]
         for n in 1...3 { XCTAssertTrue(line.contains("! waiting-\(n)"), line) }
-        XCTAssertLessThanOrEqual(Bar.width(line), 74)
+        XCTAssertLessThanOrEqual(Bar.width(line), 96)
         XCTAssertFalse(line.contains("…"), line)
     }
 }

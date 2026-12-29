@@ -132,7 +132,7 @@ public enum Bar {
             var out: [String] = []
             if let m = input.model { out.append(clean(m) + (input.effort.map { " " + clean($0) } ?? "")) }
             if let c = input.context { out.append("context \(Int(c))%") }
-            for (name, window) in [("5h", input.fiveHour), ("week", input.weekly)] {
+            for (name, window) in [("5h", input.fiveHour), (input.tool == "claude" ? "Claude week" : "week", input.weekly)] {
                 guard let window else { continue }
                 out.append("\(name) \(Int(window.percent))%" + (left(window.resetsAt, now: now).map { " \(word)\($0)" } ?? ""))
             }
@@ -147,11 +147,13 @@ public enum Bar {
         guard all.count > 1 else { return [] }
         // Stopped ones are only counted.
         let totals = AgentList.totals(all), sorted = AgentList.sorted(all.filter(\.live))
+        var names = nameLength
+        var full = true // the tools' whole names, when every entry has room for them
         func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
-            var tail = short ? "" : " " + a.words
+            var tail = " [" + (full ? a.toolName : a.toolShort) + "]" + (short ? "" : " " + a.words)
             if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
             if a.id == here { tail += " (here)" }
-            return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), nameLength) + tail, a.state.colour)]
+            return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), names) + tail, a.state.colour)]
         }
         func rest(_ shown: [Int: Bool], short: Bool) -> String {
             let others = sorted.indices.filter { shown[$0] == nil }.map { sorted[$0].state }
@@ -170,12 +172,16 @@ public enum Bar {
             return out
         }
         func fits(_ shown: [Int: Bool]) -> Bool { width(line(shown, shortRest: true).map(\.text).joined()) <= limit }
+        let everyone = line(Dictionary(uniqueKeysWithValues: sorted.indices.map { ($0, false) }), shortRest: false)
+        if width(everyone.map(\.text).joined()) <= limit { return everyone }
+        full = false
         // Those that need the person claim their room first, without their words when that names more of them.
         let waiting = sorted.indices.filter { sorted[$0].state == .needsYou }
         var shown = Dictionary(uniqueKeysWithValues: waiting.map { ($0, false) })
         if !fits(shown) { shown = shown.mapValues { _ in true } }
         // A name that needs you is worth more than the count of stopped ones.
         if !fits(shown) { stopped = nil }
+        while !fits(shown), names > min(10, nameLength) { names -= 1 }
         for i in waiting.reversed() where !fits(shown) { shown[i] = nil }
         /// Adds it in words, or bare when `bare` allows that. False when there is no room.
         func add(_ i: Int, bare: Bool) -> Bool {

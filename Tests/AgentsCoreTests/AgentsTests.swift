@@ -67,7 +67,7 @@ final class AgentsTests: XCTestCase {
         try Data((#"{"reading":{"at":9,"weeklyPercent":1,"resetsAt":100}}"# + String(repeating: " ", count: 70000)).utf8)
             .write(to: folder.appendingPathComponent("big.json"))
         XCTAssertEqual(mkfifo(folder.appendingPathComponent("pipe.json").path, 0o600), 0)
-        try Data(#"{"reading":{"at":3,"weeklyPercent":250,"resetsAt":100}}"#.utf8).write(to: folder.appendingPathComponent("claude-c.json"))
+        try Data(#"{"reading":{"at":3,"limitAt":3,"weeklyPercent":250,"resetsAt":100}}"#.utf8).write(to: folder.appendingPathComponent("claude-c.json"))
         XCTAssertEqual(read(50), .at(percent: 100, resets: Date(timeIntervalSince1970: 100)))
         XCTAssertEqual(cache.opened, 1)
     }
@@ -77,10 +77,10 @@ final class AgentsTests: XCTestCase {
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         let reading = AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .at(percent: 37, resets: Date()),
                                            now: Date(timeIntervalSince1970: 7300))
-        XCTAssertEqual(reading.lines, [Line("1 agent · 37%", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(reading.lines, [Line("1 agent · Claude week 37%", icon: "exclamationmark.circle.fill")])
         XCTAssertEqual(reading.severity, .warning)
         XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
-        XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · 2 subtasks · hill · 2h"))
+        XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
         let none = AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp)
         XCTAssertEqual(none.lines, [])
         XCTAssertFalse(none.rows.contains { $0.value.contains("%") })
@@ -119,8 +119,9 @@ final class AgentsTests: XCTestCase {
         let reading = AgentsWidget.reading(AgentSummary(agents: [gone]), weekly: .notSetUp)
         XCTAssertEqual(reading.lines, [])
         XCTAssertEqual(reading.severity, .normal)
-        XCTAssertEqual(reading.rows[0], Row("", "0 agents · +1 stopped"))
-        XCTAssertEqual(reading.rows[1], Row("old", "stopped · fern"))
+        XCTAssertEqual(reading.rows[0], Row("", "None running · +1 stopped"))
+        XCTAssertEqual(reading.rows[1], Row("", "Stopped, waiting for an answer"))
+        XCTAssertEqual(reading.rows[2], Row("", "old · Claude Code · fern"))
     }
 
     func testAFolderNameNeverShowsTheHomeFolderOrControlCharacters() {

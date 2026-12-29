@@ -24,6 +24,10 @@ public struct AgentEntry: Codable, Equatable, Sendable {
     public var pid: Int32?
     public var started: Double?
     public var waitingFor: String?
+    /// The name of the Claude Code session that started an agent of another tool.
+    public var startedBy: String?
+    public var toolName: String { ["claude": "Claude Code", "antigravity": "Antigravity", "codex": "Codex", "glm": "GLM"][tool] ?? tool }
+    public var toolShort: String { ["claude": "Claude", "antigravity": "agy", "codex": "codex", "glm": "GLM"][tool] ?? tool }
     public init(tool: String = "claude", id: String, name: String, state: AgentState, subtasks: Int = 0, live: Bool = true) {
         (self.tool, self.id, self.name, self.state, self.subtasks, self.live) = (tool, id, name, state, subtasks, live)
     }
@@ -39,7 +43,7 @@ public struct AgentEntry: Codable, Equatable, Sendable {
 public struct AgentTotals: Equatable, Sendable {
     public var live, waiting, stopped: Int
     public var headline: String {
-        "\(live) agent" + (live == 1 ? "" : "s") + (waiting > 0 ? " · \(waiting) need\(waiting == 1 ? "s" : "") you" : "")
+        (live == 0 ? "None running" : "\(live) agent" + (live == 1 ? "" : "s")) + (waiting > 0 ? " · \(waiting) need\(waiting == 1 ? "s" : "") you" : "")
     }
     public var stoppedWords: String? { stopped > 0 ? "+\(stopped) stopped" : nil }
 }
@@ -63,20 +67,22 @@ public enum AgentList {
                             subtasks: (String) -> Int = { _ in 0 }) -> [AgentEntry] {
         let current = Dictionary(table.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         // With a list, no pid is claude's here: its sessions come from the list.
-        var out = roots.sessions(table, claudePIDs: listed == nil ? roots.claudePIDs() : [], uid: uid, source: source).map { pid, tool in
+        let found = roots.sessions(table, claudePIDs: listed == nil ? roots.claudePIDs() : [], uid: uid, source: source)
+        var out = found.compactMap { pid, tool -> AgentEntry? in
+            guard let process = current[pid] else { return nil }
             let said = tool == "antigravity" ? agy(pid) : nil
             let cwd = source.workingDirectory(pid)
-            var entry = AgentEntry(tool: tool, id: (tool == "antigravity" ? "agy" : tool) + "-\(pid)",
-                                   name: cwd.map { folderName($0) } ?? said?.folder ?? "?",
+            var entry = AgentEntry(tool: tool, id: process.key, name: cwd.map { folderName($0) } ?? said?.folder ?? "?",
                                    state: said?.state ?? .running, subtasks: said?.subtasks ?? 0)
-            (entry.cwd, entry.pid, entry.started) = (cwd, pid, current[pid].map { Double($0.start) / 1e6 })
+            (entry.cwd, entry.pid, entry.started) = (cwd, pid, Double(process.start) / 1e6)
             return entry
         }
         for agent in listed ?? [] {
             let pid = agent.pid.flatMap { current[$0]?.uid == uid ? $0 : nil }
-            // Ids become path and command words.
-            guard let id = agent.sessionId ?? agent.id ?? pid.map({ "claude-\($0)" }), isPlainID(id) else { continue }
             let live = pid != nil
+            // Ids become path and command words. One with no process stays only while it waits for an answer.
+            guard let id = agent.sessionId ?? agent.id ?? pid.flatMap({ current[$0]?.key }), isPlainID(id),
+                  live || agent.agentState == .needsYou else { continue }
             let given = String(cleanText(agent.name ?? "").prefix(80))
             // With no process it is stopped, and marks nothing.
             var entry = AgentEntry(id: id, name: given.isEmpty ? folderName(agent.cwd) : given, state: live ? agent.agentState : .idle,
@@ -85,6 +91,13 @@ public enum AgentList {
             entry.waitingFor = live ? agent.waitingFor.map { String(cleanText($0).prefix(40)) } : nil
             if agent.kind == "background" { entry.job = agent.id.flatMap { isPlainID($0) ? $0 : nil } }
             out.append(entry)
+        }
+        // Who started an agent of another tool: the nearest Claude Code session above its process.
+        let claude = Dictionary(out.compactMap { a in a.tool == "claude" ? a.pid.map { ($0, a.name) } : nil }, uniquingKeysWith: { a, _ in a })
+        for i in out.indices where out[i].tool != "claude" {
+            var at = current[out[i].pid ?? 0]?.ppid ?? 0, hops = 0
+            while at > 1, claude[at] == nil, hops < 64 { at = current[at]?.ppid ?? 0; hops += 1 }
+            out[i].startedBy = claude[at]
         }
         // Two of one name, as two unnamed ones in one folder, are told apart by their process or id.
         let names = Dictionary(out.map { ($0.name, 1) }, uniquingKeysWith: +)
