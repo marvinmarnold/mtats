@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Usage: session.sh a|b [--dry-run] [--window SECONDS]
+# Usage: session.sh a|b|look [--dry-run] [--window SECONDS]
+#
+# look: the founder's four questions about the newest release candidate, asked before a stable release. It asks
+# GitHub for the newest release, reads the installed version and whether Reduce Motion is on, and stops if that
+# copy is not the newest. It restarts nothing.
 #
 # A short check of mtats on a real Mac by the person sitting at it: docs/session.md. It asks questions that
 # take one key, measures while nobody touches the Mac, and writes one answers file. It reads and measures
@@ -43,8 +47,8 @@ COMPARE_TABLE='Stats|/Applications/Stats.app|Stats'
 # Apps that move or hide menu bar items, by process name.
 MANAGERS='Bartender.*|Ice|Thaw|Hidden Bar|Vanilla|Dozer|Barbee|iBar.*|SaneBar|Sane Bar|MenuBarX|Brow|Glow|Orbl'
 
-usage() { echo "usage: session.sh a|b [--dry-run] [--window SECONDS]" >&2; exit 2; }
-SESSION="${1:-}"; [[ "$SESSION" == a || "$SESSION" == b ]] || usage
+usage() { echo "usage: session.sh a|b|look [--dry-run] [--window SECONDS]" >&2; exit 2; }
+SESSION="${1:-}"; [[ "$SESSION" == a || "$SESSION" == b || "$SESSION" == look ]] || usage
 shift
 DRY=no; WINDOW=60
 while [[ $# -gt 0 ]]; do
@@ -135,16 +139,6 @@ ask() { # id, expected, question [measured]
   ask_key "$3"
   record "$1" "$3" "$2" "$KEY" "${4:-}"
 }
-which_panel() { # id, expected: one key for each panel until one fits; the answer is y only for the expected one
-  local name found="none of these" answer=n
-  for name in Memory CPU Network GPU; do
-    ask_key "Is it the $name panel?"
-    case "$KEY" in y) found="$name"; break ;; s) found="not answered"; answer=s; break ;; esac
-  done
-  [[ "$2" == "y, $found" ]] && answer=y
-  record "$1" "Which panel is it? (Memory, CPU, Network, GPU, asked one by one)" "$2" "$answer" "panel: $found"
-}
-
 # What the shell cannot read, through the script host every Mac has. No Apple event is sent, so macOS asks
 # for no permission.
 helper() { limit "$1" osascript -l JavaScript "$TMP/helper.js" "${@:2}" 2>/dev/null; }
@@ -595,13 +589,11 @@ steps() {
   [[ $DRY == yes ]] || sleep 3
   start_app "${NORMAL[@]}"
   ask s1-separate-items y "mtats was started again in its normal layout. Do you see several separate mtats items?"
-  [[ $DRY == yes ]] || { say "Watch them for 15 seconds."; sleep 15; }
   log_lines
-  ask s2-merges-by-itself "n, unless the bar is full next to a notch" "Did they turn into one single item by themselves?" "since the restart: $(log_summary)"
-  log_excerpt
   ask s3-click-opens y "Click the processor item. Does a panel open under it?"
   ask s3-second-click-closes y "Click the same item again. Does the panel close?"
-  ask s3-click-switches y "Open the panel again, then click the memory item. Does the open panel change to a panel at the memory item?"
+  ask s3-second-long-closes y "Open it again, then click the item and hold the button for a second. Does the panel close and stay closed?"
+  ask s3-other-item-closes y "Open the panel again, then click another mtats item. Does the panel close?"
   ask s3-click-outside-closes y "With a panel open, click in this window. Does the panel close?"
   ask s4-overflow-arrow "n, unless the bar is full" "Does the menu bar show an arrow that hides items, with mtats behind it?"
   ask s5-return-opens y "Press Control-F8 (on some keyboards fn-Control-F8), go to an mtats item with the arrow keys, press Return. Does its panel open?"
@@ -609,14 +601,15 @@ steps() {
   start_app "${COMPACT[@]}"
   ask compact-visible y "mtats was started again in its compact layout. Do you see one single item with all the numbers?"
   ask s3-compact-click-opens y "Click the memory number in it. Does a panel open?"
-  if [[ $SESSION == a ]]; then
-    if [[ $KEY == y ]]; then which_panel s3-compact-right-panel "y, Memory"
-    else record s3-compact-right-panel "Which panel is it?" "y, Memory" s "not asked, no panel was seen"; fi
-  fi
   ask s5-compact-return-opens y "Close it, press Control-F8, go to the mtats item, press Return. Does a panel open?"
+
   if [[ $SESSION == a ]]; then
-    if [[ $KEY == y ]]; then which_panel s5-compact-return-panel "none, the answer is what is wanted"
-    else record s5-compact-return-panel "Which panel is it?" "none, the answer is what is wanted" s "not asked, no panel was seen"; fi
+    # Without the layout argument, so that "Automatic" and the person's own choice count.
+    start_app
+    ask s8-notch-automatic "y on a Mac whose only display has a notch" "mtats was started again with your own settings. With \"Automatic\" in its Settings, on a display with a notch: is there one item, in sight?"
+    ask s8-menubar-pane y "In mtats' Settings, click \"Open Menu Bar Settings…\". Does System Settings open at Menu Bar, with mtats in a list of apps?"
+    ask s8-mirrored-display "s without a second display" "With a second display mirrored (s if you have none): does mtats still show?"
+    ask s8-upgrade y "If this Mac ran 0.2.0 with one widget switched off and compact on: did the one item stay after the update, and every item after \"One item for each\" with the widget on again? (s if not)"
   fi
 
   SWITCH=asked
@@ -807,8 +800,41 @@ windows() {
   [[ -n "$COMPARE_STARTED" ]] && quit_compared "$COMPARE_STARTED"; COMPARE_STARTED=""
 }
 
+# The founder's look before a stable release: four questions, each no asked once more. No restart, no measurement.
+look_ask() { # id, question
+  ask "$1" y "$2"
+  [[ "$KEY" == n ]] && ask "$1-again" y "Once more: $2"
+}
+newest_release() {
+  limit 30 curl -fsSL "https://api.github.com/repos/marvinmarnold/mtats/releases?per_page=1" 2>/dev/null |
+    sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1
+}
+look_mode() {
+  local installed newest="not asked in a dry run" motion
+  open_answers
+  SETTINGS_BEFORE=$(settings)
+  installed=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null)
+  [[ $DRY == yes ]] || newest=$(newest_release)
+  motion=$(defaults read com.apple.universalaccess reduceMotion 2>/dev/null)
+  record look-build "" "the newest release candidate" "" "installed=${installed:-unknown} newest=${newest:-unknown} reduce_motion=${motion:-unset}"
+  say "" "Installed: mtats ${installed:-unknown}."
+  if [[ $DRY == no && "$installed" != "$newest" ]]; then
+    say "The newest is ${newest:-not readable (is the Mac online?)}. Click \"Update available\" in mtats' panel or Settings" \
+        "(or \"Check for Updates…\"), then Install. When mtats is back, paste the line again."
+    wrap_up "stopped early"; return
+  fi
+  look_ask look-items "Are mtats' items in the menu bar? If not, does opening mtats again show Settings with the help row?"
+  look_ask look-click-opens "Click an mtats item. Does the panel open?"
+  look_ask look-second-click "Click the same item again. Does the panel close?"
+  look_ask look-click-elsewhere "Open it once more, then click somewhere else. Does the panel close?"
+  wrap_up complete
+  stoppable
+  offer_copy
+}
+
 # main: nothing above does more than read this Mac's names. The test loads it without what follows.
 begin
+if [[ $SESSION == look ]]; then look_mode; exit 0; fi
 recording_permission
 open_answers
 precheck

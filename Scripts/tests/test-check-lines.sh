@@ -69,7 +69,7 @@ passes "product code: 2000 lines, ceiling 2069, room 69"
 passes "product code: 2000 lines, ceiling 2069, room 69" --release 0.1.999
 grep -q rung <<<"$OUT" && fail "there is no rung before 0.2.0: $OUT"
 refuses "rung for 0.2: 1900, product code 2000: a stable 0.2.999 needs both" --release 0.2.999
-refuses "rung for 0.3: 1600" --release 0.3.999
+refuses "rung for 0.3: 1608" --release 0.3.999
 passes "rung for 0.2: 1900, product code 2000: 100 lines over, this candidate cannot become the stable release as it is" --release 0.2.999-rc.1
 passes "rung for 0.4: 2100, product code 2000: within the rung" --release 0.4.999
 passes "rung for 9.9: 2100, product code 2000: within the rung" --release 9.9.999
@@ -86,4 +86,11 @@ for args in "--release" "--release 0.2" "--release v0.2.999" "--fast"; do
   # shellcheck disable=SC2086  # intentional word splitting
   refuses usage $args
 done
+
+# The agents plugin has a number of its own and adds nothing to the app's count.
+number 1900
+mkdir -p Sources/AgentsCore Plugins/AgentsWidget; seq 700 >Sources/AgentsCore/A.swift; seq 50 >Plugins/AgentsWidget/Info.plist
+echo 750 >Scripts/line-ceiling-agents.txt
+passes "agents plugin: 750 lines, ceiling 750, room 0"
+echo more >>Sources/AgentsCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-agents.txt"
 exit 0

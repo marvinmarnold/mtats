@@ -42,7 +42,7 @@ instrument NPOLICY
 menubar_items 5
 F
   for n in 1 2 3 4 5 6 7 end; do echo "look $n files 90"; done
-  for w in CPU GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
+  for w in Agents CPU GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
 }
 facts >"$T/good.txt"
 # The recording of connections as nettop writes it: <samples> [<a line of the last sample>...]
@@ -88,7 +88,7 @@ has "$OUT" "| interrupt wakeups a second | 10.00 |"
 has "$OUT" "| ceiling | 15 |"
 has "$OUT" "| ticks seen / expected | 60 / 60 (from app) |"
 has "$OUT" "| network lines in 8 listings | none |"
-has "$OUT" "| loaded plugin bundles | CPUWidget, GPUWidget, NetworkWidget, RAMWidget |"
+has "$OUT" "| loaded plugin bundles | AgentsWidget, CPUWidget, GPUWidget, NetworkWidget, RAMWidget |"
 for line in "result interrupt_wakeups_per_s 10.00" "result cpu_ms_per_s 8.00" "result footprint_mb 18.50" "result threads 5.00" \
   "result windowserver_with_app 7.00" "result menubar_process_with_app 1.00" "result windowserver_after_quit n/a"; do
   grep -qxF "$line" "$T/facts.txt" || fail "no '$line' in the facts"
@@ -206,6 +206,30 @@ wait "$SLEEPER" 2>/dev/null || true
 is "$(head -1 "$T/self.csv" | tr -d '\r')" t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb,threads
 is "$(tail -1 "$T/self.csv" | tr -d '\r' | cut -d, -f8)" 1
 
+# The smoke test's CPU check: a recording of 3 s against 50 ms of CPU a second.
+# cpu <ms in each second> [<last second recorded>]
+cpu() {
+  { echo t,process,pid,cpu_ms,interrupt_wakeups,idle_wakeups,footprint_mb,threads
+    awk -v ms="$1" -v n="${2:-3}" 'BEGIN { for (t = 0; t <= n; t++) printf "%.3f,mtats,42,%.3f,0,0,18.5,5\n", t, 900 + ms * t }'
+  } >"$T/cpu.csv"
+}
+checked() { STATUS=0; OUT=$($PY Scripts/ci/probe.py check "$T/${1:-cpu.csv}" 3 50 2>&1) || STATUS=$?; }
+unread() { checked "${2:-}"; is "$STATUS" 1; has "$OUT" "$1"; }
+cpu 13; checked; is "$STATUS" 0; is "$OUT" 13.00
+cpu 50; checked; is "$STATUS" 0; is "$OUT" 50.00
+cpu 51; unread "CPU 51.00 ms/s exceeds the budget of 50 ms/s"
+unread "no CPU reading" missing.csv
+: >"$T/cpu.csv"; unread "no CPU reading"
+cpu 13 -1; unread "no CPU reading"
+cpu 13 0; unread "cut short: 1 readings"
+cpu 13 2; unread "cut short: 3 readings over 2.0 s"
+cpu 13; sed 's/^0\.000,/0.400,/' "$T/cpu.csv" >"$T/late.csv"; checked late.csv; is "$STATUS" 0
+cpu 13; sed 's/^0\.000,/1.000,/' "$T/cpu.csv" >"$T/span.csv"; unread "cut short: 4 readings over 2.0 s" span.csv
+cpu 13; echo 3.5,mtats,42 >>"$T/cpu.csv"; unread "no CPU reading"
+cpu 13; sed 's/^1\.000,mtats/1.000,other/' "$T/cpu.csv" >"$T/two.csv"; unread "no one process" two.csv
+grep -qF 'probe.py record 3 "$T/cpu.csv" "mtats=$PID"' Scripts/smoke-test.sh || fail "the smoke test does not record the CPU"
+grep -qF 'probe.py check "$T/cpu.csv" 3 50 2>&1) || fail "$CPU"' Scripts/smoke-test.sh || fail "the smoke test does not fail on its CPU check"
+
 # What counts as the network, the same here as in the smoke test.
 # shellcheck source=Scripts/ci/app.sh
 source Scripts/ci/app.sh
@@ -243,4 +267,4 @@ grep -qF "inputs.speed || '2 1'" "$W" || fail "a pull request records both speed
 is "$(grep -ciE 'secrets|environment:|pull_request_target' "$W")" 0
 is "$(grep -c 'permissions:' "$W")" 1
 is "$(grep -A2 '^permissions:$' "$W")" $'permissions:\n  contents: read\njobs:'
-is "$(grep 'uses:' "$W" | grep -cvE 'uses: [a-z-]+/[a-z-]+@[0-9a-f]{40} # v[0-9]+$')" 0
+is "$(grep 'uses:' "$W" | grep -cvE 'uses: [a-z-]+/[a-z-]+@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$')" 0

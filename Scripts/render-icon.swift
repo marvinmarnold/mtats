@@ -67,21 +67,35 @@ for (name, px) in members {
 try write(render(width: 32, height: 32) { drawTile($0, size: 32, origin: .zero) }, "\(out)/favicon-32.png")
 try write(render(width: 180, height: 180) { drawTile($0, size: 180, origin: .zero) }, "\(out)/apple-touch-icon.png")
 
-// Open Graph card: dark ground, 360 px icon tile at left, wordmark and two-line tagline at right.
-// Text is drawn in the context's y-up space: draw(at:) puts the string's bottom-left at the point;
-// draw(in:) lays lines from the rect's top edge downward. Explicit "\n" so no wrapping is needed.
+// Open Graph card, in the site's look: cream graph paper, the icon's outlined red line across the lower part
+// ending in the M, the name and the description above it. Shapes are placed with y down (flipped below);
+// text is drawn in the context's y-up space: draw(in:) lays lines from the rect's top edge downward.
 try write(render(width: 1200, height: 630) { c in
-    c.setFillColor(rgb(0x0E1218)); c.fill(CGRect(x: 0, y: 0, width: 1200, height: 630))
-    drawTile(c, size: 360, origin: CGPoint(x: 120, y: 135))
+    c.setFillColor(rgb(0xF3EBD9)); c.fill(CGRect(x: 0, y: 0, width: 1200, height: 630))
+    c.saveGState()
+    c.translateBy(x: 0, y: 630); c.scaleBy(x: 1, y: -1)
+    c.setFillColor(rgb(0xE6DCC4))
+    for x in stride(from: 48, to: 1200, by: 48) { c.fill(CGRect(x: x, y: 0, width: 1, height: 630)) }
+    for y in stride(from: 48, to: 630, by: 48) { c.fill(CGRect(x: 0, y: y, width: 1200, height: 1)) }
+    // The same trace as the home page's, moved down into the card.
+    let trace = [(-30, 210), (120, 210), (160, 176), (205, 214), (262, 120), (312, 208), (470, 208), (512, 160), (556, 210),
+                 (700, 210), (742, 184), (780, 210), (905, 210), (945, 66), (1043, 180), (1141, 66), (1181, 210), (1290, 210)]
+        .map { CGPoint(x: $0.0 - 30, y: $0.1 + 334) }
+    c.setLineCap(.round); c.setLineJoin(.round)
+    for (colour, width) in [(rgb(0x15151A), CGFloat(66)), (rgb(0xD7322D), CGFloat(38))] {
+        c.setStrokeColor(colour); c.setLineWidth(width); c.addLines(between: trace); c.strokePath()
+    }
+    c.restoreGState()
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+    let ink = NSColor(cgColor: rgb(0x15151A))!
     let title = NSAttributedString(string: "mtats", attributes: [
-        .font: NSFont.systemFont(ofSize: 120, weight: .bold),
-        .foregroundColor: NSColor(cgColor: rgb(0xEDEFF2))!, .kern: -3.0])
-    let tagline = NSAttributedString(string: "Mac stats you wear\non your sleeve.", attributes: [
-        .font: NSFont.systemFont(ofSize: 44, weight: .regular),
-        .foregroundColor: NSColor(cgColor: rgb(0x9AA3AF))!])
-    title.draw(at: NSPoint(x: 540, y: 320))
-    tagline.draw(in: NSRect(x: 540, y: 150, width: 640, height: 140))
+        .font: NSFont.systemFont(ofSize: 148, weight: .heavy, width: .expanded),
+        .foregroundColor: ink, .kern: -3.0])
+    let tagline = NSAttributedString(string: "A small system monitor\nfor your Mac's menu bar", attributes: [
+        .font: NSFont.systemFont(ofSize: 52, weight: .semibold, width: .expanded),
+        .foregroundColor: ink])
+    title.draw(at: NSPoint(x: 72, y: 400))
+    tagline.draw(in: NSRect(x: 80, y: 250, width: 1100, height: 140))
     NSGraphicsContext.restoreGraphicsState()
 }, "\(out)/og.png")

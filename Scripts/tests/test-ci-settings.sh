@@ -30,7 +30,7 @@ KEYS
 OUT=$(same_settings "$CI" "$RELEASE") || fail "$OUT"
 
 # The check notices a difference in each of them, also after the first word, and a value that is gone.
-for edit in 's/macos-26/macos-99/' 's/Xcode_26/Xcode_99/' 's/Xcode_26.*/& --beta/' '/MTATS_XCODE_PATH: /d' '/fetch-depth: /d'; do
+for edit in 's/xcode-27/xcode-99/' 's/Xcode_27/Xcode_99/' 's/Xcode_27.*/& --beta/' '/MTATS_XCODE_PATH: /d' '/fetch-depth: /d'; do
   sed "$edit" "$CI" >"$T/ci.yml"
   same_settings "$T/ci.yml" "$RELEASE" >/dev/null && fail "a ci.yml changed with $edit should not pass"
 done
@@ -65,6 +65,10 @@ for f in "$CI" "$RELEASE"; do
   done
 done
 grep -qxF '  make gate || fail "the gate failed"' "$ROOT/Scripts/release-preflight.sh" || fail "release-preflight.sh must run make gate"
+
+# The probe's build passes the same pinned linker check, so it selects the same Xcode.
+XCODE=$(value "$CI" build-test MTATS_XCODE_PATH)
+grep -qF "sudo xcode-select -s $XCODE" "$ROOT/.github/workflows/hosted-look.yml" || fail "hosted-look.yml must build the probe with $XCODE"
 
 # Both files use the Xcode path, and neither reads a setting from a repository variable.
 for f in "$CI" "$RELEASE"; do

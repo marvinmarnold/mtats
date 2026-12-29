@@ -116,7 +116,6 @@ case "$CASE" in
   top) middle; helper() { :; }; top() { hang; }; probe s6 x mtats=1 ;; # the helper gave nothing, so `top` measures
   early) # a signal while the end is being written down
     middle; unstoppable() { unstoppable() { real_unstoppable; }; kill -INT $$; real_unstoppable; }; wrap_up complete ;;
-  panels) OUT="$HERE/Desktop/answers.txt"; : > "$OUT"; which_panel one "y, Memory"; which_panel two "y, Memory" ;;
   copy-*) # two marker files: the newer one counts, wherever it is
     touch -t "$(date -v-13d +%Y%m%d%H%M)" "$HERE/shares/vm/$VM_FILE"; touch -t "$(date -v-2d +%Y%m%d%H%M)" "$HERE/found/$VM_FILE"
     finished ;;
@@ -175,7 +174,6 @@ drive steps '*' y &
 drive switch '*' y &
 drive log &
 drive early &
-drive panels 'Memory panel?' n 'CPU panel?' y 'Memory panel?' n 'CPU panel?' n 'Network panel?' n 'GPU panel?' y &
 timed() { local from=$SECONDS; drive "$1"; echo $(( SECONDS - from )) > "$T/$1/took"; }
 timed measure &
 timed top &
@@ -185,6 +183,10 @@ while [[ -n "$(jobs -pr)" ]]; do
   (( SECONDS < 55 )) || fail "still going after 55 s: $(jobs -r | cut -c 1-200)"
   sleep 0.2
 done
+mkdir -p "$T/lk/Desktop"
+HOME="$T/lk" MTATS_SESSION_APP="$T/mtats.app" CALLS="$T/lk/calls" /bin/bash "$SCRIPT" look --dry-run </dev/null >"$T/lk/out" 2>&1 || fail "look: $(tail -5 "$T/lk/out")"
+[[ "$(sed -n 's/^step: //p' "$T/lk/Desktop"/* | grep -c '^look-')" == 5 ]] || fail "look: not the build and four questions: $(cat "$T/lk/out"; ls "$T/lk/Desktop"; cat "$T/lk/Desktop"/*)"
+if grep -q '^curl \|^open ' "$T/lk/calls"; then fail "look: a dry run asked the net or opened something"; fi
 wait "$a" || fail "session a exited non-zero: $(tail -5 "$T/a/out")"
 wait "$b" || fail "session b exited non-zero: $(tail -5 "$T/b/out")"
 [[ ! -e "$T/launched" ]] || fail "a dry run started the app"
@@ -195,11 +197,11 @@ for s in a b; do # the log is read once; reading an Info.plist is the only other
 done
 
 both="app-install app-start app-settings menubar-managers host-log menubar-switch s1-items-appear
-  s1-separate-items s2-merges-by-itself s3-click-opens s3-second-click-closes s3-click-switches
+  s1-separate-items s3-click-opens s3-second-click-closes s3-second-long-closes s3-other-item-closes
   s3-click-outside-closes s4-overflow-arrow s5-return-opens compact-visible s3-compact-click-opens
   s5-compact-return-opens s7-switched-off s7-switched-on wrong-key
   s6-probe-app-quit s6-probe-normal s6-probe-compact s6-probe-recording app-restored"
-only_a="s3-compact-right-panel s5-compact-return-panel codex"
+only_a="s8-notch-automatic s8-menubar-pane s8-mirrored-display s8-upgrade codex"
 only_b="first-run-window agent-snapshot vm-file captures"
 
 for s in a b; do
@@ -288,10 +290,6 @@ for c in measure top; do # at once, not when the 15 s of the measurement are ove
   (( $(cat "$T/$c/took") < 10 )) || fail "$c: an interrupt waited for the measurement: $(cat "$T/$c/took") s"
 done
 
-# Which panel: y only for the expected one, whatever key named the other.
-[[ "$(grep -E '^(answer|measured):' "$T/panels/Desktop/answers.txt" | paste -s -d '|' -)" \
-  == "answer: n|measured: panel: CPU|answer: n|measured: panel: GPU" ]] || fail "panels: $(cat "$T/panels/Desktop/answers.txt")"
-
 # The copy: only with a y, to the folder that the question names, and never from an old marker file.
 to="$T/copy-yes/found"
 says copy-yes "to $to, where the agents can read them?"; says copy-yes "exit 0"
@@ -314,5 +312,3 @@ if grep -q '^screencapture ' "$T/record-no/calls"; then fail "record-no: recorde
 
 # A whole set of answers: the first restart is announced, and the switch counts as on again.
 says steps "SWITCH <on>"; [[ "$(grep -nE '^The first time is now|^START' "$T/steps/text" | head -1)" == *"first time"* ]] || fail "steps: restarted without a word"
-[[ "$(grep -A4 'panel$' "$T/steps/Desktop/answers.txt" | grep -c '^measured: panel: Memory$')" == 2 ]] || fail "steps: which panel is not recorded"
-grep -A3 '^step: s3-compact-right-panel$' "$T/steps/Desktop/answers.txt" | grep -qx 'answer: y' || fail "steps: the expected panel is not a y"

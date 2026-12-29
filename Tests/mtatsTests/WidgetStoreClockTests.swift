@@ -78,7 +78,7 @@ final class WidgetStoreClockTests: XCTestCase {
         fixture.store.tick()
         fixture.store.tick()
         XCTAssertEqual(fixture.store.tickCount, 2)
-        fixture.store.panel("a", isOpen: true)
+        fixture.store.panel(isOpen: true)
         fixture.settings.setEnabled(false, widgetID: "a")
         fixture.store.settingsChanged()
         fixture.settings.setEnabled(true, widgetID: "a")
