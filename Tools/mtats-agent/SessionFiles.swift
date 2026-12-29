@@ -84,7 +84,9 @@ public struct SessionStore {
         }
         write(new, to: url)
         if let old, new.reading.says(sameAs: old.reading) { return }
-        append(new.reading)
+        var logged = new.reading
+        (logged.weeklyPercent, logged.resetsAt) = (file.reading.weeklyPercent, file.reading.resetsAt)
+        append(logged)
     }
 
     public func append(_ reading: UsageReading) {

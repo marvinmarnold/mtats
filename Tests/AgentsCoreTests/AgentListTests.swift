@@ -45,7 +45,7 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(agents.first { $0.tool == "glm" }?.id, "11-6")
         XCTAssertEqual(agents.first { $0.tool == "glm" }?.startedBy, "tide")
         let head = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows[0].value
-        XCTAssertEqual(head, "3 agents (1 Antigravity, 1 Claude Code, 1 GLM)")
+        XCTAssertEqual(head, "3 agents (1 Antigravity, 1 Claude Code, 1 GLM) · 1 idle")
     }
 
     func testAStoppedOneShowsWhatItNeedsAndDoesNotNeedYouNow() throws {
@@ -61,7 +61,7 @@ final class AgentListTests: XCTestCase {
         let reading = AgentsWidget.reading(AgentSummary(agents: [gone]), weekly: .notSetUp, notes: ["g": note!],
                                            now: Date(timeIntervalSince1970: 86400 * 4))
         XCTAssertEqual(reading.severity, .normal)
-        XCTAssertEqual(reading.rows[2], Row("", "fern · Claude Code · 3d · approve the plan"))
+        XCTAssertEqual(reading.rows[2], Row("fern", "stopped · Claude Code · 3d · approve the plan"))
     }
 
     func testTheStripAndThePanelAgreeOnTheSameInput() {
@@ -71,7 +71,7 @@ final class AgentListTests: XCTestCase {
         let strip = Bar.lines(input: BarInput(), agents: agents, here: nil, subtasks: [], settings: settings, width: 400,
                               now: Date(timeIntervalSince1970: 0))[0]
         let rows = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows
-        XCTAssertEqual(rows[0].value, "3 agents · 1 needs you · +2 stopped")
+        XCTAssertEqual(rows[0].value, "3 agents (2 Claude Code, 1 Codex) · 1 needs you · +2 stopped")
         XCTAssertTrue(strip.hasPrefix("2 Claude Code, 1 Codex · 1 needs you  "), strip)
         XCTAssertTrue(strip.hasSuffix("  +2 stopped"), strip)
         let live = agents.filter(\.live).map(\.name)

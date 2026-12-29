@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scripts/smoke-test.sh
 # SPDX-License-Identifier: MIT
-# Runs the packaged app for a few seconds: the five built-in widgets load, it stays off the network and
+# Runs the packaged app for a few seconds: the built-in widgets load, it stays off the network and
 # within its budget. What runs is a copy with an identifier of its own (smoke-copy.sh). macOS can hide the
 # menu bar items of an app that was started from a shell, and it remembers that by identifier; and the
 # preferences of an installed mtats are not ours to touch.
@@ -54,14 +54,15 @@ grep -q '^mtats ' <<<"$FILES" || fail "lsof does not see the app, so it cannot s
 NETWORK=$(awk '$5 ~ /^(IPv4|IPv6|NPOLICY|CHAN)$/' <<<"$FILES" | sort -u)
 [[ -z "$NETWORK" ]] || fail "the app opened the network (a socket, or the system's network policy or channel):"$'\n'"$NETWORK"
 
-# spec §8 step 5 requires the 5 built-in plugins to actually load and produce Snapshots, not
+# spec §8 step 5 requires the built-in plugins to actually load and produce Snapshots, not
 # just that the process survives — this is exactly the regression Task 10 found (every
 # plugin silently failing its PluginEntry cast while mtats ran fine otherwise). A LOADED_WIDGET_IDS
 # line is printed by main.swift only under --smoke-test-exit-after, since a GUI LSUIElement
 # app has no console in normal use.
 LOADED_IDS=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_IDS: //p' "$LOG")
 echo "Loaded widget IDs: ${LOADED_IDS}"
-[[ "$LOADED_IDS" == agents,cpu,gpu,network,ram ]] || fail "expected exactly the five built-in widgets"
+# Battery makes a widget only on a Mac that has one.
+[[ "${LOADED_IDS/battery,/}" == agents,cpu,disk,gpu,network,ram ]] || fail "expected exactly the built-in widgets"
 NAMES=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_NAMES: //p' "$LOG")
 echo "Loaded widget names: ${NAMES}"
 [[ ",$NAMES," == *,ram=Memory,* ]] || fail "the widget 'ram' is not named Memory"

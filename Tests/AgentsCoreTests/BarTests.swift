@@ -80,11 +80,14 @@ final class BarTests: XCTestCase {
             for width in [74, 114, 194] {
                 let line = lines(width, agents: agents)[1]
                 XCTAssertLessThanOrEqual(Bar.width(line), width, line)
-                XCTAssertTrue(line.hasPrefix(head), line)
+                let short = head.replacingOccurrences(of: "Claude Code", with: "Claude")
+                XCTAssertTrue(line.hasPrefix(head) || width == 74 && line.hasPrefix(short), line)
                 XCTAssertTrue(line.contains("(here)"), line)
                 XCTAssertTrue(line.hasSuffix("+4 stopped"), line)
-                XCTAssertTrue(line.contains("! Banger"), line)
                 XCTAssertFalse(line.contains("[Claude"), line)
+                // With two tools in the head, 74 columns have no room for a name with its tag: the count stands for it.
+                if agents == mixed, width == 74 { continue }
+                XCTAssertTrue(line.contains("! Banger"), line)
                 XCTAssertEqual(line.contains("[GLM]"), agents == mixed, line)
             }
             XCTAssertTrue(lines(194, agents: agents)[1].contains("· 1 idle"))

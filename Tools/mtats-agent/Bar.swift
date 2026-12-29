@@ -210,10 +210,12 @@ public enum Bar {
             }
             names = room
         }
+        // Once those stand, the idle count goes before more words.
+        let idleFits = length(line(shown, shortRest: true, idle: true)) <= limit
         /// Adds it, or puts it in words, when there is room.
         func add(_ i: Int) -> Bool {
             let trial = shown.merging([i: false]) { _, new in new }
-            guard fits(trial) else { return false }
+            guard length(line(trial, shortRest: true, idle: idleFits)) <= limit else { return false }
             shown = trial
             return true
         }

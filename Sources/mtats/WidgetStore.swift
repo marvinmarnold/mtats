@@ -101,7 +101,7 @@ final class WidgetStore {
     private func call(_ state: WidgetState, _ reason: SampleContext.Reason) {
         state.waited = 0
         let context = SampleContext(reason: reason, now: now(), lowPower: lowPower(),
-                                    lookupAllowed: settings.publicIPLookupEnabled)
+                                    lookupAllowed: settings.publicIPLookupEnabled, panelOpen: panelIsOpen)
         guard let reading = state.widget.sample(context) else { return }
         state.held = (reading, context.now)
         if reason == .tick, let load = reading.load {
