@@ -42,7 +42,7 @@ agree() ( # in the copy; prints the first place that disagrees
   SIZE=1 SHA=0 MTATS_VERSION=1.2.3 MTATS_BUILD=4 MTATS_CHANNEL=stable bash -e step.sh
   same "the latest.json of $RELEASE" "$(json out/latest.json)"
 
-  # The page prints the published minimum in the lede and under the button. Without published data it
+  # The page prints the published minimum in the lede and above the button. Without published data it
   # takes the file's; it states no number of its own.
   same "$PAGE (places that print minOS)" "$(grep -c 'macOS {minOS} or later' "$PAGE")" 2
   same "$PAGE (numbers of its own)" "$(grep -cE "macOS [0-9]|minOS = .*'[0-9.]+'" "$PAGE")" 0
@@ -68,7 +68,7 @@ Scripts/Host-Info.plist.template|/LSMinimumSystemVersion/d
 .github/workflows/release.yml|/<<PY/d
 site/src/data/latest.example.json|s/"minimumSystemVersion": "[^"]*"/"minimumSystemVersion": "1.0"/
 site/src/pages/index.astro|/class="lede"/s/{minOS}/1/
-site/src/pages/index.astro|/class="meta"/s/{minOS}/1/
+site/src/pages/index.astro|/class="needs"/s/{minOS}/1/
 site/src/pages/index.astro|s/^const minOS = .*/const minOS = '1';/
 site/src/pages/index.astro|/^const minOS = /s/\.replace(.*;/;/
 README.md|s/^Requires macOS [0-9]*/Requires macOS 1/
