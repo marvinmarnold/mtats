@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 import MTatsPluginKit
+import ProcessCore
 
 struct RAMSnapshot: Equatable {
     let wiredBytes: UInt64
@@ -27,11 +28,21 @@ public final class RAMWidget: MTatsWidget {
     public let icon: String? = "memorychip"
     private let read: () -> RAMSnapshot?
 
-    public convenience init() { self.init(read: RAMWidget.systemMemory) }
-    init(read: @escaping () -> RAMSnapshot?) { self.read = read }
+    /// The busiest apps while the panel is open, nil while it is closed.
+    private let busy: (_ opened: Bool) -> [AppUse]?
+
+    public convenience init() { self.init(read: RAMWidget.systemMemory, busy: BusyApps.watcher(interval: false)) }
+    init(read: @escaping () -> RAMSnapshot?, busy: @escaping (Bool) -> [AppUse]? = { _ in nil }) {
+        (self.read, self.busy) = (read, busy)
+    }
 
     /// Every call measures, an opened panel's too: a figure of one instant needs no baseline.
-    public func sample(_ context: SampleContext) -> Reading? { Self.reading(read()) }
+    public func sample(_ context: SampleContext) -> Reading? {
+        let apps = busy(context.reason == .panelOpened), memory = read()
+        var reading = Self.reading(memory)
+        if let apps, memory != nil { reading.rows.insert(contentsOf: MemoryDetails.system().rows + MemoryDetails.appRows(apps), at: 1) }
+        return reading
+    }
 
     static func snapshot(stats: vm_statistics64, pageSize: UInt64, totalPhysicalBytes: UInt64) -> RAMSnapshot {
         RAMSnapshot(
