@@ -14,6 +14,20 @@ enum PanelPress: Equatable {
     }
 }
 
+/// What the arrow keys have chosen among the rows that open something.
+@Observable final class PanelSelection {
+    var link: String?
+    /// Return was pressed: the chosen row then acts as if it was clicked.
+    var presses = 0
+
+    /// The link `step` places from the current one, held at both ends; with none chosen, the first or the last.
+    static func step(_ links: [String], from current: String?, by step: Int) -> String? {
+        guard !links.isEmpty else { return nil }
+        guard let at = current.flatMap(links.firstIndex(of:)) else { return step > 0 ? links.first : links.last }
+        return links[min(max(at + step, 0), links.count - 1)]
+    }
+}
+
 /// The one panel, which every item opens, and everything that closes it. Each opening makes a popover of its own, so
 /// that one whose closing animation still runs is never asked to show again, and nothing is kept while it is closed.
 final class Panel: NSObject, NSPopoverDelegate {
@@ -22,6 +36,9 @@ final class Panel: NSObject, NSPopoverDelegate {
     private var closing: NSPopover?
     private var closedAt: TimeInterval?
     private var clickAwayMonitor: Any?
+    private var keyMonitor: Any?
+    /// A key the panel does not use itself; true when it was taken.
+    var onKey: (UInt16) -> Bool = { _ in false }
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
@@ -49,6 +66,17 @@ final class Panel: NSObject, NSPopoverDelegate {
         open = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         guard popover.isShown else { return ended() } // it does nothing for an item that is out of sight
+        // An accessory app gets no keys until it is active and the popover is its key window.
+        NSApp.activate(ignoringOtherApps: true)
+        controller.view.window?.makeKey()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.open?.contentViewController?.view.window else { return event }
+            guard event.keyCode == 53 else { return self.onKey(event.keyCode) ? nil : event }
+            self.close()
+            // Back to the app that was in front, unless a window of ours is open.
+            if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
+            return nil
+        }
         // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window
         // don't reliably close the popover.
         clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in self?.close() }
@@ -58,6 +86,8 @@ final class Panel: NSObject, NSPopoverDelegate {
         (open, closing, closedAt) = (nil, open, ProcessInfo.processInfo.systemUptime)
         clickAwayMonitor.map(NSEvent.removeMonitor)
         clickAwayMonitor = nil
+        keyMonitor.map(NSEvent.removeMonitor)
+        keyMonitor = nil
         onChange(false)
     }
 

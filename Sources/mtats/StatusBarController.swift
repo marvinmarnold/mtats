@@ -22,7 +22,15 @@ public final class StatusBarController {
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
     private let store: WidgetStore
-    private lazy var panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store] in store.panel(isOpen: $0) })
+    private let selection = PanelSelection()
+    private lazy var panel: Panel = {
+        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
+            selection.link = nil
+            store.panel(isOpen: $0)
+        })
+        panel.onKey = { [unowned self] in key($0) }
+        return panel
+    }()
 
     init(settings: SettingsStore, loader: PluginLoader, updateControls: UpdateControls? = nil, store: WidgetStore? = nil) {
         self.settings = settings
@@ -103,11 +111,25 @@ public final class StatusBarController {
 
     // MARK: - What the panel and Settings show
 
+    /// Down and up choose among the rows that open something; Return and Enter press the chosen one.
+    private func key(_ code: UInt16) -> Bool {
+        let links = shown.flatMap(\.rows).compactMap(\.link).filter { $0.hasPrefix("mtats:") }
+        switch code {
+        case 125, 126: selection.link = PanelSelection.step(links, from: selection.link, by: code == 125 ? 1 : -1)
+        case 36, 76:
+            guard let link = selection.link, links.contains(link) else { return false }
+            selection.presses += 1
+        default: return false
+        }
+        return true
+    }
+
     private func panelView() -> AnyView {
         // The panel goes first, so that it is not in front of what the button opens.
         func closing(_ act: @escaping () -> Void) -> () -> Void { { [weak self] in self?.panel.close(); act() } }
         return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
-                                  openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) }) {
+                                  openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
+                                  selection: selection) {
             ForEach(self.shown, id: \.widget.id) { state in
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows) }
             }

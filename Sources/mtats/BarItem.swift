@@ -29,7 +29,7 @@ final class BarItem: NSHostingView<AnyView> {
     init(name: String, widgets: [WidgetState], panel: Panel) {
         super.init(rootView: AnyView(HStack(spacing: 3) {
             ForEach(widgets, id: \.widget.id) { state in
-                GrowOnly { Observed { WidgetLabel(icon: state.widget.icon, lines: state.label.lines, severity: state.label.severity) } }
+                GrowOnly { Observed { WidgetLabel(icon: state.widget.icon, lines: state.label.lines, severity: state.label.severity, name: state.widget.displayName) } }
             }
         }.padding(.horizontal, 2)))
         item.autosaveName = name

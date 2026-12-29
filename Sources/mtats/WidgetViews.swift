@@ -37,11 +37,15 @@ struct WidgetIcon: View {
     }
 }
 
+/// The panel's one grid: its width, its margin, and where the labels of the bars and the values end.
+enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloat = 72, name: CGFloat = 96, value: CGFloat = 40 }
+
 /// The menu bar label: one line, or two smaller ones.
 struct WidgetLabel: View {
     let icon: String?
     let lines: [Line]
     let severity: Severity
+    var name = ""
     var body: some View {
         let shown = Array(lines.prefix(2))
         HStack(spacing: shown.isEmpty ? 0 : 3) {
@@ -58,6 +62,11 @@ struct WidgetLabel: View {
         .monospacedDigit()
         .font(.system(size: shown.count > 1 ? 9 : 11, weight: .medium))
         .foregroundStyle(severity.color)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(shown.map { line in
+            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
+        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention"))
     }
 }
 
@@ -66,13 +75,18 @@ struct PanelFrame<Content: View>: View {
     let updates: UpdateControls?
     var notice: String? = nil
     let checkForUpdates, openSettings, quit: () -> Void
-    var maxHeight = (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 80
+    var maxHeight = min((NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 80, 640)
+    var selection: PanelSelection? = nil
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
             if let updates { UpdateRow(reminder: updates.reminder, show: checkForUpdates).padding(.vertical, 6) }
-            if let notice { Text(notice).font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 6).frame(width: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
-            ScrollView { VStack(spacing: 0, content: content) }.scrollBounceBehavior(.basedOnSize)
+            if let notice { Text(notice).font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 6).frame(width: Grid.width, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
+            ScrollViewReader { proxy in
+                // The first section's divider is moved out of sight.
+                ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
+            }
             Divider()
             HStack {
                 Button("Settings…", action: openSettings)
@@ -80,8 +94,10 @@ struct PanelFrame<Content: View>: View {
                 if updates != nil { Button("Check for Updates…", action: checkForUpdates) }
                 Spacer()
                 Button("Quit", action: quit)
-            }.buttonStyle(.link).padding(.horizontal, 12).padding(.vertical, 6)
-        }.frame(maxHeight: maxHeight)
+            }.buttonStyle(.link).padding(.horizontal, Grid.margin).padding(.vertical, 6)
+        }.frame(width: Grid.width).frame(maxHeight: maxHeight).monospacedDigit().environment(selection)
+            // The popover's own material lets a bright or dark window behind wash the text out.
+            .background(Color(nsColor: .windowBackgroundColor).opacity(0.92))
     }
 }
 
@@ -91,8 +107,9 @@ struct PanelSection: View {
     let icon: String?
     let rows: [Row]
     var body: some View {
-        HStack(spacing: 6) { WidgetIcon(name: icon, side: 15); Text(title); Spacer() }
-            .font(.headline).padding([.horizontal, .top], 12)
+        Divider().padding(.horizontal, Grid.margin)
+        HStack(spacing: 6) { WidgetIcon(name: icon, side: 15).frame(width: 18); Text(title).accessibilityAddTraits(.isHeader); Spacer() }
+            .font(.headline).padding([.horizontal, .top], Grid.margin)
         PanelRows(rows: rows)
     }
 }
@@ -112,39 +129,49 @@ struct PanelRows: View {
                 }
             }
         }
-        .font(.system(size: 11)).padding(12)
-        .frame(width: 260, alignment: .leading)
+        .font(.system(size: 11)).padding(Grid.margin)
+        .frame(width: Grid.width, alignment: .leading)
     }
 }
 
+/// A label and its value. A long name is cut in the middle and a long value at its end, with both in full in the tooltip.
 private struct RowLine: View {
     let row: Row
     var body: some View {
         HStack(spacing: 8) {
-            Text(row.label).frame(minWidth: 52, alignment: .leading)
             if let held = row.fraction.map({ min(max($0, 0), 1) }) {
-                ProgressView(value: held).tint(Severity(fraction: held).color)
+                Text(row.label).lineLimit(1).truncationMode(.middle).frame(width: Grid.label, alignment: .leading)
+                ProgressView(value: held).controlSize(.small).frame(height: 14).tint(Severity(fraction: held).color)
+                    .accessibilityLabel(row.label)
+                Text(row.value).lineLimit(1).frame(minWidth: Grid.value, alignment: .trailing)
             } else {
-                Spacer()
+                Text(row.label).lineLimit(1).truncationMode(.middle).frame(minWidth: Grid.name, alignment: .leading)
+                Spacer(minLength: 0)
+                Text(row.value).lineLimit(1).layoutPriority(1)
             }
-            Text(row.value).monospacedDigit().frame(minWidth: 36, alignment: .trailing)
         }
+        .help("\(row.label): \(row.value)")
     }
 }
 
 /// A row that opens something: a button, so that the keyboard and VoiceOver reach it.
 private struct LinkedRow: View {
+    @Environment(PanelSelection.self) private var selection: PanelSelection?
     let row: Row
     let act: () -> Void
     @State private var hovering = false
     var body: some View {
+        let chosen = row.link != nil && selection?.link == row.link
         Button(action: act) {
             RowLine(row: row).padding(.horizontal, 4).padding(.vertical, 2).contentShape(Rectangle())
-                .background(Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
+                .background(chosen ? Color.accentColor.opacity(0.3) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, -4).padding(.vertical, -2)
         .onHover { hovering = $0 }
+        .id(row.link)
+        .onChange(of: selection?.presses) { if chosen { act() } }
         .accessibilityLabel("Open \(row.label), \(row.value)")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
