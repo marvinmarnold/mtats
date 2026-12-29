@@ -50,7 +50,7 @@ func wrapped(_ command: String, input: Data) {
     try? FileHandle.standardOutput.write(contentsOf: output)
 }
 
-let claudeFolder = URL(fileURLWithPath: environment["CLAUDE_CONFIG_DIR"] ?? home + "/.claude")
+let claudeFolder = Subtasks.claudeFolder(environment)
 let cache = AgentCache(folder: store.folder)
 
 /// The Antigravity process this bar was started from.
@@ -125,17 +125,9 @@ func claudeAnswer() -> Data {
 func refresh() {
     let now = Date()
     cache.refresh(now: now) {
-        var all = AgentCache.claudeEntries(claudeAnswer()) { id in
-            Subtasks.folder(session: id, claude: claudeFolder).map { Subtasks.running(in: $0, now: now).count } ?? 0
-        }
-        let source = SystemProcesses(), table = source.table()
-        let agy = AgentRoots().sessions(table, claudePIDs: [], uid: getuid(), source: source).filter { $0.value == "antigravity" }
-        for p in table where agy[p.pid] != nil {
-            let said = cache.agyState(pid: p.pid)
-            all.append(AgentEntry(tool: "antigravity", id: "agy-\(p.pid)", name: said?.folder ?? folderName(source.workingDirectory(p.pid)),
-                                  state: said?.state ?? .running, subtasks: said?.subtasks ?? 0))
-        }
-        return all
+        let source = SystemProcesses()
+        return AgentList.make(listed: ClaudeAgents.parse(claudeAnswer()), table: source.table(), source: source,
+                              agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) })
     }
 }
 

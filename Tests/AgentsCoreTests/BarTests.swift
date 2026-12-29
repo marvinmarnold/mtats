@@ -59,8 +59,8 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(120).count, 1)
         XCTAssertEqual(lines(120, agents: [twelve()[0]]).count, 1)
         XCTAssertEqual(lines(120, agents: twelve())[1],
-                       "12 agents  ! checkout needs you  * api working  * mtats working, 3 subtasks (here)  +9 idle")
-        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents  ! checkout needs you  * mtats working, 3 subtasks (here)  +10")
+                       "12 agents · 1 needs you  ! checkout needs you  * api working  * mtats working, 3 subtasks (here)  +9 idle")
+        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents · 1 needs you  ! checkout needs you  * api working  * mtats (here)  +9")
         let narrow = lines(40, agents: twelve())[1]
         XCTAssertTrue(narrow.hasPrefix("12 agents"), narrow)
         XCTAssertTrue(lines(80, agents: twelve())[1].contains("(here)"))
@@ -73,7 +73,7 @@ final class BarTests: XCTestCase {
 
     func testSettingsAndColour() {
         let s = BarSettings(Data(#"{"lines":["agents"],"colour":false,"nameLength":4}"#.utf8))
-        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["2 agents  ! che… needs you  * mta… working, 3 subtasks (here)"])
+        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["2 agents · 1 needs you  ! che… needs you  * mta… working, 3 subtasks (here)"])
         XCTAssertTrue(lines(200, settings: BarSettings())[0].hasPrefix("Opus"))
         XCTAssertTrue(lines(200, agents: twelve(), settings: BarSettings())[1].contains("\u{1B}["))
         XCTAssertEqual(BarSettings(Data("broken".utf8)), BarSettings())

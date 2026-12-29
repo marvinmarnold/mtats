@@ -63,25 +63,25 @@ public final class AgentsWidget: MTatsWidget {
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
-    static func reading(_ summary: AgentSummary, weekly: WeeklyLimit) -> Reading {
-        func counted(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
-        let waiting = summary.waiting
+    static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, now: Date = Date()) -> Reading {
+        let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
-        if summary.live > 0 {
-            var text = counted(summary.live, "agent", "agents")
+        if totals.live > 0 {
+            var text = "\(totals.live) agent" + (totals.live == 1 ? "" : "s")
             if case .at(let percent, _) = weekly { text += String(format: " · %.0f%%", percent) }
-            lines = [Line(text, icon: waiting > 0 ? "exclamationmark.circle.fill" : nil)]
+            lines = [Line(text, icon: totals.waiting > 0 ? "exclamationmark.circle.fill" : nil)]
         }
-        var total = counted(summary.live, "session", "sessions") + " · " + counted(summary.processes, "process", "processes")
-        if waiting > 0 { total += " · " + counted(waiting, "needs you", "need you") }
-        var rows = [Row("", total)]
-        let words: [AgentState: String] = [.needsYou: "needs you", .working: "working", .running: "running", .idle: "idle"]
+        var rows = [Row("", [totals.headline, totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
         // The host draws 64 rows at most; the lines about the week must be among them.
-        rows += summary.sessions.prefix(40).map {
-            Row($0.folder, words[$0.state]! + " · " + ($0.processes > 0 ? counted($0.processes, "process", "processes") : "not running"))
+        rows += summary.agents.prefix(40).map { a in
+            var parts = [a.words]
+            if a.subtasks > 0 { parts.append("\(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s")) }
+            parts.append(a.folder)
+            if a.live, let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
+            return Row(a.name, parts.joined(separator: " · "))
         }
-        if summary.sessions.count > 40 { rows.append(Row("", "And \(summary.sessions.count - 40) more.")) }
+        if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }
         switch weekly {
         case .notSetUp: rows.append(Row("", "Weekly limit: not set up. It needs the mtats status line helper in Claude Code."))
@@ -90,6 +90,12 @@ public final class AgentsWidget: MTatsWidget {
             rows.append(Row("Week", String(format: "%.0f%%", percent), fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
         }
-        return Reading(lines: lines, severity: waiting > 0 ? .warning : .normal, rows: rows)
+        return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
+    }
+
+    /// Time since the start, in one unit.
+    static func age(_ seconds: Double) -> String {
+        let s = Int(min(max(seconds, 0), 1e9))
+        return s >= 86400 ? "\(s / 86400)d" : s >= 3600 ? "\(s / 3600)h" : "\(max(1, s / 60))m"
     }
 }

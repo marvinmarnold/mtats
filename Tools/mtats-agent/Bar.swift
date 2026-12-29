@@ -71,28 +71,10 @@ public struct BarInput: Equatable, Sendable {
     }
 }
 
-/// The engine's states, as the terminal stores and orders them: idle before those only known to run.
-extension AgentState: Codable, Comparable {
-    private var rank: Int { [0, 1, 3, 2][rawValue] }
-    public static func < (a: Self, b: Self) -> Bool { a.rank < b.rank }
+/// How the terminal marks and colours the states.
+extension AgentState {
     var mark: String { ["!", "*", "-", "-"][rawValue] }
-    var word: String { ["needs you", "working", "running", "idle"][rawValue] }
     var colour: String? { ["1;33", "32", "2", "2"][rawValue] }
-}
-
-public struct AgentEntry: Codable, Equatable, Sendable {
-    public var tool, id, name: String
-    public var state: AgentState
-    public var subtasks: Int
-    /// False when the tool lists it but no process runs: it sorts after the live ones.
-    public var live: Bool
-    /// Where it is, for `mtats-agent term`: the folder, the id `claude attach` takes, the process, the start.
-    public var cwd, job: String?
-    public var pid: Int32?
-    public var started: Double?
-    public init(tool: String = "claude", id: String, name: String, state: AgentState, subtasks: Int = 0, live: Bool = true) {
-        (self.tool, self.id, self.name, self.state, self.subtasks, self.live) = (tool, id, name, state, subtasks, live)
-    }
 }
 
 /// A piece of a line with one colour, so that a line can be cut before it is painted.
@@ -123,12 +105,7 @@ public enum Bar {
         return limit > 0 ? out + "…" : ""
     }
 
-    /// Names come from outside: no control or direction characters may reach the terminal.
-    public static func clean(_ s: String) -> String {
-        String(String.UnicodeScalarView(s.unicodeScalars.map {
-            $0.properties.generalCategory == .control || (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) ? " " : $0
-        })).trimmingCharacters(in: .whitespaces)
-    }
+    public static func clean(_ s: String) -> String { cleanText(s) }
 
     private static func render(_ pieces: [Piece], width limit: Int, colour: Bool) -> String {
         let cutting = width(pieces.map(\.text).joined()) > limit
@@ -168,9 +145,10 @@ public enum Bar {
 
     private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int) -> [Piece] {
         guard all.count > 1 else { return [] }
-        let sorted = all.sorted { ($0.state, $0.live ? 0 : 1, $0.name, $0.id) < ($1.state, $1.live ? 0 : 1, $1.name, $1.id) }
+        // Stopped ones are only counted.
+        let totals = AgentList.totals(all), sorted = AgentList.sorted(all.filter(\.live))
         func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
-            var tail = short ? "" : " " + (a.live ? a.state.word : "stopped")
+            var tail = short ? "" : " " + a.words
             if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
             if a.id == here { tail += " (here)" }
             return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), nameLength) + tail, a.state.colour)]
@@ -183,11 +161,12 @@ public enum Bar {
                 return n == 0 ? nil : "+\(n) \(state == .needsYou && n > 1 ? "need you" : state.word)"
             }.joined(separator: " ")
         }
-        let head = "\(all.count) agents"
+        var stopped = totals.stoppedWords
         func line(_ shown: [Int: Bool], shortRest: Bool) -> [Piece] {
-            var out = [Piece(head, "1")] + sorted.indices.flatMap { i in shown[i].map { pieces(sorted[i], short: $0) } ?? [] }
+            var out = [Piece(totals.headline, "1")] + sorted.indices.flatMap { i in shown[i].map { pieces(sorted[i], short: $0) } ?? [] }
             let tail = rest(shown, short: shortRest)
             if !tail.isEmpty { out.append(Piece("  " + tail, "2")) }
+            if let stopped { out.append(Piece("  " + stopped, "2")) }
             return out
         }
         func fits(_ shown: [Int: Bool]) -> Bool { width(line(shown, shortRest: true).map(\.text).joined()) <= limit }
@@ -195,6 +174,8 @@ public enum Bar {
         let waiting = sorted.indices.filter { sorted[$0].state == .needsYou }
         var shown = Dictionary(uniqueKeysWithValues: waiting.map { ($0, false) })
         if !fits(shown) { shown = shown.mapValues { _ in true } }
+        // A name that needs you is worth more than the count of stopped ones.
+        if !fits(shown) { stopped = nil }
         for i in waiting.reversed() where !fits(shown) { shown[i] = nil }
         /// Adds it in words, or bare when `bare` allows that. False when there is no room.
         func add(_ i: Int, bare: Bool) -> Bool {
@@ -207,7 +188,7 @@ public enum Bar {
         // Then this session, then the rest in order. Idle ones are only counted on a busy Mac.
         if let mine = sorted.firstIndex(where: { $0.id == here }), shown[mine] == nil { _ = add(mine, bare: true) }
         for i in sorted.indices where shown[i] == nil && sorted[i].state != .needsYou {
-            if sorted[i].state >= .idle && all.count > 4 { continue }
+            if sorted[i].state >= .idle && sorted.count > 4 { continue }
             if !add(i, bare: false) { break }
         }
         let long = line(shown, shortRest: false)

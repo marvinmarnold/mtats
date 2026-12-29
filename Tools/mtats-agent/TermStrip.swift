@@ -50,7 +50,7 @@ public struct TermItem: Codable, Equatable, Sendable {
     public var elsewhere: Bool { window == nil && job == nil }
 
     public var stateWords: String {
-        var words = stopped == true ? "stopped" : state == .needsYou ? "needs you" : state == .working ? "working" : state == .idle ? "idle" : "running"
+        var words = stopped == true ? "stopped" : state.word
         if subtasks > 0 { words += ", \(subtasks) subtask" + (subtasks == 1 ? "" : "s") }
         return words
     }

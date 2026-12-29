@@ -16,26 +16,29 @@ private final class FakeProcesses: ProcessSource {
 
 final class AgentsTests: XCTestCase {
     private let fake = FakeProcesses()
-    private lazy var census = AgentCensus(source: fake, roots: AgentRoots(claudeSessions: URL(fileURLWithPath: "/nowhere")), uid: 7)
+    private lazy var census = AgentCensus(source: fake, roots: AgentRoots(claudeSessions: URL(fileURLWithPath: "/nowhere")), uid: 7,
+                                          agy: { _ in nil }, subtasks: { _ in 0 })
 
-    func testTheListIsReadWithoutItsNames() {
-        let json = #"[{"pid":5,"cwd":"/a/kite","status":"busy","name":"secret"},{"cwd":"/a/hill","state":"blocked"},{"status":"idle"}]"#
+    func testTheListIsReadWithItsNamesAndWhatItWaitsFor() {
+        let json = #"[{"pid":5,"cwd":"/a/kite","status":"busy","name":"tide"},{"cwd":"/a/hill","state":"blocked"},{"status":"waiting","waitingFor":"input needed"}]"#
         let agents = ClaudeAgents.parse(Data(json.utf8))
-        XCTAssertEqual(agents?.map(\.agentState), [.working, .needsYou, .idle])
+        XCTAssertEqual(agents?.map(\.agentState), [.working, .needsYou, .needsYou])
+        XCTAssertEqual(agents?.first?.name, "tide")
+        XCTAssertEqual(agents?.last?.waitingFor, "input needed")
         XCTAssertNil(ClaudeAgents.parse(Data("error".utf8)))
     }
 
-    func testTreesAreCountedAndTheOnesThatNeedYouComeFirst() {
+    func testTheLiveOnesThatNeedYouComeFirstAndTheBusiestIsNamed() {
         fake.set(20, parent: 1, cpu: 10)
         fake.set(21, parent: 20, cpu: 10)
         fake.set(30, parent: 1, cpu: 10)
         fake.set(40, parent: 1, name: "codex")
         fake.set(41, parent: 40, name: "codex")
-        let listed = [ListedAgent(pid: 20, cwd: "/a/kite", status: "busy"), ListedAgent(pid: 30, cwd: "/a/hill", status: "waiting"),
-                      ListedAgent(cwd: "/a/old", state: "blocked"), ListedAgent(cwd: "/a/done", state: "done")]
+        let listed = [ListedAgent(pid: 20, status: "busy", name: "kite"), ListedAgent(pid: 30, status: "waiting", name: "hill"),
+                      ListedAgent(state: "blocked", id: "old", name: "old")]
         var summary = census.count(listed: listed)
-        XCTAssertEqual(summary.sessions.map(\.folder), ["hill", "kite", "paper-boat", "old"])
-        XCTAssertEqual([summary.live, summary.processes, summary.waiting], [3, 5, 1])
+        XCTAssertEqual(summary.agents.map(\.name), ["hill", "kite", "paper-boat", "old"])
+        XCTAssertEqual(AgentList.totals(summary.agents), AgentTotals(live: 3, waiting: 1, stopped: 1))
         XCTAssertNil(summary.busiest)
         fake.set(21, parent: 20, cpu: 500)
         summary = census.count(listed: listed)
@@ -70,12 +73,15 @@ final class AgentsTests: XCTestCase {
     }
 
     func testTheLabelMarksASessionThatNeedsYou() {
-        let waiting = AgentSummary(sessions: [AgentSession(folder: "hill", state: .needsYou, processes: 2)])
-        let reading = AgentsWidget.reading(waiting, weekly: .at(percent: 37, resets: Date()))
+        var waiting = AgentEntry(id: "a", name: "tide", state: .needsYou, subtasks: 2)
+        (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
+        let reading = AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .at(percent: 37, resets: Date()),
+                                           now: Date(timeIntervalSince1970: 7300))
         XCTAssertEqual(reading.lines, [Line("1 agent · 37%", icon: "exclamationmark.circle.fill")])
         XCTAssertEqual(reading.severity, .warning)
-        XCTAssertEqual(reading.rows.first?.value, "1 session · 2 processes · 1 needs you")
-        let none = AgentsWidget.reading(AgentSummary(sessions: []), weekly: .notSetUp)
+        XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
+        XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · 2 subtasks · hill · 2h"))
+        let none = AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp)
         XCTAssertEqual(none.lines, [])
         XCTAssertFalse(none.rows.contains { $0.value.contains("%") })
     }
@@ -107,12 +113,14 @@ final class AgentsTests: XCTestCase {
         XCTAssertNil(listed)
     }
 
-    func testAGoneSessionDoesNotMarkTheMenuBar() {
-        let gone = AgentSummary(sessions: [AgentSession(folder: "old", state: .needsYou, processes: 0)])
-        let reading = AgentsWidget.reading(gone, weekly: .notSetUp)
+    func testAStoppedOneIsCountedApartAndDoesNotMarkTheMenuBar() {
+        var gone = AgentEntry(id: "old", name: "old", state: .idle, live: false)
+        gone.cwd = "/a/fern"
+        let reading = AgentsWidget.reading(AgentSummary(agents: [gone]), weekly: .notSetUp)
         XCTAssertEqual(reading.lines, [])
         XCTAssertEqual(reading.severity, .normal)
-        XCTAssertEqual(reading.rows[1], Row("old", "needs you · not running"))
+        XCTAssertEqual(reading.rows[0], Row("", "0 agents · +1 stopped"))
+        XCTAssertEqual(reading.rows[1], Row("old", "stopped · fern"))
     }
 
     func testAFolderNameNeverShowsTheHomeFolderOrControlCharacters() {
