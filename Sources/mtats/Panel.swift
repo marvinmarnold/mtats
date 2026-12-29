@@ -68,6 +68,12 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     func close() { open?.close() }
 
+    /// Whether a point of the screen is on a view: the panel's own, without the arrow, which reaches into the menu bar.
+    static func isInside(_ point: NSPoint, _ view: NSView?) -> Bool {
+        guard let view, let window = view.window else { return false }
+        return window.convertToScreen(view.convert(view.bounds, to: nil)).contains(point)
+    }
+
     private func show(below button: NSView) {
         guard button.window != nil else { return } // `show` throws without one
         onChange(true) // before it is shown, so that it opens at the size of its rows
@@ -95,7 +101,11 @@ final class Panel: NSObject, NSPopoverDelegate {
         }
         // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window
         // don't reliably close the popover.
-        clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in self?.close() }
+        clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            // While the app is becoming active, macOS can report a click on the panel itself here too.
+            guard let self, !Self.isInside(event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow, self.open?.contentViewController?.view) else { return }
+            self.close()
+        }
     }
 
     private func ended() {
