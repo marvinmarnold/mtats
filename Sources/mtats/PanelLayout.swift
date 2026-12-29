@@ -64,6 +64,32 @@ enum PanelLayout {
 
     static func isStopped(_ row: Row) -> Bool { row.link != nil && row.value.hasPrefix("stopped") }
 
+    /// Names that stay with their rows while others come and go: equal keys are told apart by their turn.
+    static func identified<T>(_ items: [T], key: (T) -> String) -> [(id: String, item: T)] {
+        var seen: [String: Int] = [:]
+        return items.map {
+            let name = key($0)
+            seen[name, default: 0] += 1
+            return ("\(name)\u{1}\(seen[name]!)", $0)
+        }
+    }
+
+    /// A note's words change as it counts, so notes are known by their turn alone.
+    static func key(_ part: PanelPart) -> String {
+        switch part {
+        case .row(let row): return row.link ?? row.label
+        case .columns: return "\u{2}columns"
+        case .heading(let text): return "\u{2}" + text
+        case .stopped: return "\u{2}stopped"
+        }
+    }
+
+    /// Why a folded section must say something: an agent in it needs the person, or its widget is at a warning level.
+    static func attention(_ rows: [Row], severity: Severity) -> String? {
+        if rows.contains(where: { $0.link != nil && $0.value.hasPrefix("needs you") }) { return "needs you" }
+        return severity == .normal ? nil : severity.rawValue
+    }
+
     /// The links that the arrow keys go through: those on screen.
     static func links(_ sections: [(id: String, rows: [Row])], folded: Set<String>, showsStopped: Bool) -> [String] {
         sections.filter { !folded.contains($0.id) }.flatMap(\.rows).filter { showsStopped || !isStopped($0) }

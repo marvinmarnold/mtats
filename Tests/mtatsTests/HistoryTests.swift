@@ -18,17 +18,26 @@ final class HistoryTests: XCTestCase {
     }
 
     func test_axis_newestAtTheRightEdge_oneColumnForEachSample() {
-        XCTAssertEqual(GraphAxis.x(9, of: 10, width: 100, columns: 11), 100)
-        XCTAssertEqual(GraphAxis.x(8, of: 10, width: 100, columns: 11), 90)
+        let positions = GraphAxis.x(GraphAxis.pieces((0..<10).map(at)), width: 100, columns: 11)
+        XCTAssertEqual(positions, (1...10).map { CGFloat($0 * 10) })
         XCTAssertEqual(GraphAxis.y(0, height: 36), 36)
         XCTAssertEqual(GraphAxis.y(1, height: 36), 0)
         XCTAssertEqual(GraphAxis.y(1.5, height: 36), 0)
-        XCTAssertEqual(GraphAxis.index(at: 100, of: 10, width: 100, columns: 11), 9)
-        XCTAssertEqual(GraphAxis.index(at: 89, of: 10, width: 100, columns: 11), 8)
-        XCTAssertEqual(GraphAxis.index(at: -50, of: 10, width: 100, columns: 11), 0)
-        XCTAssertNil(GraphAxis.index(at: 5, of: 0, width: 100))
-        XCTAssertEqual(GraphAxis.span(40), "Last 40 s")
-        XCTAssertEqual(GraphAxis.span(598), "Last 10 min")
+        XCTAssertEqual(GraphAxis.index(at: 100, in: positions), 9)
+        XCTAssertEqual(GraphAxis.index(at: 89, in: positions), 8)
+        XCTAssertEqual(GraphAxis.index(at: -50, in: positions), 0)
+        XCTAssertNil(GraphAxis.index(at: 5, in: []))
+    }
+
+    func test_aSleep_breaksTheGraph_andIsNotCountedAsMeasured() {
+        let awake = [0, 2, 4, 6].map(at), slept = awake + [30_000, 30_002].map(at)
+        XCTAssertEqual(GraphAxis.pieces(awake), [0..<4])
+        XCTAssertEqual(GraphAxis.pieces(slept), [0..<4, 4..<6])
+        XCTAssertEqual(GraphAxis.pieces([0, 2, 4, 9, 14].map(at)), [0..<5], "Low Power Mode is no gap")
+        XCTAssertEqual(GraphAxis.span(awake, GraphAxis.pieces(awake)), "Last 6 s")
+        XCTAssertEqual(GraphAxis.span(slept, GraphAxis.pieces(slept)), "8 s, with gaps")
+        let positions = GraphAxis.x(GraphAxis.pieces(slept), width: 299)
+        XCTAssertEqual(positions[4] - positions[3], CGFloat(GraphAxis.gapColumns + 1), accuracy: 0.001)
     }
 
     func test_store_appendsOnATickOnly_andHandsTheGraphToAnOpenPanelOnly() {

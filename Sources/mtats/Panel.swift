@@ -85,6 +85,8 @@ final class Panel: NSObject, NSPopoverDelegate {
         controller.view.window?.makeKey()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.open?.contentViewController?.view.window else { return event }
+            // A key with a modifier is somebody else's shortcut.
+            guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return event }
             guard event.keyCode == 53 else { return self.onKey(event.keyCode) ? nil : event }
             self.close()
             // Back to the app that was in front, unless a window of ours is open.

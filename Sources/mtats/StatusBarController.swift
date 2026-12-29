@@ -157,7 +157,7 @@ public final class StatusBarController {
             ForEach(self.shown, id: \.widget.id) { state in
                 // Only a press on a row of the built-in agents widget counts as the person's own.
                 let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
-                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id) }
+                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }
                     .id(state.widget.id)
                     .environment(\.openURL, OpenURLAction { [weak self] url in
                         self?.panel.close()

@@ -38,6 +38,20 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertNil(PanelLayout.opening(item: ["cpu", "ram"], all: ["cpu", "ram"]).unfold)
     }
 
+    func test_aFoldedSection_saysThatAnAgentNeedsThePerson_orThatItWarns() {
+        let waiting = Row("a", "needs you: input needed", link: "mtats://agent/1")
+        XCTAssertEqual(PanelLayout.attention([waiting], severity: .normal), "needs you")
+        XCTAssertEqual(PanelLayout.attention([Row("Used", "96%")], severity: .critical), "critical")
+        XCTAssertNil(PanelLayout.attention([Row("a", "working", link: "mtats://agent/1")], severity: .normal))
+    }
+
+    func test_ids_areUnique_andStayWithTheirRows() {
+        let one = Row("app", "1%"), two = Row("app", "2%"), agent = Row("app", "idle", link: "mtats://agent/1")
+        func ids(_ rows: [Row]) -> [String] { PanelLayout.identified(PanelLayout.parts(rows), key: PanelLayout.key).map(\.id) }
+        XCTAssertEqual(Set(ids([one, two, agent])).count, 3)
+        XCTAssertEqual(ids([one, agent]).last, ids([Row("new", "3%"), one, agent]).last)
+    }
+
     func test_folding_isRemembered() {
         let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), selection = PanelSelection()
         selection.save = { settings.foldedSections = $0 }

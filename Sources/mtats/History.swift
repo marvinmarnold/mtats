@@ -22,23 +22,39 @@ struct History {
 }
 
 /// Where a sample stands in the graph. The scale is always 0 to 100%, and each sample has a column of its own with
-/// the newest at the right edge, so that one new sample moves the graph by one column.
+/// the newest at the right edge. Where nothing was measured, as in sleep, a few columns stay empty.
 enum GraphAxis {
-    static func x(_ index: Int, of count: Int, width: CGFloat, columns: Int = History.capacity) -> CGFloat {
-        width - CGFloat(count - 1 - index) * width / CGFloat(columns - 1)
+    static let gapColumns = 8
+
+    /// The runs of samples that were measured one after another: a new one starts after a silence of more than three
+    /// usual intervals, and never after less than 16 s, as Low Power Mode alone slows the clock to 5 s.
+    static func pieces(_ times: [Date]) -> [Range<Int>] {
+        guard !times.isEmpty else { return [] }
+        let steps = zip(times.dropFirst(), times).map { $0.timeIntervalSince($1) }
+        let limit = max(3 * (steps.isEmpty ? 0 : steps.sorted()[steps.count / 2]), 16)
+        let starts = [0] + steps.indices.filter { steps[$0] > limit }.map { $0 + 1 }
+        return zip(starts, starts.dropFirst() + [times.count]).map { $0..<$1 }
+    }
+
+    static func x(_ pieces: [Range<Int>], width: CGFloat, columns: Int = History.capacity) -> [CGFloat] {
+        let count = pieces.last?.upperBound ?? 0
+        return pieces.enumerated().flatMap { number, piece in
+            piece.map { width - CGFloat(count - 1 - $0 + (pieces.count - 1 - number) * gapColumns) * width / CGFloat(columns - 1) }
+        }
     }
 
     static func y(_ value: Double, height: CGFloat) -> CGFloat { height * (1 - CGFloat(min(max(value, 0), 1))) }
 
-    /// The sample nearest to `x`; left of the first one, the first.
-    static func index(at x: CGFloat, of count: Int, width: CGFloat, columns: Int = History.capacity) -> Int? {
-        guard count > 0, width > 0 else { return nil }
-        let back = Int(((width - x) * CGFloat(columns - 1) / width).rounded())
-        return min(max(count - 1 - back, 0), count - 1)
+    /// The sample nearest to `x`.
+    static func index(at x: CGFloat, in positions: [CGFloat]) -> Int? {
+        positions.indices.min { abs(positions[$0] - x) < abs(positions[$1] - x) }
     }
 
-    static func span(_ seconds: TimeInterval) -> String {
-        seconds < 90 ? "Last \(Int(seconds.rounded())) s" : "Last \(Int((seconds / 60).rounded())) min"
+    /// The time that was measured, and no "last" when there are holes in it.
+    static func span(_ times: [Date], _ pieces: [Range<Int>]) -> String {
+        let seconds = pieces.reduce(0) { $0 + times[$1.upperBound - 1].timeIntervalSince(times[$1.lowerBound]) }
+        let length = seconds < 90 ? "\(Int(seconds.rounded())) s" : "\(Int((seconds / 60).rounded())) min"
+        return pieces.count > 1 ? "\(length), with gaps" : "Last \(length)"
     }
 }
 
@@ -50,14 +66,18 @@ struct HistoryGraph: View {
     private let width = Grid.width - 2 * Grid.margin
 
     var body: some View {
-        let span = GraphAxis.span(samples.last!.time.timeIntervalSince(samples[0].time))
-        let peak = "peak \(percent(samples.map(\.value).max()!))"
-        let hovered = pointer.flatMap { GraphAxis.index(at: $0, of: samples.count, width: width) }.map { samples[$0] }
-        VStack(spacing: 2) {
+        if let last = samples.last, let top = samples.map(\.value).max() { graph(last: last, top: top) }
+    }
+
+    private func graph(last: Sample, top: Double) -> some View {
+        let times = samples.map(\.time), pieces = GraphAxis.pieces(times), positions = GraphAxis.x(pieces, width: width)
+        let span = GraphAxis.span(times, pieces), peak = "peak \(percent(top))"
+        let hovered = pointer.flatMap { GraphAxis.index(at: $0, in: positions) }
+        return VStack(spacing: 2) {
             HStack {
                 Text(span)
                 Spacer()
-                Text(hovered.map { "\(percent($0.value)) at \($0.time.formatted(date: .omitted, time: .standard))" } ?? peak)
+                Text(hovered.map { "\(percent(samples[$0].value)) at \(samples[$0].time.formatted(date: .omitted, time: .standard))" } ?? peak)
             }
             .font(.system(size: 10)).foregroundStyle(.secondary)
             Canvas { context, size in
@@ -66,14 +86,15 @@ struct HistoryGraph: View {
                     context.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) },
                                    with: .color(.primary.opacity(0.12)), lineWidth: 1)
                 }
-                let points = samples.indices.map {
-                    CGPoint(x: GraphAxis.x($0, of: samples.count, width: size.width), y: GraphAxis.y(samples[$0].value, height: size.height))
+                for piece in pieces {
+                    var points = piece.map { CGPoint(x: positions[$0], y: GraphAxis.y(samples[$0].value, height: size.height)) }
+                    if points.count == 1 { points.append(CGPoint(x: points[0].x + 1, y: points[0].y)) }
+                    let ends = [points[points.count - 1].x, points[0].x].map { CGPoint(x: $0, y: size.height) }
+                    context.fill(Path { $0.addLines(points + ends) }, with: .color(.accentColor.opacity(0.25)))
+                    context.stroke(Path { $0.addLines(points) }, with: .color(.accentColor), lineWidth: 1.2)
                 }
-                context.fill(Path { $0.addLines(points + [CGPoint(x: size.width, y: size.height), CGPoint(x: points[0].x, y: size.height)]) },
-                             with: .color(.accentColor.opacity(0.25)))
-                context.stroke(Path { $0.addLines(points) }, with: .color(.accentColor), lineWidth: 1.2)
-                if let hovered, let index = samples.firstIndex(of: hovered) {
-                    context.stroke(Path { $0.move(to: CGPoint(x: points[index].x, y: 0)); $0.addLine(to: CGPoint(x: points[index].x, y: size.height)) },
+                if let hovered {
+                    context.stroke(Path { $0.move(to: CGPoint(x: positions[hovered], y: 0)); $0.addLine(to: CGPoint(x: positions[hovered], y: size.height)) },
                                    with: .color(.primary.opacity(0.5)), lineWidth: 1)
                 }
             }
@@ -84,7 +105,7 @@ struct HistoryGraph: View {
         .padding(.horizontal, Grid.margin).padding(.top, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title) history")
-        .accessibilityValue("now \(percent(samples.last!.value)), \(peak), \(span.lowercased())")
+        .accessibilityValue("now \(percent(last.value)), \(peak), \(span.lowercased())")
     }
 
     private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }

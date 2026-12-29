@@ -136,8 +136,10 @@ struct PanelSection: View {
     let rows: [Row]
     var graph: [Sample] = []
     var id = ""
+    var severity = Severity.normal
     var body: some View {
         let folded = selection?.folded.contains(id) == true
+        let attention = folded ? PanelLayout.attention(rows, severity: severity) : nil
         VStack(spacing: 0) {
             Divider().padding(.horizontal, Grid.margin)
             Button { selection?.toggle(id) } label: {
@@ -145,12 +147,16 @@ struct PanelSection: View {
                     WidgetIcon(name: icon, side: 15).frame(width: 18)
                     Text(title)
                     Spacer()
+                    if let attention {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+                            .foregroundStyle(attention == "critical" ? Color.red : .orange).accessibilityHidden(true)
+                    }
                     Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityHidden(true)
                 }.font(.headline).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(folded ? "folded" : "")
+            .accessibilityValue((folded ? "collapsed" : "expanded") + (attention.map { ", " + $0 } ?? ""))
             .padding([.horizontal, .top], Grid.margin).padding(.bottom, folded ? Grid.margin : 0)
             if !folded {
                 if graph.count > 1 { HistoryGraph(title: title, samples: graph) }
@@ -166,7 +172,7 @@ struct PanelRows: View {
     let rows: [Row]
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(PanelLayout.parts(Array(rows.prefix(64))).enumerated()), id: \.offset) { _, part in
+            ForEach(PanelLayout.identified(PanelLayout.parts(Array(rows.prefix(64))), key: PanelLayout.key), id: \.id) { _, part in
                 switch part {
                 case .row(let row): one(row)
                 case .columns(let rows): LoadColumns(rows: rows)
@@ -182,7 +188,8 @@ struct PanelRows: View {
                         }.foregroundStyle(.secondary).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if open { ForEach(Array(rows.enumerated()), id: \.offset) { _, row in one(row).opacity(0.75) } }
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+                    if open { ForEach(PanelLayout.identified(rows) { $0.link ?? $0.label }, id: \.id) { _, row in one(row).opacity(0.75) } }
                 }
             }
         }
