@@ -34,6 +34,15 @@ final class BarLayoutTests: XCTestCase {
 
 /// Times are seconds on the uptime clock.
 final class PanelPressTests: XCTestCase {
+    // macOS can report a click on the panel itself as one elsewhere: that one must not close it, every other one must.
+    func test_onlyAClickThatNamesThePanelsWindow_isItsOwn() {
+        let panel = NSWindow(), other = NSWindow()
+        XCTAssertTrue(Panel.isOwn(panel, panel: panel))
+        XCTAssertFalse(Panel.isOwn(nil, panel: panel), "another app's window, also one over the panel")
+        XCTAssertFalse(Panel.isOwn(other, panel: panel), "another window of ours")
+        XCTAssertFalse(Panel.isOwn(nil, panel: nil), "no panel")
+    }
+
     func test_answer() {
         XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: nil, now: 1000), .open, "never closed")
         XCTAssertEqual(PanelPress.answer(isOpen: true, closedAt: nil, now: 1000), .close)

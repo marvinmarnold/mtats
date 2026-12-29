@@ -68,6 +68,8 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     func close() { open?.close() }
 
+    static func isOwn(_ clicked: NSWindow?, panel: NSWindow?) -> Bool { clicked != nil && clicked === panel }
+
     private func show(below button: NSView) {
         guard button.window != nil else { return } // `show` throws without one
         onChange(true) // before it is shown, so that it opens at the size of its rows
@@ -95,7 +97,11 @@ final class Panel: NSObject, NSPopoverDelegate {
         }
         // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window
         // don't reliably close the popover.
-        clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in self?.close() }
+        clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            // While the app is becoming active, macOS can report a click on the panel itself here too. Another app's names no window.
+            guard let self, !Self.isOwn(event.window, panel: self.open?.contentViewController?.view.window) else { return }
+            self.close()
+        }
     }
 
     private func ended() {

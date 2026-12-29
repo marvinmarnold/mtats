@@ -120,20 +120,36 @@ func find(_ element: AXUIElement, role: String, depth: Int = 0) -> AXUIElement? 
     return children.lazy.compactMap { find($0, role: role, depth: depth + 1) }.first
 }
 
+func all(_ element: AXUIElement, role: String, depth: Int = 0) -> [AXUIElement] {
+    if attribute(element, kAXRoleAttribute) as? String == role { return [element] }
+    guard depth < 12 else { return [] }
+    return (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).flatMap { all($0, role: role, depth: depth + 1) }
+}
+
 func choose(_ pid: pid_t, _ title: String) {
     guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 5)
     let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-    guard let button = windows.lazy.compactMap({ find($0, role: kAXPopUpButtonRole) }).first else { fail("no pop-up button in \(windows.count) windows") }
+    // Settings has a pop-up button for each look too: the layout's is the one that shows a layout.
+    let layouts = ["Automatic", "One item for each", "One item for all"]
+    let buttons = windows.flatMap { all($0, role: kAXPopUpButtonRole) }
+    guard let button = buttons.first(where: { layouts.contains(attribute($0, kAXValueAttribute) as? String ?? "") }) else {
+        fail("no layout among \(buttons.count) pop-up buttons in \(windows.count) windows")
+    }
     guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { fail("the pop-up button did not open") }
     for _ in 0..<40 {
         usleep(50_000)
         guard let menu = find(button, role: kAXMenuRole),
               let entry = (attribute(menu, kAXChildrenAttribute) as? [AXUIElement])?.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) else { continue }
-        guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else { fail("the entry was refused") }
+        guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else {
+            AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+            fail("the entry was refused")
+        }
         return
     }
+    // An open menu would keep the app from quitting.
+    if let menu = find(button, role: kAXMenuRole) { AXUIElementPerformAction(menu, kAXCancelAction as CFString) }
     fail("no entry \(title) in the pop-up button")
 }
 
