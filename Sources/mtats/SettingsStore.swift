@@ -11,7 +11,7 @@ public final class SettingsStore: ObservableObject {
     }
 
     public func isEnabled(widgetID: String) -> Bool {
-        defaults.object(forKey: "widget.\(widgetID).enabled") as? Bool ?? true
+        defaults.object(forKey: "widget.\(widgetID).enabled") as? Bool ?? !["disk", "battery"].contains(widgetID) // added after 0.3: nobody's bar changes by itself
     }
 
     public func setEnabled(_ enabled: Bool, widgetID: String) {
