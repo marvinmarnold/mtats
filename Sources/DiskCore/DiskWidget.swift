@@ -56,6 +56,7 @@ public final class DiskWidget: MTatsWidget {
     }
 
     static func rate(_ bytesPerSecond: Double) -> String {
+        if bytesPerSecond >= 1e9 { return String(format: "%.1f GB/s", bytesPerSecond / 1e9) }
         if bytesPerSecond >= 1e6 { return String(format: "%.1f MB/s", bytesPerSecond / 1e6) }
         return String(format: "%.0f KB/s", bytesPerSecond / 1e3)
     }
