@@ -23,7 +23,7 @@ struct CPUDetails {
     }
 
     static func uptimeWords(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds) / 60, hours = minutes / 60, days = hours / 24
+        let minutes = max(0, Int(seconds)) / 60, hours = minutes / 60, days = hours / 24
         if days > 0 { return "\(days) d \(hours % 24) h" }
         return hours > 0 ? "\(hours) h \(minutes % 60) min" : "\(minutes) min"
     }

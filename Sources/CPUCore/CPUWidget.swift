@@ -26,7 +26,7 @@ public final class CPUWidget: MTatsWidget {
         var reading = Self.reading(previous: previous, current: current)
         if let apps, let previous {
             let details = CPUDetails.system().rows(previous: previous, current: current)
-            reading.rows.insert(contentsOf: details + CPUDetails.appRows(apps), at: 1)
+            reading.rows.insert(contentsOf: details + CPUDetails.appRows(apps), at: min(1, reading.rows.count))
         }
         return reading
     }

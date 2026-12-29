@@ -4,7 +4,7 @@
 import Foundation
 
 /// One app and its helpers. `cpu` is in percent of one core, as Activity Monitor counts it.
-public struct AppUse: Equatable {
+public struct AppUse: Equatable, Sendable {
     public var name: String
     public var cpu: Double
     public var memory: UInt64
