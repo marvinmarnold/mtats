@@ -82,7 +82,7 @@ public final class AgentsWidget: MTatsWidget {
             let each = tools.map { "\($0.value.count) \($0.key)" }.joined(separator: ", ")
             head = head.replacingOccurrences(of: "\(totals.live) agents", with: "\(totals.live) agents (\(each))")
         }
-        var rows = [Row("", [head, totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
+        var rows = [Row("", [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
         rows += shown.filter(\.live).map { a in

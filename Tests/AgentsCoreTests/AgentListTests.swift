@@ -72,7 +72,7 @@ final class AgentListTests: XCTestCase {
                               now: Date(timeIntervalSince1970: 0))[0]
         let rows = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows
         XCTAssertEqual(rows[0].value, "3 agents · 1 needs you · +2 stopped")
-        XCTAssertTrue(strip.hasPrefix("3 agents · 1 needs you  "), strip)
+        XCTAssertTrue(strip.hasPrefix("2 Claude Code, 1 Codex · 1 needs you  "), strip)
         XCTAssertTrue(strip.hasSuffix("  +2 stopped"), strip)
         let live = agents.filter(\.live).map(\.name)
         XCTAssertEqual(live, ["tide", "moth", "kite"])
@@ -80,6 +80,20 @@ final class AgentListTests: XCTestCase {
         let places = live.compactMap { strip.range(of: $0)?.lowerBound }
         XCTAssertEqual(places.count, 3)
         XCTAssertEqual(places, places.sorted())
+    }
+
+    func testStatusDecidesForALiveSessionAndStateOnlyWithoutOne() {
+        func state(_ fields: String) -> AgentState? { ClaudeAgents.parse(Data("[{\(fields)}]".utf8))?.first?.agentState }
+        XCTAssertEqual(state(#""pid":1,"status":"idle","state":"working""#), .idle)
+        XCTAssertEqual(state(#""pid":1,"status":"busy","state":"working""#), .working)
+        XCTAssertEqual(state(#""pid":1,"status":"busy""#), .working)
+        XCTAssertEqual(state(#""pid":1,"status":"waiting","waitingFor":"input needed""#), .needsYou)
+        XCTAssertEqual(state(#""state":"blocked""#), .needsYou)
+        XCTAssertEqual(state(#""pid":1,"state":"working""#), .working)
+        XCTAssertEqual(state(#""status":"idle","state":"blocked""#), .needsYou)
+        let agents = make(#"[{"sessionId":"a","pid":1,"status":"idle","state":"working","name":"moth"}]"#)
+        XCTAssertEqual(agents.first { $0.name == "moth" }?.words, "idle")
+        XCTAssertEqual(AgentList.idleWords(agents), "1 idle")
     }
 
     func testStoppedOnesComeLastAndAreCountedApart() {

@@ -12,8 +12,14 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
     public var startedAt: Double?
 
     public var agentState: AgentState {
-        if state == "blocked" || status == "waiting" || waitingFor != nil { return .needsYou }
-        return status == "busy" || state == "working" ? .working : .idle
+        // With a process its `status` decides: `state` can say "working" for hours after the last reply.
+        if pid != nil, let status {
+            if status == "waiting" || waitingFor != nil { return .needsYou }
+            if status == "busy" { return .working }
+            if status == "idle" { return .idle }
+        }
+        if state == "blocked" || waitingFor != nil { return .needsYou }
+        return state == "working" ? .working : .idle
     }
 }
 

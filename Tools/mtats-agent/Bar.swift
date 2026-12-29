@@ -147,10 +147,19 @@ public enum Bar {
         guard all.count > 1 else { return [] }
         // Stopped ones are only counted.
         let totals = AgentList.totals(all), sorted = AgentList.sorted(all.filter(\.live))
-        var names = nameLength
-        var full = true // the tools' whole names, when every entry has room for them
+        // The head says how many of each tool there are. Only those not of the most common one are tagged.
+        let tools = Dictionary(grouping: sorted, by: \.tool).values.sorted { ($1.count, $0[0].toolName) < ($0.count, $1[0].toolName) }
+        var names = nameLength, longHead = true, longTags = true
+        func head(idle: Bool) -> String {
+            var out = tools.map { "\($0.count) " + (longHead ? $0[0].toolName : $0[0].toolShort) }.joined(separator: ", ")
+            if out.isEmpty { out = totals.headline }
+            else if totals.waiting > 0 { out += " · \(totals.waiting) need\(totals.waiting == 1 ? "s" : "") you" }
+            if idle, let words = AgentList.idleWords(all) { out += " · " + words }
+            return out
+        }
         func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
-            var tail = " [" + (full ? a.toolName : a.toolShort) + "]" + (short ? "" : " " + a.words)
+            var tail = a.tool == tools.first?.first?.tool ? "" : " [" + (longTags ? a.toolName : a.toolShort) + "]"
+            if !short { tail += " " + a.words }
             if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
             if a.id == here { tail += " (here)" }
             return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), names) + tail, a.state.colour)]
@@ -163,42 +172,55 @@ public enum Bar {
                 return n == 0 ? nil : "+\(n) \(state == .needsYou && n > 1 ? "need you" : state.word)"
             }.joined(separator: " ")
         }
-        var stopped = totals.stoppedWords
-        func line(_ shown: [Int: Bool], shortRest: Bool) -> [Piece] {
-            var out = [Piece(totals.headline, "1")] + sorted.indices.flatMap { i in shown[i].map { pieces(sorted[i], short: $0) } ?? [] }
+        func line(_ shown: [Int: Bool], shortRest: Bool, idle: Bool) -> [Piece] {
+            var out = [Piece(head(idle: idle), "1")] + sorted.indices.flatMap { i in shown[i].map { pieces(sorted[i], short: $0) } ?? [] }
             let tail = rest(shown, short: shortRest)
             if !tail.isEmpty { out.append(Piece("  " + tail, "2")) }
-            if let stopped { out.append(Piece("  " + stopped, "2")) }
+            if let stopped = totals.stoppedWords { out.append(Piece("  " + stopped, "2")) }
             return out
         }
-        func fits(_ shown: [Int: Bool]) -> Bool { width(line(shown, shortRest: true).map(\.text).joined()) <= limit }
-        let everyone = line(Dictionary(uniqueKeysWithValues: sorted.indices.map { ($0, false) }), shortRest: false)
-        if width(everyone.map(\.text).joined()) <= limit { return everyone }
-        full = false
-        // Those that need the person claim their room first, without their words when that names more of them.
-        let waiting = sorted.indices.filter { sorted[$0].state == .needsYou }
-        var shown = Dictionary(uniqueKeysWithValues: waiting.map { ($0, false) })
-        if !fits(shown) { shown = shown.mapValues { _ in true } }
-        // A name that needs you is worth more than the count of stopped ones.
-        if !fits(shown) { stopped = nil }
-        while !fits(shown), names > min(10, nameLength) { names -= 1 }
-        for i in waiting.reversed() where !fits(shown) { shown[i] = nil }
-        /// Adds it in words, or bare when `bare` allows that. False when there is no room.
-        func add(_ i: Int, bare: Bool) -> Bool {
-            for short in bare ? [false, true] : [false] where fits(shown.merging([i: short]) { _, new in new }) {
-                shown[i] = short
-                return true
-            }
-            return false
+        func length(_ pieces: [Piece]) -> Int { width(pieces.map(\.text).joined()) }
+        func fits(_ shown: [Int: Bool]) -> Bool { length(line(shown, shortRest: true, idle: false)) <= limit }
+        let everyone = Dictionary(uniqueKeysWithValues: sorted.indices.map { ($0, false) })
+        for idle in [true, false] {
+            let whole = line(everyone, shortRest: false, idle: idle)
+            if length(whole) <= limit { return whole }
         }
-        // Then this session, then the rest in order. Idle ones are only counted on a busy Mac.
-        if let mine = sorted.firstIndex(where: { $0.id == here }), shown[mine] == nil { _ = add(mine, bare: true) }
+        longTags = false
+        // This session, the count of those that need the person and of the stopped ones always stay.
+        let mine = sorted.firstIndex { $0.id == here }
+        var shown: [Int: Bool] = mine.map { [$0: true] } ?? [:]
+        if !fits(shown) { longHead = false }
+        while !fits(shown), names > 4 { names -= 1 }
+        // Then as many of those that need you as fit, with names cut to 8 at the least.
+        let waiting = sorted.indices.filter { sorted[$0].state == .needsYou && $0 != mine }
+        let room = names
+        search: for count in stride(from: waiting.count, to: 0, by: -1) {
+            for length in stride(from: room, through: min(8, room), by: -1) {
+                names = length
+                let trial = shown.merging(waiting.prefix(count).map { ($0, true) }) { old, _ in old }
+                if fits(trial) { shown = trial; break search }
+            }
+            names = room
+        }
+        /// Adds it, or puts it in words, when there is room.
+        func add(_ i: Int) -> Bool {
+            let trial = shown.merging([i: false]) { _, new in new }
+            guard fits(trial) else { return false }
+            shown = trial
+            return true
+        }
+        for i in waiting + (mine.map { [$0] } ?? []) where shown[i] != nil { _ = add(i) }
+        // Then the rest in order. Idle ones are only counted on a busy Mac.
         for i in sorted.indices where shown[i] == nil && sorted[i].state != .needsYou {
             if sorted[i].state >= .idle && sorted.count > 4 { continue }
-            if !add(i, bare: false) { break }
+            if !add(i) { break }
         }
-        let long = line(shown, shortRest: false)
-        return width(long.map(\.text).joined()) <= limit ? long : line(shown, shortRest: true)
+        for (idle, short) in [(true, false), (true, true), (false, false)] {
+            let out = line(shown, shortRest: short, idle: idle)
+            if length(out) <= limit { return out }
+        }
+        return line(shown, shortRest: true, idle: false)
     }
 
     private static func subtasks(_ names: [String], width limit: Int) -> [Piece] {

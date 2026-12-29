@@ -60,6 +60,12 @@ public enum AgentList {
         return AgentTotals(live: live.count, waiting: live.filter { $0.state == .needsYou }.count, stopped: agents.count - live.count)
     }
 
+    /// "2 idle", or nil when none that runs is idle.
+    public static func idleWords(_ agents: [AgentEntry]) -> String? {
+        let n = agents.filter { $0.live && $0.state == .idle }.count
+        return n > 0 ? "\(n) idle" : nil
+    }
+
     /// `listed` is what Claude Code last said, or nil when it cannot be asked: its sessions are then found by
     /// their files. The other tools are always found by their processes.
     public static func make(listed: [ListedAgent]?, table: [ProcessRecord], source: ProcessSource, roots: AgentRoots = AgentRoots(),
