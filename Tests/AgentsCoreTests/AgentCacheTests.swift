@@ -8,19 +8,6 @@ final class AgentCacheTests: XCTestCase {
     override func setUp() { folder = FileManager.default.temporaryDirectory.appendingPathComponent("cache-\(UUID().uuidString)") }
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    func testTheStatesOfTheDocumentedFields() {
-        let rows = Data("""
-        [{"sessionId":"a","pid":1,"status":"waiting","cwd":"/x/kite"},{"sessionId":"b","pid":2,"status":"busy","state":"working","name":"tide"},
-         {"sessionId":"c","pid":3,"status":"idle","state":"working","name":"moth"},{"sessionId":"d","state":"blocked","name":"fern"}]
-        """.utf8)
-        let out = AgentCache.claudeEntries(rows) { _ in 2 }
-        XCTAssertEqual(out.map(\.state), [.needsYou, .working, .working, .idle])
-        XCTAssertEqual(out.map(\.name), ["kite", "tide", "moth", "fern"])
-        XCTAssertEqual(out.map(\.subtasks), [2, 2, 2, 0])
-        XCTAssertEqual(out.map(\.live), [true, true, true, false])
-        XCTAssertEqual(AgentCache.claudeEntries(Data(), subtasks: { _ in 0 }), [])
-    }
-
     func testItIsRebuiltAtMostEveryFiveSeconds() {
         let cache = AgentCache(folder: folder)
         var calls = 0

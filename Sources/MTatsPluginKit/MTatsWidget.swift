@@ -11,8 +11,9 @@ public struct SampleContext {
     public var now: Date
     public var lowPower: Bool
     public var lookupAllowed: Bool
-    public init(reason: Reason, now: Date, lowPower: Bool, lookupAllowed: Bool) {
-        (self.reason, self.now, self.lowPower, self.lookupAllowed) = (reason, now, lowPower, lookupAllowed)
+    public var panelOpen: Bool
+    public init(reason: Reason, now: Date, lowPower: Bool, lookupAllowed: Bool, panelOpen: Bool = false) {
+        (self.reason, self.now, self.lowPower, self.lookupAllowed, self.panelOpen) = (reason, now, lowPower, lookupAllowed, panelOpen)
     }
     /// Only an opened panel, with the lookup on, outside Low Power Mode. A tick can never fetch.
     public var mayFetch: Bool { reason == .panelOpened && lookupAllowed && !lowPower }
@@ -45,4 +46,4 @@ public protocol PluginEntry: AnyObject {
 
 /// Every Plugin bundle must declare this exact integer in its Info.plist under
 /// MTatsPluginAPIVersion. The Host rejects any mismatch (ADR-0004).
-public let pluginAPIVersion: Int = 2
+public let pluginAPIVersion: Int = 3

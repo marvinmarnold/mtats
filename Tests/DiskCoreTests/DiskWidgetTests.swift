@@ -4,8 +4,8 @@ import XCTest
 @testable import DiskCore
 
 final class DiskWidgetTests: XCTestCase {
-    private func context(_ seconds: TimeInterval, _ reason: SampleContext.Reason = .tick) -> SampleContext {
-        SampleContext(reason: reason, now: Date(timeIntervalSince1970: seconds), lowPower: false, lookupAllowed: false)
+    private func context(_ seconds: TimeInterval, _ reason: SampleContext.Reason = .tick, open: Bool = false) -> SampleContext {
+        SampleContext(reason: reason, now: Date(timeIntervalSince1970: seconds), lowPower: false, lookupAllowed: false, panelOpen: open)
     }
 
     func testRatesOverAnInterval() {
@@ -44,6 +44,19 @@ final class DiskWidgetTests: XCTestCase {
         XCTAssertEqual(asked, 2)
         _ = widget.sample(context(125, .panelOpened))
         XCTAssertEqual(asked, 3)
+    }
+
+    func testCountersAreReadOnlyWhileThePanelIsOpen() {
+        var reads: UInt64 = 0
+        let widget = DiskWidget(gather: { $0([]) }, counters: { reads += 1; return [1: DiskBytes(read: reads * 2000, written: 0)] })
+        func read(_ reading: Reading?) -> String? { reading?.rows.first { $0.label == "Read" }?.value }
+        _ = widget.sample(context(0))
+        XCTAssertEqual(reads, 0)
+        _ = widget.sample(context(1, .panelOpened, open: true))
+        XCTAssertEqual(read(widget.sample(context(2, open: true))), "—")
+        XCTAssertEqual(read(widget.sample(context(3, open: true))), "2 KB/s")
+        _ = widget.sample(context(4))
+        XCTAssertEqual(read(widget.sample(context(90, open: true))), "—")
     }
 
     func testTheBarShowsFreeSpace() {

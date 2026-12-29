@@ -78,16 +78,11 @@ private func windows() -> (all: [TermWindow], current: String?) {
     return (out, current)
 }
 
-private func agents(_ table: [ProcessRecord]) -> [TermAgent] {
-    let source = SystemProcesses()
-    return (cache.read()?.agents ?? []).map { e in
+private func agents() -> [TermAgent] {
+    (cache.read()?.agents ?? []).map { e in
         var a = TermAgent(tool: e.tool == "antigravity" ? "agy" : e.tool, key: e.id, name: e.name, cwd: e.cwd, job: e.job, pid: e.pid,
                           started: e.started ?? 0, state: e.state, subtasks: e.subtasks)
         a.stopped = !e.live
-        // Antigravity is known by its process, which also says where it is and since when.
-        if e.tool == "antigravity", let pid = Int32(e.id.dropFirst(4)), let p = table.first(where: { $0.pid == pid }) {
-            (a.pid, a.cwd, a.started) = (pid, source.workingDirectory(pid), Double(p.start) / 1e6)
-        }
         return a
     }
 }
@@ -113,7 +108,7 @@ private func termDraw(width known: Int = 0) -> [TermItem] {
     let table = SystemProcesses().table()
     let parents = Dictionary(table.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
     let (shownWindows, current) = windows(), before = readNow()
-    let merged = Term.merge(agents: agents(table), windows: shownWindows) { parents[$0] }
+    let merged = Term.merge(agents: agents(), windows: shownWindows) { parents[$0] }
     let (items, book) = Term.number(merged, book: before?.book ?? [:], now: Date().timeIntervalSince1970)
     let clients = (tmux(["list-clients", "-F", "#{client_width}"]) ?? "").split(separator: "\n").compactMap { Int($0) }
     let width = clients.min() ?? (known > 0 ? known : before?.width ?? 80)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import Darwin
 import MTatsPluginKit
+import ProcessCore
 
 public final class CPUWidget: MTatsWidget {
     public let id = "cpu"
@@ -9,14 +10,25 @@ public final class CPUWidget: MTatsWidget {
     private let read: () -> [host_cpu_load_info]?
     private var previous: [host_cpu_load_info]?
 
-    public convenience init() { self.init(read: CPUWidget.processorLoads) }
-    init(read: @escaping () -> [host_cpu_load_info]?) { self.read = read }
+    /// The busiest apps while the panel is open, nil while it is closed.
+    private let busy: (_ opened: Bool, _ open: Bool) -> [AppUse]?
+
+    public convenience init() { self.init(read: CPUWidget.processorLoads, busy: BusyApps.watcher(interval: true)) }
+    init(read: @escaping () -> [host_cpu_load_info]?, busy: @escaping (Bool, Bool) -> [AppUse]? = { _, _ in nil }) {
+        (self.read, self.busy) = (read, busy)
+    }
 
     /// An opened panel leaves the baseline alone, so that a short interval never becomes a figure.
     public func sample(_ context: SampleContext) -> Reading? {
+        let apps = busy(context.reason == .panelOpened, context.panelOpen)
         guard context.reason == .tick, let current = read() else { return nil }
         defer { previous = current }
-        return Self.reading(previous: previous, current: current)
+        var reading = Self.reading(previous: previous, current: current)
+        if let apps, let previous {
+            let details = CPUDetails.system().rows(previous: previous, current: current)
+            reading.rows.insert(contentsOf: details + CPUDetails.appRows(apps), at: 1)
+        }
+        return reading
     }
 
     static func reading(previous: [host_cpu_load_info]?, current: [host_cpu_load_info]) -> Reading {

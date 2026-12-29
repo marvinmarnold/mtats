@@ -28,7 +28,8 @@ public final class DiskWidget: MTatsWidget {
         (self.gather, self.counters) = (gather, counters)
     }
 
-    /// Rates on every tick; space once in 60 s and when a panel opens.
+    /// Space once in 60 s and when a panel opens. Rates show only in the panel, so the counters are read only on
+    /// ticks while it is open, and no baseline outlives it.
     public func sample(_ context: SampleContext) -> Reading? {
         if !isAsking, context.reason == .panelOpened || askedAt.map({ context.now.timeIntervalSince($0) >= 60 }) ?? true {
             (isAsking, askedAt) = (true, context.now)
@@ -37,7 +38,8 @@ public final class DiskWidget: MTatsWidget {
                 self?.isAsking = false
             }
         }
-        if context.reason == .tick {
+        if !context.panelOpen { (previous, rates) = (nil, nil) }
+        else if context.reason == .tick {
             let current = counters()
             rates = previous.map { Disks.rates(previous: $0.counters, current: current, seconds: context.now.timeIntervalSince($0.at)) }
             previous = (current, context.now)
@@ -60,7 +62,7 @@ public final class DiskWidget: MTatsWidget {
 
     /// The bar shows the start-up volume's free space: it keeps one width, and rates jump.
     static func reading(volumes: [Volume], rates: (read: Double, written: Double)?) -> Reading {
-        let activity = rates.map { [Row("Read", rate($0.read)), Row("Write", rate($0.written))] } ?? []
+        let activity = [Row("Read", rates.map { rate($0.read) } ?? "—"), Row("Write", rates.map { rate($0.written) } ?? "—")]
         guard let first = volumes.first else { return Reading(lines: [Line("  — ")], rows: [Row("", "Waiting for data…")] + activity) }
         let free = Double(first.free) / Double(first.total)
         let space = volumes.flatMap { volume in

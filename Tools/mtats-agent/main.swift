@@ -4,6 +4,7 @@
 // mtats-agent statusline ['<your status line command>']   keeps this session's numbers, then runs yours unchanged
 // mtats-agent watch [interval s] [seconds]                live sessions and their load
 // mtats-agent receipt                                     one receipt for each session seen
+import AgentOpen
 import AgentsCore
 import Foundation
 
@@ -50,7 +51,7 @@ func wrapped(_ command: String, input: Data) {
     try? FileHandle.standardOutput.write(contentsOf: output)
 }
 
-let claudeFolder = URL(fileURLWithPath: environment["CLAUDE_CONFIG_DIR"] ?? home + "/.claude")
+let claudeFolder = Subtasks.claudeFolder(environment)
 let cache = AgentCache(folder: store.folder)
 
 /// The Antigravity process this bar was started from.
@@ -67,16 +68,19 @@ func ownAgyPID(_ table: [ProcessRecord]) -> Int32? {
 func bar() {
     let data = FileHandle.standardInput.readDataToEndOfFile()
     if arguments.count > 2, arguments[1] == "--wrap" { wrapped(arguments[2], input: data) }
-    let input = BarInput(data), now = Date()
+    var input = BarInput(data)
+    let now = Date()
     var settings = BarSettings(FileManager.default.contents(atPath: home + "/.config/mtats/agent.json"))
     if environment["NO_COLOR"]?.isEmpty == false { settings.colour = false }
+    if settings.links { settings.linkKey = LinkKey.load(folder: store.folder) }
     // The strip of mtats term already shows every agent.
     if environment["MTATS_TERM"] != nil || shownInTerm(input.sessionID) { settings.lines.removeAll { $0 == "agents" } }
     var here = input.sessionID, subtasks = input.subtasks, key: String?
     if input.tool == "antigravity" {
-        if let pid = ownAgyPID(SystemProcesses().table()) {
+        let table = SystemProcesses().table()
+        if let pid = ownAgyPID(table) {
             cache.record(agy: AgyState(input), pid: pid)
-            here = "agy-\(pid)"
+            here = table.first { $0.pid == pid }?.key ?? here
         }
     } else {
         key = ownSessionKey()
@@ -87,6 +91,15 @@ func bar() {
     if var file = StatusLine.parse(data, key: key, now: now, tool: input.tool) {
         file.subtasks = subtasks.count
         store.record(file)
+    }
+    // Claude's week is the same figure the panel shows, not what this session last heard.
+    if input.tool == "claude" {
+        var seen = WeeklyLimit.Cache()
+        switch WeeklyLimit.read(folder: store.folder, cache: &seen, now: now) {
+        case .at(let percent, let resets): input.weekly = Limit(percent, resetsAt: resets.timeIntervalSince1970)
+        case .stale: input.weekly = nil
+        case .notSetUp: break
+        }
     }
     let known = cache.read()
     var agents = known.flatMap { now.timeIntervalSince1970 - $0.at < 120 ? $0.agents : nil } ?? []
@@ -125,17 +138,9 @@ func claudeAnswer() -> Data {
 func refresh() {
     let now = Date()
     cache.refresh(now: now) {
-        var all = AgentCache.claudeEntries(claudeAnswer()) { id in
-            Subtasks.folder(session: id, claude: claudeFolder).map { Subtasks.running(in: $0, now: now).count } ?? 0
-        }
-        let source = SystemProcesses(), table = source.table()
-        let agy = AgentRoots().sessions(table, claudePIDs: [], uid: getuid(), source: source).filter { $0.value == "antigravity" }
-        for p in table where agy[p.pid] != nil {
-            let said = cache.agyState(pid: p.pid)
-            all.append(AgentEntry(tool: "antigravity", id: "agy-\(p.pid)", name: said?.folder ?? folderName(source.workingDirectory(p.pid)),
-                                  state: said?.state ?? .running, subtasks: said?.subtasks ?? 0))
-        }
-        return all
+        let source = SystemProcesses()
+        return AgentList.make(listed: ClaudeAgents.parse(claudeAnswer()), table: source.table(), source: source,
+                              agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) })
     }
 }
 

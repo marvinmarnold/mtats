@@ -16,6 +16,8 @@ public struct UsageReading: Codable, Equatable, Sendable {
     public var weeklyPercent: Double?
     public var resetsAt: Double?
     public var unmetered: Bool?
+    /// When the session last heard something new about the limit: 0 for never proven, nil from before this was kept.
+    public var limitAt: Double?
     public var owner: String { key ?? sessionID }
     public init(at: Double, sessionID: String, key: String? = nil, costUSD: Double? = nil, tokens: Int? = nil,
                 weeklyPercent: Double? = nil, resetsAt: Double? = nil, unmetered: Bool? = nil) {
@@ -26,7 +28,7 @@ public struct UsageReading: Codable, Equatable, Sendable {
     /// The same numbers as before add nothing: a status line that only redraws is not logged.
     func says(sameAs other: UsageReading) -> Bool {
         var a = self
-        a.at = other.at
+        (a.at, a.limitAt) = (other.at, other.limitAt)
         return a == other
     }
 }
@@ -69,10 +71,22 @@ public struct SessionStore {
         var new = file
         // A limit that is absent keeps the last one seen, with no new reading of it in the log.
         new.subtasks = file.subtasks ?? old?.subtasks
-        if new.reading.weeklyPercent == nil { (new.reading.weeklyPercent, new.reading.resetsAt) = (old?.reading.weeklyPercent, old?.reading.resetsAt) }
+        // A redraw with the same numbers is no news of the limit, and a session seen first has proven nothing.
+        if new.reading.weeklyPercent == nil {
+            (new.reading.weeklyPercent, new.reading.resetsAt) = (old?.reading.weeklyPercent, old?.reading.resetsAt)
+            new.reading.limitAt = old?.reading.limitAt ?? 0
+        } else if let was = old?.reading {
+            let r = new.reading
+            let news = r.costUSD != was.costUSD || r.tokens != was.tokens || r.weeklyPercent != was.weeklyPercent || r.resetsAt != was.resetsAt
+            new.reading.limitAt = news ? r.at : was.limitAt ?? 0
+        } else {
+            new.reading.limitAt = 0
+        }
         write(new, to: url)
-        if let old, file.reading.says(sameAs: old.reading) { return }
-        append(file.reading)
+        if let old, new.reading.says(sameAs: old.reading) { return }
+        var logged = new.reading
+        (logged.weeklyPercent, logged.resetsAt) = (file.reading.weeklyPercent, file.reading.resetsAt)
+        append(logged)
     }
 
     public func append(_ reading: UsageReading) {

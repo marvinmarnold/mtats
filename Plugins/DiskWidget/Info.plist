@@ -5,5 +5,5 @@
   <key>CFBundleIdentifier</key><string>com.mtats.plugin.disk</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
   <key>NSPrincipalClass</key><string>DiskPluginMain</string>
-  <key>MTatsPluginAPIVersion</key><integer>2</integer>
+  <key>MTatsPluginAPIVersion</key><integer>3</integer>
 </dict></plist>

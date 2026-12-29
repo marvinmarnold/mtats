@@ -25,8 +25,10 @@ public struct Row: Equatable, Codable {
     public var label: String
     public var value: String
     public var fraction: Double?
-    public init(_ label: String, _ value: String, fraction: Double? = nil) {
-        (self.label, self.value, self.fraction) = (label, value, fraction)
+    /// A URL that a press on the row opens. The host follows the `mtats` scheme only (ADR-0009).
+    public var link: String?
+    public init(_ label: String, _ value: String, fraction: Double? = nil, link: String? = nil) {
+        (self.label, self.value, self.fraction, self.link) = (label, value, fraction, link)
     }
 }
 

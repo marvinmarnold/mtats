@@ -54,7 +54,8 @@ public enum LimitShare {
             }
             if spent, r.costUSD == nil { costMissing = true }
 
-            guard let percent = r.weeklyPercent, let resets = r.resetsAt, resets > r.at else { continue } // none, or of a window that is over
+            // None, of a window that is over, or an old figure sent again.
+            guard let percent = r.weeklyPercent, let resets = r.resetsAt, resets > r.at, r.limitAt.map({ $0 == r.at }) ?? true else { continue }
             guard let current = window else { (window, high) = (resets, percent); clear(); continue }
             if resets < current - 3600 { continue } // an idle session still shows the window before
             if resets > current + 3600 { // reset: what was not split is lost, and the new figure is the baseline
@@ -63,7 +64,9 @@ public enum LimitShare {
                 clear()
                 continue
             }
-            guard percent > high else { continue } // a lower figure is an older one
+            // The figure can really fall. From a log that does not say what is fresh, a lower one is an older one.
+            if percent < high, r.limitAt != nil { high = percent }
+            guard percent > high else { continue }
             let rise = percent - high
             high = percent
             // Cost compares sessions best; tokens stand in for all of them when one has no cost.

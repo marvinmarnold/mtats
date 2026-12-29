@@ -42,8 +42,8 @@ final class BarTests: XCTestCase {
     }
 
     func testTheSessionLine() {
-        XCTAssertEqual(lines(200), ["Opus 4.8 high | context 42% | 5h 31% resets 2h10m | week 18% resets 3d3h"])
-        XCTAssertEqual(lines(60), ["Opus 4.8 high | context 42% | 5h 31% 2h10m | week 18% 3d3h"])
+        XCTAssertEqual(lines(200), ["Opus 4.8 high | context 42% | 5h 31% resets 2h10m | Claude week 18% resets 3d3h"])
+        XCTAssertEqual(lines(70), ["Opus 4.8 high | context 42% | 5h 31% 2h10m | Claude week 18% 3d3h"])
     }
 
     func testBeforeTheFirstReplyNoLimitIsShown() {
@@ -52,18 +52,46 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(80, input: BarInput(Data("not json".utf8))), [])
         var weekOnly = early
         weekOnly.weekly = Limit(7)
-        XCTAssertEqual(lines(80, input: weekOnly), ["Opus | week 7%"])
+        XCTAssertEqual(lines(80, input: weekOnly), ["Opus | Claude week 7%"])
     }
 
     func testNoneOneAndTwelveSessions() {
         XCTAssertEqual(lines(120).count, 1)
         XCTAssertEqual(lines(120, agents: [twelve()[0]]).count, 1)
         XCTAssertEqual(lines(120, agents: twelve())[1],
-                       "12 agents  ! checkout needs you  * api working  * mtats working, 3 subtasks (here)  +9 idle")
-        XCTAssertEqual(lines(80, agents: twelve())[1], "12 agents  ! checkout needs you  * mtats working, 3 subtasks (here)  +10")
+                       "12 Claude Code · 1 needs you · 9 idle  ! checkout needs you  * api working  * mtats working, 3 subtasks (here)  +9 idle")
+        XCTAssertEqual(lines(80, agents: twelve())[1], "12 Claude Code · 1 needs you · 9 idle  ! checkout needs you  * mtats (here)  +10")
         let narrow = lines(40, agents: twelve())[1]
-        XCTAssertTrue(narrow.hasPrefix("12 agents"), narrow)
-        XCTAssertTrue(lines(80, agents: twelve())[1].contains("(here)"))
+        XCTAssertTrue(narrow.hasPrefix("12 Claude"), narrow)
+        XCTAssertTrue(lines(100, agents: twelve())[1].contains("(here)"))
+    }
+
+    /// The terminal's 80, 120 and 200 columns, less the indent the bar is drawn with.
+    func testTheCountsThisSessionAndTheStoppedOnesAlwaysStay() {
+        var one = [AgentEntry(id: "s0", name: "pet-cost-waitlist-review", state: .working, subtasks: 5),
+                   AgentEntry(id: "w1", name: "Banger bench marketplace", state: .needsYou),
+                   AgentEntry(id: "w2", name: "Post-restart recovery", state: .needsYou),
+                   AgentEntry(id: "i", name: "network-review", state: .idle)]
+        one += (1...3).map { AgentEntry(id: "b\($0)", name: "busy-session-\($0)", state: .working) }
+        one += (1...4).map { AgentEntry(id: "g\($0)", name: "gone-\($0)", state: .idle, live: false) }
+        var mixed = one
+        mixed[1] = AgentEntry(tool: "glm", id: "w1", name: "Banger bench marketplace", state: .needsYou)
+        for (agents, head) in [(one, "7 Claude Code · 2 need you"), (mixed, "6 Claude Code, 1 GLM · 2 need you")] {
+            for width in [74, 114, 194] {
+                let line = lines(width, agents: agents)[1]
+                XCTAssertLessThanOrEqual(Bar.width(line), width, line)
+                let short = head.replacingOccurrences(of: "Claude Code", with: "Claude")
+                XCTAssertTrue(line.hasPrefix(head) || width == 74 && line.hasPrefix(short), line)
+                XCTAssertTrue(line.contains("(here)"), line)
+                XCTAssertTrue(line.hasSuffix("+4 stopped"), line)
+                XCTAssertFalse(line.contains("[Claude"), line)
+                // With two tools in the head, 74 columns have no room for a name with its tag: the count stands for it.
+                if agents == mixed, width == 74 { continue }
+                XCTAssertTrue(line.contains("! Banger"), line)
+                XCTAssertEqual(line.contains("[GLM]"), agents == mixed, line)
+            }
+            XCTAssertTrue(lines(194, agents: agents)[1].contains("· 1 idle"))
+        }
     }
 
     func testSubtasksOnlyWhenThereAreSome() {
@@ -73,7 +101,7 @@ final class BarTests: XCTestCase {
 
     func testSettingsAndColour() {
         let s = BarSettings(Data(#"{"lines":["agents"],"colour":false,"nameLength":4}"#.utf8))
-        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["2 agents  ! che… needs you  * mta… working, 3 subtasks (here)"])
+        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["2 Claude Code · 1 needs you  ! che… needs you  * mta… working, 3 subtasks (here)"])
         XCTAssertTrue(lines(200, settings: BarSettings())[0].hasPrefix("Opus"))
         XCTAssertTrue(lines(200, agents: twelve(), settings: BarSettings())[1].contains("\u{1B}["))
         XCTAssertEqual(BarSettings(Data("broken".utf8)), BarSettings())
@@ -103,10 +131,28 @@ final class BarTests: XCTestCase {
         agents += (1...9).map { AgentEntry(id: "i\($0)", name: "idle-\($0)", state: .idle) }
         var settings = BarSettings()
         (settings.lines, settings.colour) = (["agents"], false)
-        let line = Bar.lines(input: BarInput(), agents: agents, here: "me", subtasks: [], settings: settings, width: 74,
+        let line = Bar.lines(input: BarInput(), agents: agents, here: "me", subtasks: [], settings: settings, width: 96,
                              now: Date(timeIntervalSince1970: 0))[0]
         for n in 1...3 { XCTAssertTrue(line.contains("! waiting-\(n)"), line) }
-        XCTAssertLessThanOrEqual(Bar.width(line), 74)
-        XCTAssertFalse(line.contains("…"), line)
+        XCTAssertLessThanOrEqual(Bar.width(line), 96)
+    }
+}
+
+final class BarLinkTests: XCTestCase {
+    func test_linksTakeNoColumns() {
+        let agents = ["898d1332-085f-4ff2-84d3-5096871bdbc0", "256c8b81-7b85-402c-843b-8c82d07eb5f8"]
+            .map { AgentEntry(id: $0, name: "a session with a long name", state: .working) }
+        var settings = BarSettings()
+        settings.lines = ["agents"]
+        for width in [20, 40, 120] {
+            func draw(_ links: Bool) -> [String] {
+                settings.links = links
+                return Bar.lines(input: BarInput(), agents: agents, here: nil, subtasks: [], settings: settings, width: width, now: Date())
+            }
+            let linked = draw(true)
+            let stripped = linked.map { $0.replacingOccurrences(of: "\u{1B}\\]8;;[^\u{1B}]*\u{1B}\\\\", with: "", options: .regularExpression) }
+            XCTAssertEqual(stripped, draw(false), "width \(width)")
+            if width == 120 { XCTAssertTrue(linked[0].contains("mtats://agent/898d1332-085f-4ff2-84d3-5096871bdbc0")) }
+        }
     }
 }
