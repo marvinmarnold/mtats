@@ -46,4 +46,4 @@ public protocol PluginEntry: AnyObject {
 
 /// Every Plugin bundle must declare this exact integer in its Info.plist under
 /// MTatsPluginAPIVersion. The Host rejects any mismatch (ADR-0004).
-public let pluginAPIVersion: Int = 2
+public let pluginAPIVersion: Int = 3

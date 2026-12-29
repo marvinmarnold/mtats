@@ -71,8 +71,8 @@ grep -q rung <<<"$OUT" && fail "there is no rung before 0.2.0: $OUT"
 refuses "rung for 0.2: 1900, product code 2000: a stable 0.2.999 needs both" --release 0.2.999
 refuses "rung for 0.3: 1608" --release 0.3.999
 passes "rung for 0.2: 1900, product code 2000: 100 lines over, this candidate cannot become the stable release as it is" --release 0.2.999-rc.1
-passes "rung for 0.4: 2100, product code 2000: within the rung" --release 0.4.999
-passes "rung for 9.9: 2100, product code 2000: within the rung" --release 9.9.999
+passes "rung for 0.4: 3500, product code 2000: within the rung" --release 0.4.999
+passes "rung for 9.9: 3500, product code 2000: within the rung" --release 9.9.999
 # Within the rung means the code and the number.
 rm Sources/Core1/Big*; product_tree 1900
 refuses "the number in Scripts/line-ceiling.txt (2069) within the rung" --release 0.2.999
