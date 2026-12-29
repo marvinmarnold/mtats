@@ -3,6 +3,9 @@
 import Foundation
 import ServiceManagement
 
+/// How a widget with a load stands in the menu bar.
+public enum BarLook: String, CaseIterable { case text, bar, graph }
+
 public final class SettingsStore: ObservableObject {
     private let defaults: UserDefaults
 
@@ -17,6 +20,41 @@ public final class SettingsStore: ObservableObject {
     public func setEnabled(_ enabled: Bool, widgetID: String) {
         objectWillChange.send()
         defaults.set(enabled, forKey: "widget.\(widgetID).enabled")
+    }
+
+    /// Text when nothing is stored, as before there was a choice.
+    public func look(widgetID: String) -> BarLook {
+        defaults.string(forKey: "widget.\(widgetID).look").flatMap(BarLook.init) ?? .text
+    }
+
+    public func setLook(_ look: BarLook, widgetID: String) {
+        objectWillChange.send()
+        defaults.set(look.rawValue, forKey: "widget.\(widgetID).look")
+    }
+
+    /// In the person's order. A widget that was never put anywhere follows, in the order it came.
+    func ordered<T>(_ widgets: [T], id: (T) -> String) -> [T] {
+        let saved = defaults.stringArray(forKey: "widgetOrder") ?? []
+        return widgets.enumerated().sorted {
+            (saved.firstIndex(of: id($0.element)) ?? saved.count, $0.offset) < (saved.firstIndex(of: id($1.element)) ?? saved.count, $1.offset)
+        }.map(\.element)
+    }
+
+    /// Swaps a widget with its neighbour, `step` being -1 or 1, and names the neighbour; nil at an end.
+    func move(_ id: String, by step: Int, in ids: [String]) -> String? {
+        var order = ordered(ids) { $0 }
+        guard let from = order.firstIndex(of: id), order.indices.contains(from + step) else { return nil }
+        let other = order[from + step]
+        order.swapAt(from, from + step)
+        objectWillChange.send()
+        defaults.set(order, forKey: "widgetOrder")
+        return other
+    }
+
+    /// The panel's folded sections, by widget id.
+    var foldedSections: Set<String> {
+        get { Set(defaults.stringArray(forKey: "panelFolded") ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: "panelFolded") }
     }
 
     public static let speeds: [TimeInterval] = [1, 2, 5]

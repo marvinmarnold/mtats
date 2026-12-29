@@ -4,7 +4,12 @@ import MTatsPluginKit
 import Observation
 
 /// What the menu bar draws of a reading.
-struct LabelContent: Equatable { var lines: [Line] = []; var severity = Severity.normal }
+struct LabelContent: Equatable {
+    var lines: [Line] = []; var severity = Severity.normal
+    var look = BarLook.text
+    /// What a bar or a graph draws, oldest first, in steps coarse enough that a resting load is not drawn again.
+    var loads: [Double] = []
+}
 
 /// One widget and what it last handed over. Views read it; only the store writes it. Label and rows are compared
 /// here before they are assigned, so that an equal value notifies nobody on every toolchain.
@@ -12,6 +17,9 @@ struct LabelContent: Equatable { var lines: [Line] = []; var severity = Severity
     let widget: MTatsWidget
     fileprivate(set) var label = LabelContent()
     fileprivate(set) var rows: [Row] = []
+    /// The history as an open panel shows it; empty while it is closed.
+    fileprivate(set) var graph: [Sample] = []
+    @ObservationIgnored fileprivate(set) var history = History()
     @ObservationIgnored fileprivate(set) var held: (reading: Reading, arrived: Date)?
     @ObservationIgnored fileprivate var isOn = false
     /// The intervals of the ticks since the last call.
@@ -64,6 +72,7 @@ final class WidgetStore {
             let wasOn = state.isOn
             state.isOn = settings.isEnabled(widgetID: state.widget.id)
             if state.isOn, !wasOn, state.widget.cadence != .pushed { call(state, .tick) }
+            relabel(state) // the look may have changed
         }
         setClock()
     }
@@ -71,6 +80,7 @@ final class WidgetStore {
     /// An opened panel shows the rows held, then what one call to each widget brings; a closed one is written no more.
     func panel(isOpen: Bool) {
         panelIsOpen = isOpen
+        for state in states { state.graph = isOpen && state.isOn ? state.history.samples : [] }
         for state in states where isOpen && state.isOn {
             if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
             call(state, .panelOpened)
@@ -94,10 +104,28 @@ final class WidgetStore {
                                     lookupAllowed: settings.publicIPLookupEnabled, panelOpen: panelIsOpen)
         guard let reading = state.widget.sample(context) else { return }
         state.held = (reading, context.now)
-        let label = LabelContent(lines: reading.lines, severity: reading.severity)
-        if label != state.label { state.label = label }
+        if reason == .tick, let load = reading.load {
+            state.history.append(load, at: context.now)
+            if panelIsOpen { state.graph = state.history.samples }
+        }
+        relabel(state)
         if panelIsOpen, reading.rows != state.rows { state.rows = reading.rows }
     }
+
+    /// A widget without a load stays text, whatever is chosen.
+    private func relabel(_ state: WidgetState) {
+        guard let reading = state.held?.reading else { return }
+        var label = LabelContent(lines: reading.lines, severity: reading.severity)
+        let look = settings.look(widgetID: state.widget.id)
+        if look != .text, reading.load != nil {
+            label.look = look
+            label.loads = state.history.samples.suffix(look == .bar ? 1 : 24).map { ($0.value * 32).rounded() / 32 }
+        }
+        if label != state.label { state.label = label }
+    }
+
+    /// Whether the widget can be drawn as a bar or a graph.
+    func hasLoad(_ id: String) -> Bool { states.contains { $0.widget.id == id && $0.held?.reading.load != nil } }
 
     /// The timer exists only with something to sample on a display that is awake, at 5 s in Low Power Mode.
     private func setClock() {
