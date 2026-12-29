@@ -8,12 +8,12 @@ while getopts "c:" opt; do case "$opt" in c) CONFIG="$OPTARG" ;; *) exit 2 ;; es
 case "$CONFIG" in debug|release) ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
 
 # The same flags on both calls. arm64 only: without --arch, what gets two architectures depends on the toolchain.
-FLAGS=(-c "$CONFIG" --build-system swiftbuild --arch arm64)
+FLAGS=(-c "$CONFIG" --arch arm64)
 swift build "${FLAGS[@]}"
 # The .build/<config> convenience symlink is not created by every toolchain (hosted runners lack it).
 BIN_DIR=$(swift build "${FLAGS[@]}" --show-bin-path)
 export MTATS_BIN_DIR="$BIN_DIR"
-for widget in CPU RAM GPU Network; do
+for widget in Agents CPU RAM GPU Network; do
   Scripts/build-plugin.sh "$widget"
 done
 
@@ -32,7 +32,7 @@ Scripts/set-rpaths.sh "$HOST" "@executable_path/../Frameworks"
 
 Scripts/render-info-plist.sh "$APP/Contents/Info.plist" "$CONFIG"
 
-for widget in CPU RAM GPU Network; do
+for widget in Agents CPU RAM GPU Network; do
   cp -R ".build/plugins/${widget}Widget.bundle" "$APP/Contents/Resources/Plugins/"
 done
 cp "$BIN_DIR/libMTatsPluginKit.dylib" "$APP/Contents/Frameworks/"

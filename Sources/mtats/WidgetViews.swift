@@ -61,22 +61,37 @@ struct WidgetLabel: View {
     }
 }
 
-/// The frame of every dropdown: title, the update row, the content and the way to Settings.
+/// The one panel: the update row, every widget's section and the footer. It scrolls when it would not fit on the lowest display.
 struct PanelFrame<Content: View>: View {
-    let title: (name: String, icon: String?)
     let updates: UpdateControls?
-    let openSettings: () -> Void
+    let checkForUpdates, openSettings, quit: () -> Void
+    var maxHeight = (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 80
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) { WidgetIcon(name: title.icon, side: 15); Text(title.name); Spacer() }
-                .font(.headline).padding([.horizontal, .top], 12)
-            if let updates { UpdateRow(controls: updates, reminder: updates.reminder).padding(.vertical, 6) }
-            content()
+            if let updates { UpdateRow(reminder: updates.reminder, show: checkForUpdates).padding(.vertical, 6) }
+            ScrollView { VStack(spacing: 0, content: content) }.scrollBounceBehavior(.basedOnSize)
             Divider()
-            HStack { Button("Settings…", action: openSettings).buttonStyle(.link); Spacer() }
-                .padding(.horizontal, 12).padding(.vertical, 6)
-        }
+            HStack {
+                Button("Settings…", action: openSettings)
+                Spacer()
+                if updates != nil { Button("Check for Updates…", action: checkForUpdates) }
+                Spacer()
+                Button("Quit", action: quit)
+            }.buttonStyle(.link).padding(.horizontal, 12).padding(.vertical, 6)
+        }.frame(maxHeight: maxHeight)
+    }
+}
+
+/// One widget in the panel: its title and its rows.
+struct PanelSection: View {
+    let title: String
+    let icon: String?
+    let rows: [Row]
+    var body: some View {
+        HStack(spacing: 6) { WidgetIcon(name: icon, side: 15); Text(title); Spacer() }
+            .font(.headline).padding([.horizontal, .top], 12)
+        PanelRows(rows: rows)
     }
 }
 

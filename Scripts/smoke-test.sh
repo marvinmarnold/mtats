@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scripts/smoke-test.sh
 # SPDX-License-Identifier: MIT
-# Runs the packaged app for a few seconds: the four built-in widgets load, it stays off the network and
+# Runs the packaged app for a few seconds: the five built-in widgets load, it stays off the network and
 # within its budget. What runs is a copy with an identifier of its own (smoke-copy.sh). macOS can hide the
 # menu bar items of an app that was started from a shell, and it remembers that by identifier; and the
 # preferences of an installed mtats are not ours to touch.
@@ -34,15 +34,17 @@ forget
 defaults write "$ID" publicIPLookupEnabled -bool false
 
 # The binary itself rather than `open`: the pid is the app's, not `open`'s. exit-after is longer than the
-# time until the readings below, so the app is still running when they are taken.
-"$COPY/Contents/MacOS/mtats" --smoke-test-exit-after=8 >"$LOG" 2>&1 &
+# time until the last reading below (4 s of listings, then 3 s of CPU), so the app is still running then.
+"$COPY/Contents/MacOS/mtats" --smoke-test-exit-after=12 >"$LOG" 2>&1 &
 PID=$!
 FILES=""; END=$((SECONDS + 4))
 while (( SECONDS < END )); do FILES+=$(lsof -nP -p "$PID" 2>/dev/null || true)$'\n'; sleep 0.2; done
-CPU_PCT=$(ps -p "$PID" -o %cpu= | tr -d ' ' || true)
 RSS_KB=$(ps -p "$PID" -o rss= | tr -d ' ' || true)
+# The app's own CPU counter over 3 s: one `ps %cpu` reading jumps at random on hosted Macs. No sudo for a process
+# of one's own. A recording that fails or stops early is refused by `probe.py check` below.
+/usr/bin/python3 Scripts/ci/probe.py record 3 "$T/cpu.csv" "mtats=$PID" || true
 kill -0 "$PID" 2>/dev/null || fail "mtats exited early"
-[[ -n "$CPU_PCT" && -n "$RSS_KB" ]] || fail "ps gave no reading"
+[[ -n "$RSS_KB" ]] || fail "ps gave no reading"
 stop
 
 # Internet sockets (what `lsof -i` lists), and the two things the system's network code opens in the app
@@ -52,24 +54,23 @@ grep -q '^mtats ' <<<"$FILES" || fail "lsof does not see the app, so it cannot s
 NETWORK=$(awk '$5 ~ /^(IPv4|IPv6|NPOLICY|CHAN)$/' <<<"$FILES" | sort -u)
 [[ -z "$NETWORK" ]] || fail "the app opened the network (a socket, or the system's network policy or channel):"$'\n'"$NETWORK"
 
-# spec §8 step 5 requires the 4 built-in plugins to actually load and produce Snapshots, not
+# spec §8 step 5 requires the 5 built-in plugins to actually load and produce Snapshots, not
 # just that the process survives — this is exactly the regression Task 10 found (every
 # plugin silently failing its PluginEntry cast while mtats ran fine otherwise). A LOADED_WIDGET_IDS
 # line is printed by main.swift only under --smoke-test-exit-after, since a GUI LSUIElement
 # app has no console in normal use.
 LOADED_IDS=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_IDS: //p' "$LOG")
 echo "Loaded widget IDs: ${LOADED_IDS}"
-[[ "$LOADED_IDS" == cpu,gpu,network,ram ]] || fail "expected exactly the four built-in widgets"
+[[ "$LOADED_IDS" == agents,cpu,gpu,network,ram ]] || fail "expected exactly the five built-in widgets"
 NAMES=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_NAMES: //p' "$LOG")
 echo "Loaded widget names: ${NAMES}"
 [[ ",$NAMES," == *,ram=Memory,* ]] || fail "the widget 'ram' is not named Memory"
 if grep -q "^SMOKE_TEST_DIAGNOSTIC: " "$LOG"; then fail "PluginLoader reported a skip"; fi
 
 RSS_MB=$((RSS_KB / 1024))
-echo "CPU: ${CPU_PCT}% RSS: ${RSS_MB}MB"
-if (( $(echo "$CPU_PCT > 5.0" | bc -l) )); then
-  fail "CPU usage ${CPU_PCT}% exceeds the budget (spec allows ~1%, failing above 5% to allow for the ps sampling window)"
-fi
+# 50 ms of CPU a second is 5% (the spec allows about 1%).
+CPU=$(/usr/bin/python3 Scripts/ci/probe.py check "$T/cpu.csv" 3 50 2>&1) || fail "$CPU"
+echo "CPU: ${CPU} ms/s RSS: ${RSS_MB}MB"
 # Measured 2026-10-12 after the menu-bar restyle: ~59MB for both debug and release packages,
 # above spec §5's ~40-50MB target. The 80MB line catches regressions; closing the gap to the
 # target is a separate optimisation, not a release blocker.
