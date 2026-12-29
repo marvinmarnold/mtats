@@ -77,9 +77,10 @@ func bar() {
     if environment["MTATS_TERM"] != nil || shownInTerm(input.sessionID) { settings.lines.removeAll { $0 == "agents" } }
     var here = input.sessionID, subtasks = input.subtasks, key: String?
     if input.tool == "antigravity" {
-        if let pid = ownAgyPID(SystemProcesses().table()) {
+        let table = SystemProcesses().table()
+        if let pid = ownAgyPID(table) {
             cache.record(agy: AgyState(input), pid: pid)
-            here = SystemProcesses().table().first { $0.pid == pid }?.key ?? here
+            here = table.first { $0.pid == pid }?.key ?? here
         }
     } else {
         key = ownSessionKey()

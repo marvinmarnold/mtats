@@ -94,13 +94,13 @@ public final class AgentsWidget: MTatsWidget {
             if let by = a.startedBy { parts.append("started by " + by) }
             return Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id))
         }
-        // Notes are drawn dimmed: these wait, but not for the person now.
+        // These wait, but not for the person now: a group of their own, never counted in the bar.
         let stopped = shown.filter { !$0.live }
         if !stopped.isEmpty { rows.append(Row("", "Stopped, waiting for an answer")) }
         rows += stopped.map { a in
             let since = notes[a.id]?.updated?.timeIntervalSince1970 ?? a.started
-            let parts = [a.name, a.toolName, since.map { age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]
-            return Row("", parts.compactMap { $0 }.joined(separator: " · "), link: AgentLink.url(a.id))
+            let parts = ["stopped", a.toolName, since.map { age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]
+            return Row(a.name, parts.compactMap { $0 }.joined(separator: " · "), link: AgentLink.url(a.id))
         }
         if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }
