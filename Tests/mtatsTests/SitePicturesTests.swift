@@ -81,7 +81,8 @@ final class SitePicturesTests: XCTestCase {
 
     func test_drawTheSitePictures() throws {
         let environment = ProcessInfo.processInfo.environment
-        guard let folder = environment["MTATS_PICTURES"].map(URL.init(fileURLWithPath:)) else { return }
+        guard let path = environment["MTATS_PICTURES"], !path.isEmpty else { return }
+        let folder = URL(fileURLWithPath: path)
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: .darkAqua)
