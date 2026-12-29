@@ -11,8 +11,10 @@ export async function unsupportedMac(uaData, minOS) {
     return null;
   }
   const reasons = [];
+  // "Your browser says": a browser running under Rosetta may report Intel on an Apple silicon Mac.
   if (hints.architecture === 'x86') reasons.push('has an Intel chip');
-  const major = parseInt(hints.platformVersion, 10);
-  if (major > 0 && major < parseInt(minOS, 10)) reasons.push(`runs macOS ${major}`);
-  return reasons.length ? `This Mac ${reasons.join(' and ')}, so mtats will not start on it.` : null;
+  const [major, minor = 0] = String(hints.platformVersion).split('.').map(Number);
+  const [minMajor, minMinor = 0] = minOS.split('.').map(Number);
+  if (major > 0 && (major < minMajor || (major === minMajor && minor < minMinor))) reasons.push(`runs macOS ${major}`);
+  return reasons.length ? `Your browser says this Mac ${reasons.join(' and ')}. mtats will not start on such a Mac.` : null;
 }
