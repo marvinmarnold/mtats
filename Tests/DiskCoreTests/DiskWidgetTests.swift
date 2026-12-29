@@ -64,4 +64,9 @@ final class DiskWidgetTests: XCTestCase {
         XCTAssertEqual(reading.lines, [Line("4.0 GB")])
         XCTAssertEqual(reading.severity, .critical)
     }
+
+    func testAFastDiskReadsInGigabytes() {
+        XCTAssertEqual(DiskWidget.rate(5_000_000_000), "5.0 GB/s")
+        XCTAssertEqual(DiskWidget.rate(12_100_000), "12.1 MB/s")
+    }
 }
