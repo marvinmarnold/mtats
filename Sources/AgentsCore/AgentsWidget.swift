@@ -26,7 +26,10 @@ public final class AgentsWidget: MTatsWidget {
         var weekly = WeeklyLimit.Cache()
         self.init(gather: { ask in
             AgentsWidget.refresh(&listed, ask: ask, binary: ClaudeAgents.find()) { ClaudeAgents.list(binary: $0) }
-            return AgentsWidget.reading(census.count(listed: listed), weekly: WeeklyLimit.read(cache: &weekly, now: Date()))
+            let summary = census.count(listed: listed)
+            let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
+            return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
+                                        notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }))
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -64,33 +67,56 @@ public final class AgentsWidget: MTatsWidget {
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
-    static func reading(_ summary: AgentSummary, weekly: WeeklyLimit) -> Reading {
-        func counted(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
-        let waiting = summary.waiting
+    static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], now: Date = Date()) -> Reading {
+        let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
-        if summary.live > 0 {
-            var text = counted(summary.live, "agent", "agents")
-            if case .at(let percent, _) = weekly { text += String(format: " · %.0f%%", percent) }
-            lines = [Line(text, icon: waiting > 0 ? "exclamationmark.circle.fill" : nil)]
+        if totals.live > 0 {
+            var text = "\(totals.live) agent" + (totals.live == 1 ? "" : "s")
+            if case .at(let percent, _) = weekly { text += String(format: " · Claude week %.0f%%", percent) }
+            lines = [Line(text, icon: totals.waiting > 0 ? "exclamationmark.circle.fill" : nil)]
         }
-        var total = counted(summary.live, "session", "sessions") + " · " + counted(summary.processes, "process", "processes")
-        if waiting > 0 { total += " · " + counted(waiting, "needs you", "need you") }
-        var rows = [Row("", total)]
-        let words: [AgentState: String] = [.needsYou: "needs you", .working: "working", .running: "running", .idle: "idle"]
+        // With more than one tool the head says how many of each.
+        let tools = Dictionary(grouping: summary.agents.filter(\.live), by: \.toolName).sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }
+        var head = totals.headline
+        if tools.count > 1 {
+            let each = tools.map { "\($0.value.count) \($0.key)" }.joined(separator: ", ")
+            head = head.replacingOccurrences(of: "\(totals.live) agents", with: "\(totals.live) agents (\(each))")
+        }
+        var rows = [Row("", [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
         // The host draws 64 rows at most; the lines about the week must be among them.
-        rows += summary.sessions.prefix(40).map {
-            Row($0.folder, words[$0.state]! + " · " + ($0.processes > 0 ? counted($0.processes, "process", "processes") : "not running"), link: $0.id.flatMap(AgentLink.url))
+        let shown = summary.agents.prefix(40)
+        rows += shown.filter(\.live).map { a in
+            var parts = [a.words, a.toolName]
+            if a.subtasks > 0 { parts.append("\(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s")) }
+            parts.append(a.folder)
+            if let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
+            if let by = a.startedBy { parts.append("started by " + by) }
+            return Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id))
         }
-        if summary.sessions.count > 40 { rows.append(Row("", "And \(summary.sessions.count - 40) more.")) }
+        // These wait, but not for the person now: a group of their own, never counted in the bar.
+        let stopped = shown.filter { !$0.live }
+        if !stopped.isEmpty { rows.append(Row("", "Stopped, waiting for an answer")) }
+        rows += stopped.map { a in
+            let since = notes[a.id]?.updated?.timeIntervalSince1970 ?? a.started
+            let parts = ["stopped", a.toolName, since.map { age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]
+            return Row(a.name, parts.compactMap { $0 }.joined(separator: " · "), link: AgentLink.url(a.id))
+        }
+        if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }
         switch weekly {
         case .notSetUp: rows.append(Row("", "Weekly limit: not set up. It needs the mtats status line helper in Claude Code."))
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
-            rows.append(Row("Week", String(format: "%.0f%%", percent), fraction: percent / 100))
+            rows.append(Row("Claude week", String(format: "%.0f%%", percent), fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
         }
-        return Reading(lines: lines, severity: waiting > 0 ? .warning : .normal, rows: rows)
+        return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
+    }
+
+    /// Time since the start, in one unit.
+    static func age(_ seconds: Double) -> String {
+        let s = Int(min(max(seconds, 0), 1e9))
+        return s >= 86400 ? "\(s / 86400)d" : s >= 3600 ? "\(s / 3600)h" : "\(max(1, s / 60))m"
     }
 }

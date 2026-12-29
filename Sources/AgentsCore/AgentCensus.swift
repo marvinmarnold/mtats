@@ -1,79 +1,51 @@
 // SPDX-License-Identifier: MIT
-// The sessions that stand now: how many processes each holds, and which of them used the most CPU.
+// The list that stands now, and which of its agents used the most CPU.
 import Foundation
 
-public enum AgentState: Int, Sendable { case needsYou, working, running, idle }
-
-public struct AgentSession: Equatable, Sendable {
-    public var folder: String
-    public var state: AgentState
-    /// 0 for a session that Claude Code still lists with no process of its own.
-    public var processes: Int
-    /// The session id, when Claude Code listed it.
-    public var id: String? = nil
-}
-
 public struct AgentSummary: Equatable, Sendable {
-    /// Those that need the person first.
-    public var sessions: [AgentSession]
-    /// The folder of the session that used the most CPU since the last count. No figure is kept.
+    public var agents: [AgentEntry]
+    /// The name of the agent that used the most CPU since the last count. No figure is kept.
     public var busiest: String?
-    public var live: Int { sessions.filter { $0.processes > 0 }.count }
-    public var processes: Int { sessions.reduce(0) { $0 + $1.processes } }
-    /// Only a session with a live process: one that is gone must not keep the mark on.
-    public var waiting: Int { sessions.filter { $0.state == .needsYou && $0.processes > 0 }.count }
 }
 
 public final class AgentCensus {
     private let source: ProcessSource
     private let roots: AgentRoots
     private let uid: UInt32
+    private let agy: (Int32) -> AgyState?
+    private let subtasks: (String) -> Int
     /// CPU time of each session's tree at the last count, by process key.
     private var last: [String: Double] = [:]
 
-    public init(source: ProcessSource = SystemProcesses(), roots: AgentRoots = AgentRoots(), uid: UInt32 = getuid()) {
-        (self.source, self.roots, self.uid) = (source, roots, uid)
+    public init(source: ProcessSource = SystemProcesses(), roots: AgentRoots = AgentRoots(), uid: UInt32 = getuid(),
+                agy: @escaping (Int32) -> AgyState? = { AgyState.read(folder: WeeklyLimit.folder, pid: $0) },
+                subtasks: @escaping (String) -> Int = { Subtasks.count(session: $0) }) {
+        (self.source, self.roots, self.uid, self.agy, self.subtasks) = (source, roots, uid, agy, subtasks)
     }
 
-    /// `listed` is what Claude Code last said, or nil when it cannot be asked: its sessions are then found by
-    /// their files. The other tools are always found by their processes.
     public func count(listed: [ListedAgent]?) -> AgentSummary {
         let table = source.table()
         let current = Dictionary(table.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
-        let claudePIDs = listed == nil ? roots.claudePIDs() : []
-        // With a list, no pid is claude's here: its sessions come from the list.
-        let found = roots.sessions(table, claudePIDs: claudePIDs, uid: uid, source: source)
-        var states: [Int32: (folder: String, state: AgentState)] = [:], ids: [Int32: String] = [:]
-        for (pid, _) in found { states[pid] = (folderName(source.workingDirectory(pid)), .running) }
-        var gone: [AgentSession] = []
-        for agent in listed ?? [] {
-            if let pid = agent.pid, current[pid]?.uid == uid { states[pid] = (folderName(agent.cwd), agent.agentState); ids[pid] = agent.sessionId }
-            else if agent.agentState == .needsYou { gone.append(AgentSession(folder: folderName(agent.cwd), state: .needsYou, processes: 0, id: agent.sessionId)) }
-        }
+        let agents = AgentList.make(listed: listed, table: table, source: source, roots: roots, uid: uid, agy: agy, subtasks: subtasks)
+        let names = Dictionary(agents.compactMap { a in a.pid.map { ($0, a.name) } }, uniquingKeysWith: { a, _ in a })
 
         // Each process belongs to the nearest session above it. A finished child's CPU time is in its parent's.
-        var count: [Int32: Int] = [:], cpu: [Int32: Double] = [:]
+        var cpu: [Int32: Double] = [:]
         for p in table {
             var at = p.pid, hops = 0
-            while at > 1, states[at] == nil, hops < 64 { at = current[at]?.ppid ?? 0; hops += 1 }
-            guard states[at] != nil else { continue }
-            count[at, default: 0] += 1
-            if let use = source.usage(p.pid) { cpu[at, default: 0] += use.ownMs + use.childMs }
+            while at > 1, names[at] == nil, hops < 64 { at = current[at]?.ppid ?? 0; hops += 1 }
+            guard names[at] != nil, let use = source.usage(p.pid) else { continue }
+            cpu[at, default: 0] += use.ownMs + use.childMs
         }
-        var next: [String: Double] = [:], busiest: (folder: String, rise: Double)?
-        for (pid, session) in states {
+        var next: [String: Double] = [:], busiest: (name: String, rise: Double)?
+        for (pid, name) in names {
             guard let key = current[pid]?.key, let total = cpu[pid] else { continue }
             next[key] = total
             let rise = total - (last[key] ?? total)
-            if rise > busiest?.rise ?? 0 { busiest = (session.folder, rise) }
+            if rise > busiest?.rise ?? 0 { busiest = (name, rise) }
         }
         last = next
-        let sessions = states.map { AgentSession(folder: $1.folder, state: $1.state, processes: count[$0] ?? 0, id: ids[$0]) } + gone
-        // Those with no process come last.
-        func rank(_ s: AgentSession) -> Int { s.processes > 0 ? s.state.rawValue : AgentState.idle.rawValue + 1 }
-        return AgentSummary(sessions: sessions.sorted {
-            (rank($0), -$0.processes, $0.folder) < (rank($1), -$1.processes, $1.folder)
-        }, busiest: busiest?.folder)
+        return AgentSummary(agents: agents, busiest: busiest?.name)
     }
 }
 

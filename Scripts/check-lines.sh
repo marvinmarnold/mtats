@@ -58,7 +58,7 @@ else
 fi
 
 [[ -n "$VERSION" ]] || exit 0
-case "$SERIES" in 0.0|0.1) exit 0 ;; 0.2) RUNG=1900 ;; 0.3) RUNG=1608 ;; *) RUNG=2100 ;; esac
+case "$SERIES" in 0.0|0.1) exit 0 ;; 0.2) RUNG=1900 ;; 0.3) RUNG=1608 ;; *) RUNG=3500 ;; esac
 SAYS="rung for $SERIES: $RUNG, product code $COUNT:"
 if [[ "$VERSION" == *-rc.* ]]; then
   # The code may still shrink in a later candidate; the stable version is refused below.
