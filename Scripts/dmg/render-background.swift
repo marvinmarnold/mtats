@@ -34,7 +34,8 @@ for (scale, name) in [(1, "background.png"), (2, "background@2x.png")] {
     let line = NSAttributedString(string: "Drag mtats to Applications", attributes: [
         .font: NSFont.systemFont(ofSize: 24, weight: .semibold), .foregroundColor: NSColor(cgColor: ink)!])
     line.draw(at: NSPoint(x: (W - line.size().width) / 2, y: 46))
-    // Seen before the drag: a Mac that cannot run the app shows only a barred icon. test-min-macos.sh checks the number.
+    // Seen before the drag: a Mac that cannot run the app shows only a barred icon. test-min-macos.sh checks the number;
+    // after changing it, remake the committed picture with make-window.sh.
     let needs = NSAttributedString(string: "Needs macOS 26 or later and Apple silicon", attributes: [
         .font: NSFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: NSColor(cgColor: ink)!])
     needs.draw(at: NSPoint(x: (W - needs.size().width) / 2, y: 336))
