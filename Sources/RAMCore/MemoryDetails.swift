@@ -23,7 +23,7 @@ struct MemoryDetails {
         return {
             if source == nil {
                 let new = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
-                new.setEventHandler { [unowned new] in last = new.data }
+                new.setEventHandler { [weak new] in if let new { last = new.data } }
                 new.resume()
                 source = new
             }
@@ -31,7 +31,7 @@ struct MemoryDetails {
         }
     }
 
-    private static func bytes(_ value: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .memory) }
+    private static func bytes(_ value: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .memory) }
 
     var rows: [Row] {
         let sizes = [("Swap used", swapUsed), ("App memory", appMemory), ("Cached files", cachedFiles)]

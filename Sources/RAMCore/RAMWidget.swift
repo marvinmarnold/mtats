@@ -45,7 +45,7 @@ public final class RAMWidget: MTatsWidget {
     public func sample(_ context: SampleContext) -> Reading? {
         let apps = busy(context.reason == .panelOpened, context.panelOpen), memory = read(), level = pressure() // every call, so that the first one subscribes
         var reading = Self.reading(memory)
-        if let apps, memory != nil { reading.rows.insert(contentsOf: MemoryDetails.system(pressure: level).rows + MemoryDetails.appRows(apps), at: 1) }
+        if let apps, memory != nil { reading.rows.insert(contentsOf: MemoryDetails.system(pressure: level).rows + MemoryDetails.appRows(apps), at: min(1, reading.rows.count)) }
         return reading
     }
 
