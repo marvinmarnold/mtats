@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-PAGE=site/src/pages/index.astro; KIT=Sources/MTatsPluginKit/Package.swift; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
-FILES=(Scripts/min-macos.txt Scripts/Host-Info.plist.template Package.swift "$KIT" README.md "$RELEASE" "$EXAMPLE" "$PAGE")
+PAGE=site/src/pages/index.astro; DMG=Scripts/dmg/render-background.swift; KIT=Sources/MTatsPluginKit/Package.swift; EXAMPLE=site/src/data/latest.example.json; RELEASE=.github/workflows/release.yml
+FILES=(Scripts/min-macos.txt Scripts/Host-Info.plist.template Package.swift "$KIT" README.md "$RELEASE" "$EXAMPLE" "$PAGE" "$DMG")
 # Copied once: macOS checks a script that it has not seen before, which takes longer than running it.
 mkdir "$T/repo"
 tar -cf - Scripts/{min-macos,render-info-plist,version,check-min-macos}.sh | tar -xf - -C "$T/repo"
@@ -30,6 +30,8 @@ agree() ( # in the copy; prints the first place that disagrees
   done
   same "$EXAMPLE" "$(json "$EXAMPLE")"
   same README.md "$(sed -nE 's/^Requires macOS ([0-9.]+) or later.*/\1/p' README.md)" "${MIN%.0}"
+
+  same "$DMG" "$(sed -nE 's/.*"Needs macOS ([0-9.]+) or later and Apple silicon".*/\1/p' "$DMG")" "${MIN%.0}"
 
   MTATS_VERSION=1.2.3 MTATS_BUILD=4 Scripts/render-info-plist.sh "$T/repo/Info.plist" release
   same "the rendered Info.plist" "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Info.plist)"
@@ -70,6 +72,7 @@ site/src/pages/index.astro|/class="meta"/s/{minOS}/1/
 site/src/pages/index.astro|s/^const minOS = .*/const minOS = '1';/
 site/src/pages/index.astro|/^const minOS = /s/\.replace(.*;/;/
 README.md|s/^Requires macOS [0-9]*/Requires macOS 1/
+Scripts/dmg/render-background.swift|s/Needs macOS [0-9]*/Needs macOS 1/
 EDITS
 
 # A value file that is empty or holds something else stops every script that reads it, before it builds.
