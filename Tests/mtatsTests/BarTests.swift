@@ -34,17 +34,13 @@ final class BarLayoutTests: XCTestCase {
 
 /// Times are seconds on the uptime clock.
 final class PanelPressTests: XCTestCase {
-    // macOS can report a click on the panel itself as one elsewhere: that one must not close it.
-    func test_aClickOnThePanel_isInside_andOneBesideItOrOnItsArrowIsNot() {
-        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 306, height: 620), styleMask: .borderless, backing: .buffered, defer: true)
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 306, height: 607)) // 13 points of arrow above it
-        window.contentView?.addSubview(content)
-        XCTAssertTrue(Panel.isInside(NSPoint(x: 160, y: 115), content), "the footer")
-        for point in [NSPoint(x: 90, y: 115), NSPoint(x: 160, y: 90), NSPoint(x: 160, y: 715)] {
-            XCTAssertFalse(Panel.isInside(point, content), "\(point)")
-        }
-        XCTAssertFalse(Panel.isInside(NSPoint(x: 160, y: 115), NSView()), "no window")
-        XCTAssertFalse(Panel.isInside(NSPoint(x: 160, y: 115), nil), "no panel")
+    // macOS can report a click on the panel itself as one elsewhere: that one must not close it, every other one must.
+    func test_onlyAClickThatNamesThePanelsWindow_isItsOwn() {
+        let panel = NSWindow(), other = NSWindow()
+        XCTAssertTrue(Panel.isOwn(panel, panel: panel))
+        XCTAssertFalse(Panel.isOwn(nil, panel: panel), "another app's window, also one over the panel")
+        XCTAssertFalse(Panel.isOwn(other, panel: panel), "another window of ours")
+        XCTAssertFalse(Panel.isOwn(nil, panel: nil), "no panel")
     }
 
     func test_answer() {

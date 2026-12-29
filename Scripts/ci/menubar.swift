@@ -142,7 +142,10 @@ func choose(_ pid: pid_t, _ title: String) {
         usleep(50_000)
         guard let menu = find(button, role: kAXMenuRole),
               let entry = (attribute(menu, kAXChildrenAttribute) as? [AXUIElement])?.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) else { continue }
-        guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else { fail("the entry was refused") }
+        guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else {
+            AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+            fail("the entry was refused")
+        }
         return
     }
     // An open menu would keep the app from quitting.
