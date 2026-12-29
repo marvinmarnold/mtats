@@ -16,10 +16,12 @@ let package = Package(
     ],
     dependencies: [.package(path: "Sources/MTatsPluginKit")],
     targets: [
-        .target(name: "CPUCore", dependencies: [kit]),
+        .target(name: "ProcessCore"),
+        .testTarget(name: "ProcessCoreTests", dependencies: ["ProcessCore"]),
+        .target(name: "CPUCore", dependencies: ["ProcessCore", kit]),
         .testTarget(name: "CPUCoreTests", dependencies: ["CPUCore"]),
         .target(name: "CPUWidget", dependencies: ["CPUCore", kit], path: "Plugins/CPUWidget", exclude: ["Info.plist"]),
-        .target(name: "RAMCore", dependencies: [kit]),
+        .target(name: "RAMCore", dependencies: ["ProcessCore", kit]),
         .testTarget(name: "RAMCoreTests", dependencies: ["RAMCore"]),
         .target(name: "RAMWidget", dependencies: ["RAMCore", kit], path: "Plugins/RAMWidget", exclude: ["Info.plist"]),
         .target(name: "NetworkCore", dependencies: [kit]),
@@ -30,7 +32,7 @@ let package = Package(
         .target(name: "GPUWidget", dependencies: ["GPUCore", kit], path: "Plugins/GPUWidget", exclude: ["Info.plist"]),
         .target(name: "AgentOpen"),
         .testTarget(name: "AgentOpenTests", dependencies: ["AgentOpen"]),
-        .target(name: "AgentsCore", dependencies: ["AgentOpen", kit]),
+        .target(name: "AgentsCore", dependencies: ["AgentOpen", "ProcessCore", kit]),
         .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "mtats-agent"]),
         .target(name: "AgentsWidget", dependencies: ["AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
         .binaryTarget(
