@@ -11,6 +11,8 @@ public final class StatusBarController {
     private(set) var items: [String: BarItem] = [:]
     /// The groups last asked for: during a change no item stands for them.
     private var asked: [(name: String, ids: [String])] = []
+    /// A new look is a new width, so the items are made again for it.
+    private var askedLooks: [BarLook] = []
     /// The app is quitting: the items are gone and none may come back.
     private var isLeaving = false
     /// Saved places read before a change and not yet written back, and the timer that will write them.
@@ -57,15 +59,26 @@ public final class StatusBarController {
 
     // MARK: - The items
 
-    private var shown: [WidgetState] { store.states.filter { settings.isEnabled(widgetID: $0.widget.id) } }
+    private var shown: [WidgetState] {
+        settings.ordered(store.states) { $0.widget.id }.filter { settings.isEnabled(widgetID: $0.widget.id) }
+    }
+
+    /// One place up (-1) or down (1) in the list. In separate items the two also trade their saved places.
+    func move(_ id: String, by step: Int) {
+        guard let other = settings.move(id, by: step, in: store.states.map(\.widget.id)) else { return }
+        applyEnabledState()
+        let keys = [id, other].map { "NSStatusItem Preferred Position mtats.widget.\($0)" }
+        if let mine = places[keys[0]], let theirs = places[keys[1]] { (places[keys[0]], places[keys[1]]) = (theirs, mine) }
+    }
 
     /// Both layouts in one path.
     private func layOut() {
         guard !isLeaving else { return }
         let compact = BarLayout.isCompact(asked: settings.compactMenuBar, notches: NSScreen.screens.map { $0.safeAreaInsets.top > 0 })
         let groups = BarLayout.groups(shown.map(\.widget.id), compact: compact)
-        guard !groups.elementsEqual(asked, by: { $0 == $1 }) else { return }
-        asked = groups
+        let looks = shown.map { settings.look(widgetID: $0.widget.id) }
+        guard !groups.elementsEqual(asked, by: { $0 == $1 }) || looks != askedLooks else { return }
+        (asked, askedLooks) = (groups, looks)
         // With no item on the bar and no change under way, as at launch, there is nothing to wait for.
         if items.isEmpty, writeBack?.isValid != true { makeItems() } else { takeDown { [self] in makeItems() } }
     }
@@ -146,7 +159,8 @@ public final class StatusBarController {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "mtats Settings"
             window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, widgets: store.states.map(\.widget),
-                                                                      updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() }))
+                                                                      updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() },
+                                                                      hasLoad: { [store] in store.hasLoad($0) }, onMove: { [weak self] in self?.move($0, by: $1) }))
             window.isReleasedWhenClosed = false
             window.setContentSize(window.contentView?.fittingSize ?? window.frame.size) // every row, before it is centred
             window.center()

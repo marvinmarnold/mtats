@@ -46,15 +46,21 @@ struct WidgetLabel: View {
     let lines: [Line]
     let severity: Severity
     var name = ""
+    var look = BarLook.text
+    var loads: [Double] = []
     var body: some View {
         let shown = Array(lines.prefix(2))
         HStack(spacing: shown.isEmpty ? 0 : 3) {
-            if !shown.contains(where: { $0.icon != nil }) { WidgetIcon(name: icon) }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown.indices, id: \.self) { index in
-                    HStack(spacing: 2) {
-                        WidgetIcon(name: shown[index].icon)
-                        Text(shown[index].text).frame(minWidth: shown.count == 1 ? 34 : nil, alignment: .trailing)
+            if look != .text || !shown.contains(where: { $0.icon != nil }) { WidgetIcon(name: icon) }
+            if look != .text {
+                LoadDrawing(look: look, loads: loads)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(shown.indices, id: \.self) { index in
+                        HStack(spacing: 2) {
+                            WidgetIcon(name: shown[index].icon)
+                            Text(shown[index].text).frame(minWidth: shown.count == 1 ? 34 : nil, alignment: .trailing)
+                        }
                     }
                 }
             }
@@ -67,6 +73,25 @@ struct WidgetLabel: View {
         .accessibilityValue(shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
         }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention"))
+    }
+}
+
+/// A load as an upright bar, or the last ones as a small graph. Each look has one width, whatever the values.
+private struct LoadDrawing: View {
+    let look: BarLook
+    let loads: [Double]
+    var body: some View {
+        let columns = look == .bar ? 1 : 24
+        Canvas { context, size in
+            context.stroke(Path(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2), with: .foreground, lineWidth: 0.5)
+            let width = size.width / CGFloat(columns)
+            for (index, load) in loads.suffix(columns).enumerated() {
+                let height = size.height * CGFloat(load)
+                let x = size.width - CGFloat(min(loads.count, columns) - index) * width
+                context.fill(Path(CGRect(x: x, y: size.height - height, width: width, height: height)), with: .foreground)
+            }
+        }
+        .frame(width: look == .bar ? 7 : 28, height: 15)
     }
 }
 

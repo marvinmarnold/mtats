@@ -10,17 +10,35 @@ public struct SettingsView: View {
     let widgets: [MTatsWidget]
     let updateControls: UpdateControls?
     let onToggle: () -> Void
+    var hasLoad: (String) -> Bool = { _ in false }
+    var onMove: (String, Int) -> Void = { _, _ in }
 
     public var body: some View {
         Form {
             if let updateControls {
                 UpdateRow(reminder: updateControls.reminder, show: updateControls.checkForUpdates)
             }
-            ForEach(widgets, id: \.id) { widget in
-                Toggle(widget.displayName, isOn: Binding(
-                    get: { settings.isEnabled(widgetID: widget.id) },
-                    set: { settings.setEnabled($0, widgetID: widget.id); onToggle() }
-                ))
+            ForEach(settings.ordered(widgets) { $0.id }, id: \.id) { widget in
+                HStack(spacing: 4) {
+                    Toggle(widget.displayName, isOn: Binding(
+                        get: { settings.isEnabled(widgetID: widget.id) },
+                        set: { settings.setEnabled($0, widgetID: widget.id); onToggle() }
+                    ))
+                    Spacer()
+                    if hasLoad(widget.id) {
+                        Picker("\(widget.displayName) in the menu bar", selection: Binding(
+                            get: { settings.look(widgetID: widget.id) },
+                            set: { settings.setLook($0, widgetID: widget.id); onToggle() }
+                        )) {
+                            ForEach(BarLook.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                    ForEach([-1, 1], id: \.self) { step in
+                        Button { onMove(widget.id, step) } label: { Image(systemName: step < 0 ? "chevron.up" : "chevron.down") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Move \(widget.displayName) \(step < 0 ? "up" : "down")")
+                    }
+                }.frame(height: 22)
             }
             Picker("Refresh every", selection: Binding(
                 get: { settings.refreshInterval },
