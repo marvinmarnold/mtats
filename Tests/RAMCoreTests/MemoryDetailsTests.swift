@@ -4,8 +4,8 @@ import XCTest
 
 final class MemoryDetailsTests: XCTestCase {
     func test_pressureInWords() {
-        XCTAssertEqual(MemoryDetails.words(pressure: 1), "normal")
-        XCTAssertEqual(MemoryDetails.words(pressure: 4), "critical, the Mac is out of memory")
-        XCTAssertEqual(MemoryDetails.words(pressure: nil), "not given by this Mac")
+        XCTAssertEqual(MemoryDetails.words(pressure: .normal), "normal")
+        XCTAssertEqual(MemoryDetails.words(pressure: .critical), "critical, the Mac is out of memory")
+        XCTAssertEqual(MemoryDetails.words(pressure: nil), "no warning since mtats opened")
     }
 }

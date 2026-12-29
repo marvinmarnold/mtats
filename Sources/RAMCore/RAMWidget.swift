@@ -29,18 +29,23 @@ public final class RAMWidget: MTatsWidget {
     private let read: () -> RAMSnapshot?
 
     /// The busiest apps while the panel is open, nil while it is closed.
-    private let busy: (_ opened: Bool) -> [AppUse]?
+    private let busy: (_ opened: Bool, _ open: Bool) -> [AppUse]?
 
-    public convenience init() { self.init(read: RAMWidget.systemMemory, busy: BusyApps.watcher(interval: false)) }
-    init(read: @escaping () -> RAMSnapshot?, busy: @escaping (Bool) -> [AppUse]? = { _ in nil }) {
-        (self.read, self.busy) = (read, busy)
+    private let pressure: () -> DispatchSource.MemoryPressureEvent?
+
+    public convenience init() {
+        self.init(read: RAMWidget.systemMemory, busy: BusyApps.watcher(interval: false), pressure: MemoryDetails.pressureWatcher())
+    }
+    init(read: @escaping () -> RAMSnapshot?, busy: @escaping (Bool, Bool) -> [AppUse]? = { _, _ in nil },
+         pressure: @escaping () -> DispatchSource.MemoryPressureEvent? = { nil }) {
+        (self.read, self.busy, self.pressure) = (read, busy, pressure)
     }
 
     /// Every call measures, an opened panel's too: a figure of one instant needs no baseline.
     public func sample(_ context: SampleContext) -> Reading? {
-        let apps = busy(context.reason == .panelOpened), memory = read()
+        let apps = busy(context.reason == .panelOpened, context.panelOpen), memory = read(), level = pressure() // every call, so that the first one subscribes
         var reading = Self.reading(memory)
-        if let apps, memory != nil { reading.rows.insert(contentsOf: MemoryDetails.system().rows + MemoryDetails.appRows(apps), at: 1) }
+        if let apps, memory != nil { reading.rows.insert(contentsOf: MemoryDetails.system(pressure: level).rows + MemoryDetails.appRows(apps), at: 1) }
         return reading
     }
 

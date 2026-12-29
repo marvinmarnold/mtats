@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The busiest apps, for an open panel. Structs and closures alone: every plugin links its own copy of this module,
 // and a class would exist twice in one process.
-import AppKit
+import Foundation
 
 /// One app and its helpers. `cpu` is in percent of one core, as Activity Monitor counts it.
 public struct AppUse: Equatable {
@@ -69,13 +69,13 @@ public enum BusyApps {
 
     /// Asked on every call of a widget. nil with the panel closed, and then nothing is measured; empty until the
     /// first measurement is back, which a later call hands over.
-    public static func watcher(measure: @escaping () -> [AppUse], start: @escaping (@escaping () -> Void) -> Void,
-                               isOpen: @escaping () -> Bool) -> (_ opened: Bool) -> [AppUse]? {
+    public static func watcher(measure: @escaping () -> [AppUse],
+                               start: @escaping (@escaping () -> Void) -> Void) -> (_ opened: Bool, _ open: Bool) -> [AppUse]? {
         var held: [AppUse] = []
         var busy = false
-        return { opened in
+        return { opened, open in
             if opened { held = [] } // nothing from an earlier opening
-            guard opened || isOpen() else { return nil }
+            guard opened || open else { return nil }
             if !busy {
                 busy = true
                 start {
@@ -89,7 +89,7 @@ public enum BusyApps {
     }
 
     /// The watcher of this Mac. `interval` says that CPU figures are wanted, which takes two snapshots.
-    public static func watcher(interval: Bool) -> (_ opened: Bool) -> [AppUse]? {
+    public static func watcher(interval: Bool) -> (_ opened: Bool, _ open: Bool) -> [AppUse]? {
         let queue = DispatchQueue(label: "com.mtats.apps", qos: .utility)
         let source = SystemProcesses()
         var names: [String: String] = [:]
@@ -106,13 +106,7 @@ public enum BusyApps {
             let now = take()
             last = now
             return apps(from: earlier, to: now)
-        }, start: { job in queue.async(execute: job) }, isOpen: panelIsOpen)
-    }
-
-    /// The kit does not tell a widget whether the panel is open, so this looks for a visible popover window. Should
-    /// the class be renamed, the list is still measured at each opening and no longer refreshed.
-    static func panelIsOpen() -> Bool {
-        NSApplication.shared.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        }, start: { job in queue.async(execute: job) })
     }
 
     /// Says what the list leaves out.

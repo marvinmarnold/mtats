@@ -11,16 +11,16 @@ public final class CPUWidget: MTatsWidget {
     private var previous: [host_cpu_load_info]?
 
     /// The busiest apps while the panel is open, nil while it is closed.
-    private let busy: (_ opened: Bool) -> [AppUse]?
+    private let busy: (_ opened: Bool, _ open: Bool) -> [AppUse]?
 
     public convenience init() { self.init(read: CPUWidget.processorLoads, busy: BusyApps.watcher(interval: true)) }
-    init(read: @escaping () -> [host_cpu_load_info]?, busy: @escaping (Bool) -> [AppUse]? = { _ in nil }) {
+    init(read: @escaping () -> [host_cpu_load_info]?, busy: @escaping (Bool, Bool) -> [AppUse]? = { _, _ in nil }) {
         (self.read, self.busy) = (read, busy)
     }
 
     /// An opened panel leaves the baseline alone, so that a short interval never becomes a figure.
     public func sample(_ context: SampleContext) -> Reading? {
-        let apps = busy(context.reason == .panelOpened)
+        let apps = busy(context.reason == .panelOpened, context.panelOpen)
         guard context.reason == .tick, let current = read() else { return nil }
         defer { previous = current }
         var reading = Self.reading(previous: previous, current: current)

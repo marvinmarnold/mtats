@@ -6,16 +6,28 @@ import MTatsPluginKit
 import ProcessCore
 
 struct MemoryDetails {
-    /// The system's level: 1 normal, 2 warning, 4 critical. nil when it gives none.
-    var pressure: Int?
+    /// The last level the system announced, nil when it has announced none.
+    var pressure: DispatchSource.MemoryPressureEvent?
     var swapUsed, appMemory, cachedFiles: UInt64?
 
-    static func words(pressure: Int?) -> String {
-        switch pressure {
-        case 1: return "normal"
-        case 2: return "high, apps may slow down"
-        case 4: return "critical, the Mac is out of memory"
-        default: return "not given by this Mac"
+    static func words(pressure: DispatchSource.MemoryPressureEvent?) -> String {
+        guard let pressure else { return "no warning since mtats opened" }
+        if pressure.contains(.critical) { return "critical, the Mac is out of memory" }
+        return pressure.contains(.warning) ? "high, apps may slow down" : "normal"
+    }
+
+    /// The system tells changes only. The subscription starts at the first call, needs no timer and lasts.
+    static func pressureWatcher() -> () -> DispatchSource.MemoryPressureEvent? {
+        var source: DispatchSourceMemoryPressure?
+        var last: DispatchSource.MemoryPressureEvent?
+        return {
+            if source == nil {
+                let new = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+                new.setEventHandler { [unowned new] in last = new.data }
+                new.resume()
+                source = new
+            }
+            return last
         }
     }
 
@@ -34,10 +46,7 @@ struct MemoryDetails {
             + [Row("", BusyApps.note)]
     }
 
-    static func system() -> MemoryDetails {
-        var level: Int32 = 0
-        var size = MemoryLayout<Int32>.stride
-        let pressure = sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 ? Int(level) : nil
+    static func system(pressure: DispatchSource.MemoryPressureEvent?) -> MemoryDetails {
         var swap = xsw_usage()
         var swapSize = MemoryLayout<xsw_usage>.stride
         let swapUsed = sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0 ? swap.xsu_used : nil

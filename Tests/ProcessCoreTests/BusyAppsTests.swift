@@ -46,15 +46,13 @@ final class BusyAppsTests: XCTestCase {
     }
 
     func test_watcher_measuresOnlyWhileThePanelIsOpen() {
-        var open = false, runs = 0
-        let watch = BusyApps.watcher(measure: { runs += 1; return [AppUse("A")] }, start: { $0() }, isOpen: { open })
-        XCTAssertNil(watch(false))
+        var runs = 0
+        let watch = BusyApps.watcher(measure: { runs += 1; return [AppUse("A")] }, start: { $0() })
+        XCTAssertNil(watch(false, false))
         XCTAssertEqual(runs, 0)
-        XCTAssertEqual(watch(true), [AppUse("A")])
-        open = true
-        XCTAssertNotNil(watch(false))
-        open = false
-        XCTAssertNil(watch(false))
+        XCTAssertEqual(watch(true, true), [AppUse("A")])
+        XCTAssertNotNil(watch(false, true))
+        XCTAssertNil(watch(false, false))
         XCTAssertEqual(runs, 2)
     }
 }
