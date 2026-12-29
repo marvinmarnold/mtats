@@ -72,8 +72,8 @@ fi
 if (( SIGNED )); then
   codesign --verify --deep --strict "$APP" || fail "codesign --verify --deep --strict failed"
   ENT=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)
-  [[ "$(grep -o '<key>[^<]*</key>' <<<"$ENT")" == "<key>com.apple.security.cs.disable-library-validation</key>" ]] \
-    || fail "entitlements must be exactly disable-library-validation, got: $(grep -o '<key>[^<]*</key>' <<<"$ENT" | tr '\n' ' ')"
+  [[ "$(grep -o '<key>[^<]*</key>' <<<"$ENT" | LC_ALL=C sort | tr -d '\n')" == "<key>com.apple.security.automation.apple-events</key><key>com.apple.security.cs.disable-library-validation</key>" ]] \
+    || fail "entitlements must be exactly apple-events and disable-library-validation, got: $(grep -o '<key>[^<]*</key>' <<<"$ENT" | tr '\n' ' ')"
   SIGINFO=$(codesign -d --verbose=4 "$APP" 2>&1)
   grep -q 'flags=.*runtime' <<<"$SIGINFO" || fail "hardened runtime flag missing"
 fi

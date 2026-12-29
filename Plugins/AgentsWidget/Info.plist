@@ -5,5 +5,5 @@
   <key>CFBundleIdentifier</key><string>com.mtats.plugin.agents</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
   <key>NSPrincipalClass</key><string>AgentsPluginMain</string>
-  <key>MTatsPluginAPIVersion</key><integer>2</integer>
+  <key>MTatsPluginAPIVersion</key><integer>3</integer>
 </dict></plist>

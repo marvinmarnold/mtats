@@ -64,12 +64,14 @@ struct WidgetLabel: View {
 /// The one panel: the update row, every widget's section and the footer. It scrolls when it would not fit on the lowest display.
 struct PanelFrame<Content: View>: View {
     let updates: UpdateControls?
+    var notice: String? = nil
     let checkForUpdates, openSettings, quit: () -> Void
     var maxHeight = (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 80
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
             if let updates { UpdateRow(reminder: updates.reminder, show: checkForUpdates).padding(.vertical, 6) }
+            if let notice { Text(notice).font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 6).frame(width: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
             ScrollView { VStack(spacing: 0, content: content) }.scrollBounceBehavior(.basedOnSize)
             Divider()
             HStack {
@@ -96,26 +98,53 @@ struct PanelSection: View {
 }
 
 struct PanelRows: View {
+    @Environment(\.openURL) private var openURL
     let rows: [Row]
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(rows.prefix(64).enumerated()), id: \.offset) { _, row in
-                if row.label.isEmpty {
+                if let url = row.link.flatMap(URL.init(string:)), url.scheme == "mtats" {
+                    LinkedRow(row: row) { openURL(url) }
+                } else if row.label.isEmpty {
                     Text(row.value).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    HStack(spacing: 8) {
-                        Text(row.label).frame(minWidth: 52, alignment: .leading)
-                        if let held = row.fraction.map({ min(max($0, 0), 1) }) {
-                            ProgressView(value: held).tint(Severity(fraction: held).color)
-                        } else {
-                            Spacer()
-                        }
-                        Text(row.value).monospacedDigit().textSelection(.enabled).frame(minWidth: 36, alignment: .trailing)
-                    }
+                    RowLine(row: row).textSelection(.enabled)
                 }
             }
         }
         .font(.system(size: 11)).padding(12)
         .frame(width: 260, alignment: .leading)
+    }
+}
+
+private struct RowLine: View {
+    let row: Row
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(row.label).frame(minWidth: 52, alignment: .leading)
+            if let held = row.fraction.map({ min(max($0, 0), 1) }) {
+                ProgressView(value: held).tint(Severity(fraction: held).color)
+            } else {
+                Spacer()
+            }
+            Text(row.value).monospacedDigit().frame(minWidth: 36, alignment: .trailing)
+        }
+    }
+}
+
+/// A row that opens something: a button, so that the keyboard and VoiceOver reach it.
+private struct LinkedRow: View {
+    let row: Row
+    let act: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: act) {
+            RowLine(row: row).padding(.horizontal, 4).padding(.vertical, 2).contentShape(Rectangle())
+                .background(Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -4).padding(.vertical, -2)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Open \(row.label), \(row.value)")
     }
 }

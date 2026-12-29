@@ -18,7 +18,7 @@ CI and releases run on the hosted `xcode-27` image (macOS 27) with the Xcode tha
 ## Product code and its budget
 Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the `Plugins/*/Info.plist`: 2,069 lines when the revival began. The built-in widgets stay bundles (ADR-0001). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`.
 - `Scripts/line-ceiling.txt` holds the ceiling and the gate checks it (`Scripts/check-lines.sh`). A pull request that needs room raises the number in the same pull request by exactly its net lines and says so in its body: `Line ceiling: <old> -> <new> (+<n>): <what for>`. A pull request that removes code may lower the number, never below the count.
-- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,608 and 2,100 lines. The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
+- The stable releases 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,608 and 3,500 lines. (1.0 was 2,100 until 2026-12-28, when the owner asked for the basics of the well known monitors: graphs, disk, battery, busiest apps and agents that open on a click.) The preflight refuses a stable version above its rung and prints how far a candidate is from it. The pull request that first gets under a rung lowers the number to it.
 
 ## Releases
 - Tag-only. Pushing `vX.Y.Z` or `vX.Y.Z-rc.N` runs `release.yml`: build, sign, notarise, feed, publish. `Releases/<version>.md` must be on `main` first. Run `Scripts/release-preflight.sh <version>` before tagging.

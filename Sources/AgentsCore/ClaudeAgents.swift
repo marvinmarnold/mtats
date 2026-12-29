@@ -2,16 +2,24 @@
 // `claude agents --json`: the supported way to read session state from outside.
 import Foundation
 
-/// One entry of the list. Only these fields are decoded: the session's name, which can tell of private work,
-/// is not.
+/// One entry of the list. `id` is what `claude attach` takes.
 public struct ListedAgent: Equatable, Decodable, Sendable {
     public var pid: Int32?
-    public var cwd: String?
+    public var cwd, sessionId: String?
     public var status, state, waitingFor: String?
+    public var id, name, kind: String?
+    /// Milliseconds since 1970.
+    public var startedAt: Double?
 
     public var agentState: AgentState {
-        if state == "blocked" || status == "waiting" || waitingFor != nil { return .needsYou }
-        return status == "busy" || state == "working" ? .working : .idle
+        // With a process its `status` decides: `state` can say "working" for hours after the last reply.
+        if pid != nil, let status {
+            if status == "waiting" || waitingFor != nil { return .needsYou }
+            if status == "busy" { return .working }
+            if status == "idle" { return .idle }
+        }
+        if state == "blocked" || waitingFor != nil { return .needsYou }
+        return state == "working" ? .working : .idle
     }
 }
 

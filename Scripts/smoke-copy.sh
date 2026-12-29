@@ -10,6 +10,8 @@ fail() { echo "smoke-copy: $*" >&2; exit 1; }
 [[ ! -e "$DEST" && ! -L "$DEST" ]] || fail "$DEST already exists"
 ditto "$APP" "$DEST"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ID" "$DEST/Contents/Info.plist"
+# A test copy must not take the links of the real app.
+/usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$DEST/Contents/Info.plist" 2>/dev/null || true
 OUT=$(codesign --force --options runtime --identifier "$ID" --entitlements "$(dirname "$0")/mtats.entitlements" --sign - "$DEST" 2>&1) \
   || fail "$OUT"
 codesign --verify --deep --strict "$DEST"
