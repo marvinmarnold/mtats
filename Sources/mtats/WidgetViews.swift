@@ -106,10 +106,12 @@ struct PanelSection: View {
     let title: String
     let icon: String?
     let rows: [Row]
+    var graph: [Sample] = []
     var body: some View {
         Divider().padding(.horizontal, Grid.margin)
         HStack(spacing: 6) { WidgetIcon(name: icon, side: 15).frame(width: 18); Text(title).accessibilityAddTraits(.isHeader); Spacer() }
             .font(.headline).padding([.horizontal, .top], Grid.margin)
+        if graph.count > 1 { HistoryGraph(title: title, samples: graph) }
         PanelRows(rows: rows)
     }
 }

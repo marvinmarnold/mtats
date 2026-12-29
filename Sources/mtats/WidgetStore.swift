@@ -12,6 +12,9 @@ struct LabelContent: Equatable { var lines: [Line] = []; var severity = Severity
     let widget: MTatsWidget
     fileprivate(set) var label = LabelContent()
     fileprivate(set) var rows: [Row] = []
+    /// The history as an open panel shows it; empty while it is closed.
+    fileprivate(set) var graph: [Sample] = []
+    @ObservationIgnored fileprivate(set) var history = History()
     @ObservationIgnored fileprivate(set) var held: (reading: Reading, arrived: Date)?
     @ObservationIgnored fileprivate var isOn = false
     /// The intervals of the ticks since the last call.
@@ -71,6 +74,7 @@ final class WidgetStore {
     /// An opened panel shows the rows held, then what one call to each widget brings; a closed one is written no more.
     func panel(isOpen: Bool) {
         panelIsOpen = isOpen
+        for state in states { state.graph = isOpen && state.isOn ? state.history.samples : [] }
         for state in states where isOpen && state.isOn {
             if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
             call(state, .panelOpened)
@@ -94,6 +98,10 @@ final class WidgetStore {
                                     lookupAllowed: settings.publicIPLookupEnabled)
         guard let reading = state.widget.sample(context) else { return }
         state.held = (reading, context.now)
+        if reason == .tick, let load = reading.load {
+            state.history.append(load, at: context.now)
+            if panelIsOpen { state.graph = state.history.samples }
+        }
         let label = LabelContent(lines: reading.lines, severity: reading.severity)
         if label != state.label { state.label = label }
         if panelIsOpen, reading.rows != state.rows { state.rows = reading.rows }

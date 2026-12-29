@@ -131,7 +131,7 @@ public final class StatusBarController {
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
                                   selection: selection) {
             ForEach(self.shown, id: \.widget.id) { state in
-                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows) }
+                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph) }
             }
         }.environment(\.openURL, OpenURLAction { [weak self] url in
             self?.panel.close()
