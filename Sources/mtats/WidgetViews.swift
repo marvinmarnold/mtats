@@ -52,7 +52,7 @@ struct WidgetLabel: View {
     var name = ""
     var look = BarLook.text
     var loads: [Double] = []
-    var asks = false
+    var asks = false, runsOut = false
     var body: some View {
         let shown = Array(lines.prefix(2))
         HStack(spacing: shown.isEmpty ? 0 : 2) {
@@ -65,7 +65,7 @@ struct WidgetLabel: View {
                         HStack(spacing: 1) {
                             WidgetIcon(name: shown[index].icon)
                             // One line holds the room of "100%" and stands in its middle, so that no digit moves what is beside it.
-                            if shown.count == 1 { ZStack { Text("100%").hidden(); Text(shown[index].text.trimmingCharacters(in: .whitespaces)) } }
+                            if shown.count == 1 { ZStack { Text("100%").hidden(); words(shown[index].text.trimmingCharacters(in: .whitespaces)) } }
                             else { Text(shown[index].text) }
                         }
                     }
@@ -79,7 +79,13 @@ struct WidgetLabel: View {
         .accessibilityLabel(name)
         .accessibilityValue(shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
-        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention"))
+        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (runsOut ? ", may run out before it resets" : ""))
+    }
+
+    /// Only the number at the end takes the colour.
+    private func words(_ text: String) -> Text {
+        guard runsOut, let space = text.lastIndex(of: " ") else { return Text(text) }
+        return Text("\(Text(text[...space]))\(Text(text[text.index(after: space)...]).foregroundStyle(Color.needsYou))")
     }
 }
 

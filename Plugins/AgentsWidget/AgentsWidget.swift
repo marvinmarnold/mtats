@@ -111,6 +111,8 @@ public final class AgentsWidget: MTatsWidget {
         case .at(let percent, let resets):
             rows.append(Row("Claude week", String(format: "%.0f%%", percent), fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
+            // The host looks for this note, and colours the percent in the bar.
+            if weekly.runsOut(now: now) { rows.append(Row("", "At this pace the week runs out before it resets.")) }
         }
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
     }

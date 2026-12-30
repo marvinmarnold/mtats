@@ -73,6 +73,26 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(cache.opened, 1)
     }
 
+    func testTheWeekIsJudgedByItsPace() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func out(_ percent: Double, left hours: Double) -> Bool {
+            WeeklyLimit.at(percent: percent, resets: now + hours * 3600).runsOut(now: now)
+        }
+        XCTAssertFalse(out(84, left: 3.8), "86% at the end")
+        XCTAssertTrue(out(84, left: 48))
+        XCTAssertFalse(out(49, left: 84))
+        XCTAssertTrue(out(50, left: 84))
+        XCTAssertFalse(out(10, left: 167), "one busy hour is no pace")
+        XCTAssertTrue(out(15, left: 167))
+        XCTAssertTrue(out(100, left: 1))
+        XCTAssertFalse(WeeklyLimit.stale.runsOut(now: now))
+        let agent = AgentEntry(id: "a", name: "tide", state: .working)
+        for (hours, ends) in [(48.0, true), (3.0, false)] {
+            let rows = AgentsWidget.reading(AgentSummary(agents: [agent]), weekly: .at(percent: 84, resets: now + hours * 3600), now: now).rows
+            XCTAssertEqual(rows.last?.value.hasSuffix("runs out before it resets."), ends)
+        }
+    }
+
     func testTheLabelMarksASessionThatNeedsYou() {
         var waiting = AgentEntry(id: "a", name: "tide", state: .needsYou, subtasks: 2)
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)

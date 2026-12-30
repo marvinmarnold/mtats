@@ -51,7 +51,7 @@ public struct SettingsView: View {
             HStack(spacing: compact ? 3 : 12) {
                 ForEach(on, id: \.widget.id) { state in
                     Observed { WidgetLabel(icon: state.widget.icon, lines: state.label.lines, severity: state.label.severity,
-                                           look: state.label.look, loads: state.label.loads, asks: state.label.asks) }.fixedSize()
+                                           look: state.label.look, loads: state.label.loads, asks: state.label.asks, runsOut: state.label.runsOut) }.fixedSize()
                 }
             }.frame(maxWidth: .infinity, alignment: .trailing).clipped()
         }

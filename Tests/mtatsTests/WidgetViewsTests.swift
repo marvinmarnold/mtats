@@ -32,6 +32,20 @@ final class WidgetViewsTests: XCTestCase {
         WidgetLabel(icon: icon, lines: lines, severity: .normal)
     }
 
+    func test_onlyTheNumberOfAWeekThatRunsOutIsColoured() throws {
+        func week(_ text: String, _ runsOut: Bool) throws -> Data {
+            try picture(WidgetLabel(icon: nil, lines: [Line(text)], severity: .normal, runsOut: runsOut))
+        }
+        XCTAssertNotEqual(try week("3 agents 84%", true), try week("3 agents 84%", false))
+        XCTAssertEqual(try week("84%", true), try week("84%", false), "no number after a word")
+        guard let folder = ProcessInfo.processInfo.environment["MTATS_WEEK_PICTURES"] else { return }
+        for (name, runsOut) in [("calm", false), ("tight", true)] {
+            try week("3 agents · Claude week 84%", runsOut).write(to: URL(fileURLWithPath: folder + "/week-\(name).png"))
+        }
+        try picture(PanelRows(rows: [Row("Claude week", "84%", fraction: 0.84), Row("Resets", "Fri 5:00 PM"), Row("", "At this pace the week runs out before it resets.")]))
+            .write(to: URL(fileURLWithPath: folder + "/week-panel.png"))
+    }
+
     func test_thirdLineAnd65thRow_areNotDrawn() throws {
         let lines = [Line("1", icon: "mtats.down"), Line("2", icon: "mtats.up"), Line("333333")]
         XCTAssertEqual(try picture(label(lines)), try picture(label(Array(lines.prefix(2)))))

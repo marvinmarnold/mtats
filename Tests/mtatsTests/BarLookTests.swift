@@ -44,4 +44,14 @@ final class BarLookTests: XCTestCase {
         XCTAssertEqual(state.label.loads, [0.5])
         XCTAssertEqual(other.label.look, .text)
     }
+
+    /// The words are the ones AgentsWidget writes (AgentsTests holds it to them).
+    func test_theNumberTakesItsColour_onlyWithTheNoteThatTheWeekRunsOut() {
+        let fixture = StoreFixture(self), agents = CountingWidget("agents")
+        agents.next = Reading(lines: [Line("1 agent · Claude week 84%")], rows: [Row("Claude week", "84%")])
+        XCTAssertFalse(fixture.store.add(agents).label.runsOut)
+        let other = StoreFixture(self)
+        agents.next?.rows.append(Row("", "At this pace the week runs out before it resets."))
+        XCTAssertTrue(other.store.add(agents).label.runsOut)
+    }
 }
