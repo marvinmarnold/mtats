@@ -31,10 +31,11 @@ final class AgentCacheTests: XCTestCase {
 
     func testRunningSubtasks() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (name, text) in [("a", #"{"description":"read docs"}"#), ("b", #"{"description":"over","finished":true}"#), ("c", "{")] {
+        for (name, text) in [("a", #"{"description":"read docs"}"#), ("b", #"{"description":"over","finished":true}"#), ("c", "{"),
+                             ("d", #"{"agentType":"worker","description":"tidy up"}"#)] {
             try Data(text.utf8).write(to: folder.appendingPathComponent("agent-\(name).meta.json"))
         }
-        XCTAssertEqual(Subtasks.running(in: folder, now: Date()), ["read docs"])
+        XCTAssertEqual(Subtasks.running(in: folder, now: Date()), ["\"read docs\"", "worker \"tidy up\""])
         XCTAssertEqual(Subtasks.running(in: folder, now: Date().addingTimeInterval(3600)), [])
     }
 

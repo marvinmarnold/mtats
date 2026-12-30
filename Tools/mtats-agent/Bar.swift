@@ -56,7 +56,7 @@ public struct BarInput: Equatable, Sendable {
         confirmationPending = j["tool_confirmation_pending"] as? Bool ?? false
         for s in j["subagents"] as? [[String: Any]] ?? [] where s["status"] as? String == "running" {
             let name = s["name"] as? String ?? "subtask"
-            subtasks.append((s["role"] as? String).map { "\(name) (\($0))" } ?? name)
+            subtasks.append((s["role"] as? String).map { "\($0) \"\(name)\"" } ?? name)
         }
         func window(_ key: String) -> Limit? {
             number(dig("rate_limits", key, "used_percentage")).map { Limit($0, resetsAt: number(dig("rate_limits", key, "resets_at"))) }
@@ -76,9 +76,8 @@ public struct BarInput: Equatable, Sendable {
     }
 }
 
-/// How the terminal marks and colours the states.
+/// How the terminal colours the states.
 extension AgentState {
-    var mark: String { ["!", "*", "-", "-"][rawValue] }
     var colour: String? { ["1;33", "32", "2", "2"][rawValue] }
 }
 
@@ -153,92 +152,61 @@ public enum Bar {
         guard all.count > 1 else { return [] }
         // Stopped ones are only counted.
         let totals = AgentList.totals(all), sorted = AgentList.sorted(all.filter(\.live))
-        // The head says how many of each tool there are. Only those not of the most common one are tagged.
+        // Only the tools other than the most common one are tagged.
         let tools = Dictionary(grouping: sorted, by: \.tool).values.sorted { ($1.count, $0[0].toolName) < ($0.count, $1[0].toolName) }
-        var names = nameLength, longHead = true, longTags = true
-        func head(idle: Bool) -> String {
-            var out = tools.map { "\($0.count) " + (longHead ? $0[0].toolName : $0[0].toolShort) }.joined(separator: ", ")
-            if out.isEmpty { out = totals.headline }
-            else if totals.waiting > 0 { out += " · \(totals.waiting) need\(totals.waiting == 1 ? "s" : "") you" }
-            if idle, let words = AgentList.idleWords(all) { out += " · " + words }
-            return out
-        }
-        func pieces(_ a: AgentEntry, short: Bool) -> [Piece] {
-            var tail = a.tool == tools.first?.first?.tool ? "" : " [" + (longTags ? a.toolName : a.toolShort) + "]"
-            if !short { tail += " " + a.words }
-            if !short, a.subtasks > 0 { tail += ", \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") }
-            if a.id == here { tail += " (here)" }
-            let link = links ? AgentLink.url(a.id, key: key) : nil
-            return [Piece("  "), Piece(a.state.mark + " " + cut(clean(a.name), names) + tail, a.state.colour, link: link)]
-        }
-        func rest(_ shown: [Int: Bool], short: Bool) -> String {
-            let others = sorted.indices.filter { shown[$0] == nil }.map { sorted[$0].state }
-            if short { return others.isEmpty ? "" : "+\(others.count)" }
-            return [AgentState.needsYou, .working, .idle, .running].compactMap { state in
-                let n = others.filter { $0 == state }.count
-                return n == 0 ? nil : "+\(n) \(state == .needsYou && n > 1 ? "need you" : state.word)"
-            }.joined(separator: " ")
-        }
-        func line(_ shown: [Int: Bool], shortRest: Bool, idle: Bool) -> [Piece] {
-            var out = [Piece(head(idle: idle), "1")] + sorted.indices.flatMap { i in shown[i].map { pieces(sorted[i], short: $0) } ?? [] }
-            let tail = rest(shown, short: shortRest)
-            if !tail.isEmpty { out.append(Piece("  " + tail, "2")) }
-            if let stopped = totals.stoppedWords { out.append(Piece("  " + stopped, "2")) }
-            return out
-        }
-        func length(_ pieces: [Piece]) -> Int { width(pieces.map(\.text).joined()) }
-        func fits(_ shown: [Int: Bool]) -> Bool { length(line(shown, shortRest: true, idle: false)) <= limit }
-        let everyone = Dictionary(uniqueKeysWithValues: sorted.indices.map { ($0, false) })
-        for idle in [true, false] {
-            let whole = line(everyone, shortRest: false, idle: idle)
-            if length(whole) <= limit { return whole }
-        }
-        longTags = false
-        // This session, the count of those that need the person and of the stopped ones always stay.
-        let mine = sorted.firstIndex { $0.id == here }
-        var shown: [Int: Bool] = mine.map { [$0: true] } ?? [:]
-        if !fits(shown) { longHead = false }
-        while !fits(shown), names > 4 { names -= 1 }
-        // Then as many of those that need you as fit, with names cut to 8 at the least.
-        let waiting = sorted.indices.filter { sorted[$0].state == .needsYou && $0 != mine }
-        let room = names
-        search: for count in stride(from: waiting.count, to: 0, by: -1) {
-            for length in stride(from: room, through: min(8, room), by: -1) {
-                names = length
-                let trial = shown.merging(waiting.prefix(count).map { ($0, true) }) { old, _ in old }
-                if fits(trial) { shown = trial; break search }
+        var head = "All sessions: \(totals.live)"
+        if tools.count > 1 { head += " (" + tools.map { "\($0.count) \($0[0].toolName)" }.joined(separator: ", ") + ")" }
+        func line(_ shown: Set<Int>, names: Int) -> [Piece] {
+            var out = [Piece(head, "1")]
+            for state in [AgentState.needsYou, .working, .idle, .running] {
+                let group = sorted.indices.filter { sorted[$0].state == state }
+                if group.isEmpty { continue }
+                let word = state == .needsYou && group.count > 1 ? "need you" : state.word
+                out += [Piece(" · "), Piece("\(group.count) \(word)", state.colour)]
+                let named = group.filter(shown.contains)
+                for (n, i) in named.enumerated() {
+                    let a = sorted[i]
+                    var text = cut(clean(a.name), names)
+                    if a.tool != tools.first?.first?.tool { text += " [\(a.toolName)]" }
+                    if a.id == here { text += " (here)" }
+                    out += [Piece(n == 0 ? ": " : ", "), Piece(text, state.colour, link: links ? AgentLink.url(a.id, key: key) : nil)]
+                }
+                if !named.isEmpty, named.count < group.count { out.append(Piece(" and \(group.count - named.count) more")) }
             }
-            names = room
+            if totals.stopped > 0 { out.append(Piece(" · \(totals.stopped) stopped job" + (totals.stopped == 1 ? "" : "s"), "2")) }
+            return out
         }
-        // Once those stand, the idle count goes before more words.
-        let idleFits = length(line(shown, shortRest: true, idle: true)) <= limit
-        /// Adds it, or puts it in words, when there is room.
-        func add(_ i: Int) -> Bool {
-            let trial = shown.merging([i: false]) { _, new in new }
-            guard length(line(trial, shortRest: true, idle: idleFits)) <= limit else { return false }
-            shown = trial
-            return true
+        func fits(_ shown: Set<Int>, _ names: Int) -> Bool { width(line(shown, names: names).map(\.text).joined()) <= limit }
+        // Those that need you are named first, with shorter names if that fits more of them; then those working.
+        let waiting = sorted.indices.filter { sorted[$0].state == .needsYou }
+        var names = nameLength
+        while names > 8, !fits(Set(waiting), names) { names -= 1 }
+        var shown: Set<Int> = []
+        for i in waiting + sorted.indices.filter({ sorted[$0].state == .working }) where fits(shown.union([i]), names) {
+            shown.insert(i)
         }
-        for i in waiting + (mine.map { [$0] } ?? []) where shown[i] != nil { _ = add(i) }
-        // Then the rest in order. Idle ones are only counted on a busy Mac.
-        for i in sorted.indices where shown[i] == nil && sorted[i].state != .needsYou {
-            if sorted[i].state >= .idle && sorted.count > 4 { continue }
-            if !add(i) { break }
-        }
-        for (idle, short) in [(true, false), (true, true), (false, false)] {
-            let out = line(shown, shortRest: short, idle: idle)
-            if length(out) <= limit { return out }
-        }
-        return line(shown, shortRest: true, idle: false)
+        return line(shown, names: names)
     }
 
-    private static func subtasks(_ names: [String], width limit: Int) -> [Piece] {
-        guard !names.isEmpty else { return [] }
-        let head = "\(names.count) subtask" + (names.count == 1 ? ": " : "s: ")
-        let shown = min(names.count, 3, max(1, (limit - head.count) / 20))
-        let more = names.count > shown ? "  +\(names.count - shown)" : ""
-        let each = max(8, (limit - head.count - more.count - 3 * (shown - 1)) / shown)
-        return [Piece(head, "2"), Piece(names.prefix(shown).map { cut(clean($0), each) }.joined(separator: " | ") + more)]
+    private static func helpers(_ helpers: [String], session: AgentEntry?, width limit: Int, nameLength: Int,
+                                links: Bool, key: Data?) -> [Piece] {
+        guard !helpers.isEmpty else { return [] }
+        let count = " · \(helpers.count) helper" + (helpers.count == 1 ? "" : "s") + " running: "
+        var out = [Piece("This session", "1")]
+        if let session {
+            let name = cut(clean(session.name), nameLength)
+            // A narrow terminal gives the room to the helpers.
+            if limit - width("This session: " + name + count) >= 20 {
+                out += [Piece(": "), Piece(name, link: links ? AgentLink.url(session.id, key: key) : nil)]
+            }
+        }
+        out.append(Piece(count, "2"))
+        let room = limit - width(out.map(\.text).joined())
+        let shown = min(helpers.count, 3, max(1, room / 24))
+        let more = helpers.count > shown ? " and \(helpers.count - shown) more" : ""
+        let each = max(8, (room - more.count - 3 * (shown - 1)) / shown)
+        out.append(Piece(helpers.prefix(shown).map { cut(clean($0), each) }.joined(separator: " · ") + more))
+        return out
     }
 
     public static func lines(input: BarInput, agents all: [AgentEntry], here: String?, subtasks names: [String],
@@ -247,7 +215,8 @@ public enum Bar {
             let pieces: [Piece] = switch which {
             case "session": session(input, width: limit, now: now)
             case "agents": agents(all, here: here, width: limit, nameLength: settings.nameLength, links: settings.links, key: settings.linkKey)
-            case "subtasks": subtasks(names, width: limit)
+            case "subtasks": helpers(names, session: all.first { $0.id == here }, width: limit, nameLength: settings.nameLength,
+                                    links: settings.links, key: settings.linkKey)
             default: []
             }
             let line = render(pieces, width: limit, colour: settings.colour)
