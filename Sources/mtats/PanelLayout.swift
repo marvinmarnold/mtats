@@ -96,9 +96,4 @@ enum PanelLayout {
             .compactMap(\.link).filter { $0.hasPrefix("mtats:") }
     }
 
-    /// Where the panel opens for a pressed item: at the widget of an item of its own, which is then unfolded, and
-    /// at the first section for the one item for all, which unfolds nothing.
-    static func opening(item: [String], all: [String]) -> (at: String?, unfold: String?) {
-        item.count == 1 && all.count > 1 ? (item[0], item[0]) : (all.first, all.count == 1 ? all.first : nil)
-    }
 }

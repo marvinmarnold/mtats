@@ -34,7 +34,8 @@ final class WidgetStore {
     private(set) var tickCount = 0
     private(set) var timer: Timer?
     private var displayAsleep = false
-    private var panelIsOpen = false
+    /// The widgets an open panel shows; none while it is closed.
+    private var inPanel: Set<String> = []
     private let settings: SettingsStore
     private let printsTicks: Bool
     private let lowPower: () -> Bool
@@ -78,10 +79,10 @@ final class WidgetStore {
     }
 
     /// An opened panel shows the rows held, then what one call to each widget brings; a closed one is written no more.
-    func panel(isOpen: Bool) {
-        panelIsOpen = isOpen
-        for state in states { state.graph = isOpen && state.isOn ? state.history.samples : [] }
-        for state in states where isOpen && state.isOn {
+    func panel(isOpen: Bool, only: Set<String>? = nil) {
+        inPanel = isOpen ? only ?? Set(states.map(\.widget.id)) : []
+        for state in states { state.graph = state.isOn && inPanel.contains(state.widget.id) ? state.history.samples : [] }
+        for state in states where state.isOn && inPanel.contains(state.widget.id) {
             if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
             call(state, .panelOpened)
         }
@@ -100,16 +101,17 @@ final class WidgetStore {
 
     private func call(_ state: WidgetState, _ reason: SampleContext.Reason) {
         state.waited = 0
+        let isShown = inPanel.contains(state.widget.id)
         let context = SampleContext(reason: reason, now: now(), lowPower: lowPower(),
-                                    lookupAllowed: settings.publicIPLookupEnabled, panelOpen: panelIsOpen)
+                                    lookupAllowed: settings.publicIPLookupEnabled, panelOpen: isShown)
         guard let reading = state.widget.sample(context) else { return }
         state.held = (reading, context.now)
         if reason == .tick, let load = reading.load {
             state.history.append(load, at: context.now)
-            if panelIsOpen { state.graph = state.history.samples }
+            if isShown { state.graph = state.history.samples }
         }
         relabel(state)
-        if panelIsOpen, reading.rows != state.rows { state.rows = reading.rows }
+        if isShown, reading.rows != state.rows { state.rows = reading.rows }
     }
 
     /// A widget without a load stays text, whatever is chosen.

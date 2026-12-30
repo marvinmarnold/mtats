@@ -8,7 +8,9 @@ import SwiftUI
 enum PanelPress: Equatable {
     case open, close, nothing
     static let samePress: TimeInterval = 0.25
-    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval) -> PanelPress {
+    /// `sameItem`: the item pressed is the one the panel last opened under; another one's press switches to its own.
+    static func answer(isOpen: Bool, sameItem: Bool, closedAt: TimeInterval?, now: TimeInterval) -> PanelPress {
+        guard sameItem else { return .open }
         if isOpen { return .close }
         return closedAt.map { now - $0 < samePress } ?? false ? .nothing : .open
     }
@@ -22,8 +24,8 @@ enum PanelPress: Equatable {
     var showsStopped = false
     /// The sections folded to their heading, by widget id, and where to keep them.
     var folded: Set<String> = []
-    /// The section the panel opens at.
-    @ObservationIgnored var start: String?
+    /// The widgets of the pressed item, which are all the panel shows.
+    @ObservationIgnored var only: Set<String> = []
     @ObservationIgnored var save: (Set<String>) -> Void = { _ in }
 
     func toggle(_ id: String) {
@@ -46,6 +48,7 @@ final class Panel: NSObject, NSPopoverDelegate {
     /// Held until it has finished closing.
     private var closing: NSPopover?
     private var closedAt: TimeInterval?
+    private weak var anchor: NSStatusBarButton?
     private var clickAwayMonitor: Any?
     private var keyMonitor: Any?
     /// A key the panel does not use itself; true when it was taken.
@@ -57,8 +60,10 @@ final class Panel: NSObject, NSPopoverDelegate {
     init(content: @escaping () -> AnyView, onChange: @escaping (Bool) -> Void) { (self.content, self.onChange) = (content, onChange) }
 
     @objc func press(_ button: NSStatusBarButton) {
-        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
+        switch PanelPress.answer(isOpen: open != nil, sameItem: button === anchor, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
         case .open:
+            close()
+            anchor = button
             onPress(button)
             show(below: button)
         case .close: close()
