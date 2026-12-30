@@ -87,14 +87,27 @@ test('no helpers and no cache', async ($, on) => {
   await ui.unmount()
 })
 
-test('the general line: mode in red, limits by the app\'s steps', async ($, on) => {
+test('the general line: mode in red, the week by its pace', async ($, on) => {
   engine(on, 0, CACHE)
   await start($)
-  for (const [week, look] of [[74, null], [75, '#d9730d'], [89, '#d9730d'], [90, 'error']] as const) {
-    const ui = await $.ui.mount(line(STATUS.replace('week 82%', `week ${week}%`)))
+  for (const [week, left, tight] of [[84, '3h48m', false], [84, '2d0h', true], [49, '3d12h', false], [50, '3d12h', true],
+    [10, '6d23h', false], [95, '3h00m', false], [100, '20m', true]] as const) {
+    const ui = await $.ui.mount(line(STATUS.replace('week 82% resets 3d4h', `week ${week}% resets ${left}`)))
     const seen = await words(ui)
     expect(seen).toContain('bypass permissions')
     expect(seen).toContain(`week ${week}%`)
+    expect(seen.split('"error"').length - 1).toBe(1)
+    expect(seen.includes('"warning"')).toBe(tight)
+    await ui.unmount()
+  }
+})
+
+test('the five hours and the context keep their steps', async ($, on) => {
+  engine(on, 0, CACHE)
+  await start($)
+  for (const [used, look] of [[74, null], [75, '#d9730d'], [89, '#d9730d'], [90, 'error']] as const) {
+    const ui = await $.ui.mount(line(STATUS.replace('5h 20%', `5h ${used}%`)))
+    const seen = await words(ui)
     expect(seen.split('"error"').length - 1).toBe(look === 'error' ? 2 : 1)
     expect(seen.includes('#d9730d')).toBe(look === '#d9730d')
     await ui.unmount()

@@ -37,6 +37,14 @@ type Part = { text: string; color?: string; bold?: boolean; dim?: boolean }
 const level = (percent: number): Omit<Part, 'text'> =>
   percent >= 90 ? { color: 'error', bold: true } : percent >= 75 ? { color: ORANGE } : {}
 
+// The week is judged by its pace, as in the app: yellow when it would run out before it resets. Its first day
+// counts as a whole one. Without a reset time nothing is said.
+const runsOut = (part: string) => {
+  const [, percent, d = 0, h = 0, m = 0] = /^week (\d+)% resets (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$/.exec(part) ?? []
+  const left = Number(d) * 1440 + Number(h) * 60 + Number(m)
+  return left > 0 && (Number(percent) * 10080) / Math.max(10080 - left, 1440) >= 100
+}
+
 const plain = (s: string) => s.replace(/\x1b\]8;[^\x1b]*\x1b\\|\x1b\[[0-9;]*m/g, '')
 const firstLine = (s: string) => plain(s).split('\n')[0] ?? ''
 const isOurs = (line: string) =>
@@ -89,6 +97,7 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0): P
   const label = MODES[mode] ?? mode
   const at = parts[0] && !/^(context|5h|week) /.test(parts[0]) ? 1 : 0
   parts.splice(at, 0, label, ...(tasks > 0 ? [`${tasks} background task${tasks === 1 ? '' : 's'}`] : []))
+  const tight = parts.some(runsOut)
   const fits = () => parts.join(' · ').length <= width
   if (!fits()) parts = parts.map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
   if (!fits()) parts = parts.filter(p => !p.startsWith('5h '))
@@ -98,7 +107,7 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0): P
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
     const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
     if (!used) return [...lead, { text: p }]
-    return [...lead, { text: used, ...level(Number(percent)) }, { text: rest, dim: true }]
+    return [...lead, { text: used, ...(!p.startsWith('week ') ? level(Number(percent)) : tight ? { color: 'warning' } : {}) }, { text: rest, dim: true }]
   })
 }
 
