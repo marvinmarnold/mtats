@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Two things on GitHub's macOS images. The look starts a released mtats, looks at the menu bar, clicks it and
 # measures the cost: by hand only, not a gate; the job fails when a step misses (Scripts/ci/look.sh). The probe builds once on macOS 27,
-# starts that build on macOS 26 and 27 and fails when it costs too much (Scripts/ci/probe-app.sh, probe-check.py,
+# starts that build on macOS 15, 26 and 27 and fails when it costs too much (Scripts/ci/probe-app.sh, probe-check.py,
 # docs/budgets.md) or connects with the lookup on and no panel opened (Scripts/ci/lookup-quiet.sh): on every pull
 # request and push to main, and by hand with run=probe.
 name: hosted-look
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-26, xcode-27]
+        image: [macos-15, macos-26, xcode-27]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
@@ -155,6 +155,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { job: probe-macos-15, image: macos-15 }
           - { job: probe-macos-26, image: macos-26 }
           - { job: probe-macos-27, image: xcode-27 }
     runs-on: ${{ matrix.image }}

@@ -5,7 +5,7 @@ import PackageDescription
 
 let package = Package(
     name: "MTatsPluginKit",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("15.0")],
     products: [.library(name: "MTatsPluginKit", type: .dynamic, targets: ["MTatsPluginKit"])],
     targets: [.target(name: "MTatsPluginKit", path: ".", exclude: ["Package.swift"])]
 )

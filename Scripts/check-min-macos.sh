@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Usage: check-min-macos.sh [--release] <binary>...
 # Fails unless every slice of every binary is stamped with exactly the minimum macOS that
-# Scripts/min-macos.txt states and with an SDK no older than that, and the binary is arm64 and nothing
-# else. With --release the SDK stamp must be exactly the minimum (macOS reads it, and draws the app of
-# an SDK newer than that by newer rules) and the linker exactly the one of Scripts/linker-version.txt,
+# Scripts/min-macos.txt states and with an SDK no older than Scripts/sdk-stamp.txt, and the binary is
+# arm64 and nothing else. With --release the SDK stamp must be exactly that one (macOS reads it, and
+# draws the app of an SDK newer than that by newer rules) and the linker exactly the one of Scripts/linker-version.txt,
 # which says that the pinned Xcode built it. Prints one line for each binary that passes.
 set -euo pipefail
 MIN_MACOS=$("$(dirname "$0")/min-macos.sh")
+SDK_STAMP=$("$(dirname "$0")/min-macos.sh" sdk)
 fail() { echo "check-min-macos: $*" >&2; exit 1; }
 LINKER=""
 if [[ "${1:-}" == --release ]]; then
@@ -31,9 +32,9 @@ for bin in "$@"; do
     [[ "$minos" == "$MIN_MACOS" ]] || fail "$bin is stamped minos $minos ($arch), not $MIN_MACOS"
     sdk=$(awk '$1 == "sdk" { print $2 }' <<<"$build")
     [[ "$sdk" =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "$bin has no SDK version ($arch)"
-    at_least "$sdk" "$MIN_MACOS" || fail "$bin is stamped sdk $sdk ($arch), older than $MIN_MACOS"
+    at_least "$sdk" "$SDK_STAMP" || fail "$bin is stamped sdk $sdk ($arch), older than $SDK_STAMP"
     if [[ -n "$LINKER" ]]; then
-      [[ "$sdk" == "$MIN_MACOS" ]] || fail "$bin is stamped sdk $sdk ($arch), not $MIN_MACOS"
+      [[ "$sdk" == "$SDK_STAMP" ]] || fail "$bin is stamped sdk $sdk ($arch), not $SDK_STAMP"
       # The version on the line after `tool LD`; other tools of the load command have versions too.
       ld=$(awk '$1 == "tool" { tool = $2 } $1 == "version" && tool == "LD" { print $2; tool = "" }' <<<"$build")
       [[ "$ld" == "$LINKER" ]] || fail "$bin was linked by ld ${ld:-(none named)} ($arch), not $LINKER"

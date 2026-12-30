@@ -66,11 +66,14 @@ public struct SettingsView: View {
             }
             Text("Automatic: one item for all on a Mac whose only display has a notch, otherwise one for each.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.")
-                .font(.caption).foregroundStyle(.secondary)
-            Button("Open Menu Bar Settings…") {
-                // An address that System Settings does not know opens it at its first page.
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!)
+            // macOS 15 has no Menu Bar page in System Settings and does not hide an app's items.
+            if #available(macOS 26, *) {
+                Text("Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Open Menu Bar Settings…") {
+                    // An address that System Settings does not know opens it at its first page.
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!)
+                }
             }
             // spec §4.2: a plugin that was skipped has a visible reason.
             ForEach(loader.diagnosticMessages, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }

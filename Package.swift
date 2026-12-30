@@ -5,7 +5,7 @@ import PackageDescription
 let kit: Target.Dependency = .product(name: "MTatsPluginKit", package: "MTatsPluginKit")
 let package = Package(
     name: "mtats",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("15.0")],
     products: [
         .library(name: "CPUWidget", type: .dynamic, targets: ["CPUWidget"]),
         .library(name: "RAMWidget", type: .dynamic, targets: ["RAMWidget"]),
