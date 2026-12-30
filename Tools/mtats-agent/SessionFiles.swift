@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What the status line helper keeps: one small file for each session and a log of readings. Numbers, the
-// session id and the folder's name. Never a prompt, a reply, a transcript path or an email address: the fields
+// session id, the model's and the folder's name. Never a prompt, a reply, a transcript path or an email address: the fields
 // below are all that is ever written.
 import AgentsCore
 import Foundation
@@ -38,6 +38,7 @@ public struct SessionFile: Codable, Equatable, Sendable {
     public var folder: String
     public var reading: UsageReading
     public var subtasks: Int?
+    public var model: String?
 }
 
 public enum StatusLine {
@@ -87,6 +88,13 @@ public struct SessionStore {
         var logged = new.reading
         (logged.weeklyPercent, logged.resetsAt) = (file.reading.weeklyPercent, file.reading.resetsAt)
         append(logged)
+    }
+
+    /// What a session's own status line last said, or nil when it never had one.
+    public func file(tool: String, id: String) -> SessionFile? {
+        guard !id.contains("/") else { return nil }
+        return (try? Data(contentsOf: folder.appendingPathComponent("\(tool)-\(id).json")))
+            .flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) }
     }
 
     public func append(_ reading: UsageReading) {

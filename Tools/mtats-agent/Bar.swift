@@ -5,7 +5,7 @@ import AgentsCore
 import Foundation
 
 public struct BarSettings: Equatable, Sendable {
-    public var lines = ["session", "agents", "subtasks"]
+    public var lines = ["session", "subtasks", "agents"]
     public var colour = true
     public var nameLength = 18
     public var links = true
@@ -149,12 +149,13 @@ public enum Bar {
     }
 
     private static func agents(_ all: [AgentEntry], here: String?, width limit: Int, nameLength: Int, links: Bool, key: Data?) -> [Piece] {
-        guard all.count > 1 else { return [] }
+        let all = all.filter { $0.id != here }
+        guard !all.isEmpty else { return [] }
         // Stopped ones are only counted.
         let totals = AgentList.totals(all), sorted = AgentList.sorted(all.filter(\.live))
         // Only the tools other than the most common one are tagged.
         let tools = Dictionary(grouping: sorted, by: \.tool).values.sorted { ($1.count, $0[0].toolName) < ($0.count, $1[0].toolName) }
-        var head = "All sessions: \(totals.live)"
+        var head = "Other sessions: \(totals.live)"
         if tools.count > 1 { head += " (" + tools.map { "\($0.count) \($0[0].toolName)" }.joined(separator: ", ") + ")" }
         func line(_ shown: Set<Int>, names: Int) -> [Piece] {
             var out = [Piece(head, "1")]
@@ -168,7 +169,6 @@ public enum Bar {
                     let a = sorted[i]
                     var text = cut(clean(a.name), names)
                     if a.tool != tools.first?.first?.tool { text += " [\(a.toolName)]" }
-                    if a.id == here { text += " (here)" }
                     out += [Piece(n == 0 ? ": " : ", "), Piece(text, state.colour, link: links ? AgentLink.url(a.id, key: key) : nil)]
                 }
                 if !named.isEmpty, named.count < group.count { out.append(Piece(" and \(group.count - named.count) more")) }

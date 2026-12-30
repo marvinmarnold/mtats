@@ -59,10 +59,10 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(120).count, 1)
         XCTAssertEqual(lines(120, agents: [twelve()[0]]).count, 1)
         XCTAssertEqual(lines(120, agents: twelve())[1],
-                       "All sessions: 12 · 1 needs you: checkout · 2 working: api, mtats (here) · 9 idle")
-        XCTAssertEqual(lines(60, agents: twelve())[1], "All sessions: 12 · 1 needs you · 2 working · 9 idle")
+                       "Other sessions: 11 · 1 needs you: checkout · 1 working: api · 9 idle")
+        XCTAssertEqual(lines(60, agents: twelve())[1], "Other sessions: 11 · 1 needs you · 1 working: api · 9 idle")
         let narrow = lines(40, agents: twelve())[1]
-        XCTAssertTrue(narrow.hasPrefix("All sessions: 12 · 1 needs you"), narrow)
+        XCTAssertTrue(narrow.hasPrefix("Other sessions: 11 · 1 needs you"), narrow)
     }
 
     /// The terminal's 80, 120 and 200 columns, less the indent the bar is drawn with.
@@ -75,7 +75,7 @@ final class BarTests: XCTestCase {
         one += (1...4).map { AgentEntry(id: "g\($0)", name: "gone-\($0)", state: .idle, live: false) }
         var mixed = one
         mixed[1] = AgentEntry(tool: "glm", id: "w1", name: "Banger bench marketplace", state: .needsYou)
-        for (agents, head) in [(one, "All sessions: 7 · "), (mixed, "All sessions: 7 (6 Claude Code, 1 GLM) · ")] {
+        for (agents, head) in [(one, "Other sessions: 6 · "), (mixed, "Other sessions: 6 (5 Claude Code, 1 GLM) · ")] {
             for width in [114, 194] {
                 let line = lines(width, agents: agents)[1]
                 XCTAssertLessThanOrEqual(Bar.width(line), width, line)
@@ -94,14 +94,14 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(200).count, 1)
         XCTAssertEqual(lines(200, subtasks: [#"worker "Redesign settings""#]).last,
                        #"This session · 1 helper running: worker "Redesign settings""#)
-        XCTAssertEqual(lines(200, agents: twelve(), subtasks: [#"worker "Redesign settings""#, #"planner "Naming design""#]).last,
+        XCTAssertEqual(lines(200, agents: twelve(), subtasks: [#"worker "Redesign settings""#, #"planner "Naming design""#])[1],
                        #"This session: mtats · 2 helpers running: worker "Redesign settings" · planner "Naming design""#)
         XCTAssertEqual(lines(200, subtasks: ["a", "b", "c", "d", "e"]).last, "This session · 5 helpers running: a · b · c and 2 more")
     }
 
     func testSettingsAndColour() {
         let s = BarSettings(Data(#"{"lines":["agents"],"colour":false,"nameLength":4}"#.utf8))
-        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["All sessions: 2 · 1 needs you: che… · 1 working: mta… (here)"])
+        XCTAssertEqual(lines(200, agents: Array(twelve().prefix(2)), settings: s), ["Other sessions: 1 · 1 needs you: che…"])
         XCTAssertTrue(lines(200, settings: BarSettings())[0].hasPrefix("Opus"))
         XCTAssertTrue(lines(200, agents: twelve(), settings: BarSettings())[1].contains("\u{1B}["))
         XCTAssertEqual(BarSettings(Data("broken".utf8)), BarSettings())

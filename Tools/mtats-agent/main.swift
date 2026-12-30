@@ -91,6 +91,7 @@ func bar() {
     }
     if var file = StatusLine.parse(data, key: key, now: now, tool: input.tool) {
         file.subtasks = subtasks.count
+        file.model = input.model
         store.record(file)
     }
     // Claude's week is the same figure the panel shows, not what this session last heard.
@@ -137,11 +138,16 @@ func claudeAnswer() -> Data {
 }
 
 func refresh() {
-    let now = Date()
+    let now = Date(), key = LinkKey.load(folder: store.folder)
     cache.refresh(now: now) {
         let source = SystemProcesses()
         return AgentList.make(listed: ClaudeAgents.parse(claudeAnswer()), table: source.table(), source: source,
-                              agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) })
+                              agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) }).map { agent in
+            var agent = agent
+            let said = store.file(tool: agent.tool, id: agent.id)
+            (agent.model, agent.tokens, agent.link) = (said?.model, said?.reading.tokens, AgentLink.url(agent.id, key: key))
+            return agent
+        }
     }
 }
 

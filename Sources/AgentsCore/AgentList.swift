@@ -26,6 +26,9 @@ public struct AgentEntry: Codable, Equatable, Sendable {
     public var waitingFor: String?
     /// The name of the Claude Code session that started an agent of another tool.
     public var startedBy: String?
+    /// What its own status line last said, and its signed link: the lines inside Claude Code read them from the cache.
+    public var model, link: String?
+    public var tokens: Int?
     public var toolName: String { ["claude": "Claude Code", "antigravity": "Antigravity", "codex": "Codex", "glm": "GLM"][tool] ?? tool }
     public var toolShort: String { ["claude": "Claude", "antigravity": "agy", "codex": "codex", "glm": "GLM"][tool] ?? tool }
     public init(tool: String = "claude", id: String, name: String, state: AgentState, subtasks: Int = 0, live: Bool = true) {
