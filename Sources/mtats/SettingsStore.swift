@@ -14,12 +14,19 @@ public final class SettingsStore: ObservableObject {
     }
 
     public func isEnabled(widgetID: String) -> Bool {
-        defaults.object(forKey: "widget.\(widgetID).enabled") as? Bool ?? !["disk", "battery"].contains(widgetID) // added after 0.3: nobody's bar changes by itself
+        defaults.object(forKey: "widget.\(widgetID).enabled") as? Bool ?? !["disk", "battery", "agents"].contains(widgetID) // disk and battery came after 0.3; agents is added from Plugins
     }
 
     public func setEnabled(_ enabled: Bool, widgetID: String) {
         objectWillChange.send()
         defaults.set(enabled, forKey: "widget.\(widgetID).enabled")
+    }
+
+    /// Agents was on by default until it became a plugin to add: an install from before keeps it. Asked once.
+    func keepAgents(isNewInstall: Bool) {
+        guard !defaults.bool(forKey: "agentsKept") else { return }
+        if !isNewInstall, defaults.object(forKey: "widget.agents.enabled") == nil { defaults.set(true, forKey: "widget.agents.enabled") }
+        defaults.set(true, forKey: "agentsKept")
     }
 
     /// Text when nothing is stored, as before there was a choice.

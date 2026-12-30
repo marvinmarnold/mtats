@@ -18,6 +18,20 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.isEnabled(widgetID: "disk"))
     }
 
+    func test_agentsIsOffOnANewInstall_andKeptOnAnOldOne() {
+        let new = SettingsStore(defaults: temporaryDefaults())
+        new.keepAgents(isNewInstall: true)
+        new.keepAgents(isNewInstall: false) // its second launch
+        XCTAssertFalse(new.isEnabled(widgetID: "agents"))
+        let old = SettingsStore(defaults: temporaryDefaults())
+        old.keepAgents(isNewInstall: false)
+        XCTAssertTrue(old.isEnabled(widgetID: "agents"))
+        let off = SettingsStore(defaults: temporaryDefaults())
+        off.setEnabled(false, widgetID: "agents")
+        off.keepAgents(isNewInstall: false)
+        XCTAssertFalse(off.isEnabled(widgetID: "agents"))
+    }
+
     // The key hangs on the widget's id, which stays `ram` whatever the widget is called.
     func test_storedRamSwitch_stillApplies() {
         for stored in [false, true] {

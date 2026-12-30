@@ -18,18 +18,18 @@ public struct SettingsView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if welcome { Text("Welcome to mtats. Make your menu bar yours.").font(.title2.bold()) }
+            if welcome { Text("Welcome to mtats. Make your menu bar yours; extras are under Plugins.").font(.title2.bold()) }
             if let updateControls {
                 UpdateRow(reminder: updateControls.reminder, show: updateControls.checkForUpdates)
             }
             MenuBarPreview(states: ordered.filter { settings.isEnabled(widgetID: $0.widget.id) }, compact: settings.compactMenuBar == true)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-                ForEach(ordered, id: \.widget.id) { state in
+                ForEach(shown, id: \.widget.id) { state in
                     let id = state.widget.id
                     WidgetCard(state: state, on: settings.isEnabled(widgetID: id), look: settings.look(widgetID: id), hasLoad: store.hasLoad(id),
-                               toggle: { settings.setEnabled(!settings.isEnabled(widgetID: id), widgetID: id); onToggle() },
+                               toggle: { setEnabled(!settings.isEnabled(widgetID: id), id) },
                                choose: { settings.setLook($0, widgetID: id); onToggle() },
-                               move: { onMove(id, $0) })
+                               move: { step(id, $0) })
                         .draggable(id)
                         .dropDestination(for: String.self) { dropped, _ in drop(dropped.first, on: id) }
                 }
@@ -63,7 +63,10 @@ public struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 8) { UpdatesSection(controls: updateControls) }
                 }
             }
-            AgentsSection()
+            if ordered.contains(where: { $0.widget.id == "agents" }) {
+                Text("Plugins").font(.headline).accessibilityAddTraits(.isHeader)
+                AgentsSection(added: settings.isEnabled(widgetID: "agents")) { setEnabled($0, "agents") }
+            }
             Divider()
             Text("Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -80,6 +83,20 @@ public struct SettingsView: View {
                 Button("Quit mtats") { NSApp.terminate(nil) }
             }
         }.padding(16).frame(width: 640).fixedSize(horizontal: false, vertical: true) // captions wrap
+    }
+
+    /// A plugin that was not added has no card.
+    private var shown: [WidgetState] { ordered.filter { $0.widget.id != "agents" || settings.isEnabled(widgetID: "agents") } }
+
+    private func setEnabled(_ on: Bool, _ id: String) {
+        settings.setEnabled(on, widgetID: id)
+        onToggle()
+    }
+
+    /// One card left or right, past any that are not shown.
+    private func step(_ id: String, _ by: Int) {
+        let ids = shown.map(\.widget.id)
+        if let from = ids.firstIndex(of: id), ids.indices.contains(from + by) { drop(id, on: ids[from + by]) }
     }
 
     /// A dragged card takes the place of the one it is dropped on, one step at a time.
@@ -157,7 +174,7 @@ private struct WidgetCard: View {
                         Button { tap(); choose(choice) } label: {
                             WidgetLabel(icon: state.widget.icon, lines: choice == .text ? [Line("42%")] : [], severity: .normal,
                                         look: choice, loads: (1...24).map { 0.25 + Double($0 * 7 % 11) / 16 })
-                                .scaleEffect(choice == .text ? 0.85 : 0.8).frame(maxWidth: .infinity).frame(height: 24)
+                                .fixedSize().scaleEffect(choice == .text ? 0.85 : 0.8).frame(maxWidth: .infinity).frame(height: 24)
                                 .background(accent.opacity(choice == look ? 0.25 : 0.06), in: RoundedRectangle(cornerRadius: 6))
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(accent, lineWidth: choice == look ? 1.5 : 0))
                         }

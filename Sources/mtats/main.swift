@@ -65,10 +65,10 @@ let updaterController: SPUStandardUpdaterController? =
 let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder) }
 let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
+if !isSmokeTest { settings.keepAgents(isNewInstall: isFirstLaunch) }
 statusBar.present(widgets: widgets)
 AgentHelper.updateInstalledCopy()
 if isFirstLaunch {
-    UserDefaults.standard.set(true, forKey: "welcomed")
     DispatchQueue.main.async { statusBar.openSettings(welcome: true) }
 }
 

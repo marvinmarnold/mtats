@@ -34,35 +34,65 @@ struct AgentOffer: Equatable {
     }
 }
 
+/// The Agents card in the plugin library. Nothing of it runs until it was added.
 public struct AgentsSection: View {
+    let added: Bool
+    let setAdded: (Bool) -> Void
     @State private var offer: AgentOffer?
     @State private var failure: String?
     @State private var asking = false
+    @State private var offering = false
     @State private var busy = false
-    public init() {}
+    public init(added: Bool, setAdded: @escaping (Bool) -> Void) { (self.added, self.setAdded) = (added, setAdded) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Terminal bar and weekly limit")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: "terminal").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 38, height: 38).background(Color.indigo, in: Circle()).accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text("Agents").font(.headline)
+                    Text("Your coding agents, in the menu bar.").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
-                if let title = offer?.setUp { Button(title) { asking = true } }
-                if offer?.undo == true { Button("Undo") { act(["setup", "--undo"]) } }
-            }.disabled(busy || !AgentHelper.isRealApp)
-            ForEach([offer?.words, failure].compactMap { $0 }, id: \.self) {
+                if added {
+                    Label("Added", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Button("Remove") {
+                        setAdded(false)
+                        if AgentHelper.isRealApp { act(["setup", "--undo"]) }
+                    }.accessibilityLabel("Remove Agents")
+                } else {
+                    Button("Add") {
+                        setAdded(true)
+                        offering = true
+                        act(nil)
+                    }.buttonStyle(.borderedProminent).accessibilityLabel("Add Agents")
+                }
+            }.disabled(busy)
+            if added {
+                HStack {
+                    Text("Terminal bar and weekly limit")
+                    Spacer()
+                    if let title = offer?.setUp { Button(title) { asking = true } }
+                    if offer?.undo == true { Button("Undo") { act(["setup", "--undo"]) } }
+                }.disabled(busy || !AgentHelper.isRealApp)
+            }
+            ForEach([added ? offer?.words : nil, failure].compactMap { $0 }, id: \.self) {
                 Text($0).font(.caption).foregroundStyle(.secondary)
             }
         }
+        .padding(10)
+        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
         .alert("Set up the terminal bar?", isPresented: $asking) {
             Button("Set up") { act(["setup", "--yes", "--wrap"]) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This adds a status line to the settings of Claude Code, and of Antigravity if you have it. Claude Code then runs a small mtats helper every 5 seconds in each open session. Your own status line stays above it. Undo puts it back.")
         }
-        .onAppear { act(nil) }
+        .onAppear { if added { act(nil) } }
         // The window is kept, so it asks again each time it comes to the front.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-            if ($0.object as? NSWindow)?.title == "mtats Settings" { act(nil) }
+            if added, ($0.object as? NSWindow)?.title == "mtats Settings" { act(nil) }
         }
     }
 
@@ -77,6 +107,7 @@ public struct AgentsSection: View {
             DispatchQueue.main.async {
                 if let done, !done.ok { failure = done.words }
                 if status.ok { offer = AgentOffer(status: status.words) } else { failure = status.words }
+                if offering { (offering, asking) = (false, AgentHelper.isRealApp && offer?.setUp != nil) }
                 busy = false
             }
         }
