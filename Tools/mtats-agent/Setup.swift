@@ -71,23 +71,33 @@ public struct Setup {
 
     static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
+    /// The command our own bar runs above itself, taken out of its quotes.
+    private static func wrapped(_ command: String, after mine: String) -> String? {
+        let head = mine + " --wrap '"
+        guard command.hasPrefix(head), command.hasSuffix("'") else { return nil }
+        return command.dropFirst(head.count).dropLast().replacingOccurrences(of: "'\\''", with: "'")
+    }
+
     /// Says what it would change, or changes it with `apply`. With `wrap` the former command stays above ours.
     public func install(_ t: Target, binary: String, wrap: Bool, apply: Bool, now: Date = Date()) throws -> String {
         var j = try load(t)
         var line = j["statusLine"] as? [String: Any] ?? [:]
         let old = line["command"] as? String
         let mine = Self.quote(binary) + " bar"
-        // A second run with --wrap must not wrap our own bar.
-        let formerCommand = old == former(t)?.ours ? former(t)?.command : old
+        // A second run with --wrap must not wrap our own bar, also when its record is gone.
+        let kept = former(t)
+        let orphan = kept == nil && (old == mine || old?.hasPrefix(mine + " ") == true)
+        let formerCommand = orphan ? Self.wrapped(old!, after: mine) : old == kept?.ours ? kept?.command : old
         let command = wrap && formerCommand != nil ? mine + " --wrap " + Self.quote(formerCommand!) : mine
-        if old == command, t.refresh == nil || line["refreshInterval"] as? Int == t.refresh {
+        if old == command, !orphan, t.refresh == nil || line["refreshInterval"] as? Int == t.refresh {
             return "\(t.tool): already set, nothing to do"
         }
         var report = "\(t.tool): \(t.settings.path)\n  statusLine.command: \(old ?? "(none)") -> \(command)"
         if let r = t.refresh { report += "\n  statusLine.refreshInterval: \(line["refreshInterval"].map { "\($0)" } ?? "(none)") -> \(r)" }
         guard apply else { return report }
-        let before = old != nil && old == former(t)?.ours ? former(t)! : Former(
-            command: old, refresh: line["refreshInterval"] as? Int, hadStatusLine: j["statusLine"] != nil, ours: command)
+        let before = old != nil && old == kept?.ours ? kept! : Former(
+            command: formerCommand, refresh: orphan ? nil : line["refreshInterval"] as? Int,
+            hadStatusLine: orphan ? formerCommand != nil : j["statusLine"] != nil, ours: command)
         let saved = Former(command: before.command, refresh: before.refresh, hadStatusLine: before.hadStatusLine, ours: command)
         if FileManager.default.fileExists(atPath: t.settings.path) {
             let stamp = DateFormatter()

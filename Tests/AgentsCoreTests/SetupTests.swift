@@ -56,6 +56,18 @@ final class SetupTests: XCTestCase {
         XCTAssertNil(try line()?["refreshInterval"])
     }
 
+    func testOurOwnBarWithoutARecordIsNeverWrapped() throws {
+        for (found, restored) in [("'/m' bar", nil), (#"'/m' bar --wrap 'echo it'\''s'"#, "echo it's")] as [(String, String?)] {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent("state"))
+            try JSONSerialization.data(withJSONObject: ["statusLine": ["command": found, "refreshInterval": 5]]).write(to: settings)
+            _ = try setup.install(claude, binary: "/m", wrap: true, apply: true)
+            XCTAssertEqual(try line()?["command"] as? String, found)
+            XCTAssertEqual(setup.status(claude), "on")
+            _ = try setup.undo(claude)
+            XCTAssertEqual(try line()?["command"] as? String, restored)
+        }
+    }
+
     func testNoFormerStatusLineAndNoFile() throws {
         let agy = Setup.Target(tool: "antigravity", settings: settings, refresh: nil)
         _ = try setup.install(agy, binary: "/m", wrap: false, apply: true)
