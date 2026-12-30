@@ -34,7 +34,7 @@ struct AgentOffer: Equatable {
     }
 }
 
-/// The Agents rows of the plugin list. Nothing of it runs until it was added.
+/// The rows of the mAgents page. Nothing of it runs until it was added.
 public struct AgentsSection: View {
     let added: Bool
     let setAdded: (Bool) -> Void
@@ -50,7 +50,7 @@ public struct AgentsSection: View {
             HStack(spacing: 8) {
                 Image(systemName: "terminal").frame(width: 20).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Agents")
+                    Text("mAgents")
                     Text("Your coding agents, in the menu bar.").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -63,7 +63,7 @@ public struct AgentsSection: View {
                         offering = true
                         act(nil)
                     }
-                }.disabled(busy).accessibilityLabel(added ? "Remove Agents" : "Add Agents")
+                }.disabled(busy).accessibilityLabel(added ? "Remove mAgents" : "Add mAgents")
             }
             .alert("Set up the terminal bar?", isPresented: $asking) {
                 Button("Set up") { act(["setup", "--yes", "--wrap"]) }

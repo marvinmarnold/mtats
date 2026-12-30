@@ -269,8 +269,10 @@ private struct RowLine: View {
 /// The state an agent's row begins with, as a mark whose shape says it without its colour.
 private struct StateMark: View {
     let value: String
+    /// The system's yellow is too pale to read on a light background.
+    private static let yellow = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) })
     var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", .orange)
+        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Self.yellow)
             : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
             : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
         Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)

@@ -18,34 +18,36 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.isEnabled(widgetID: "disk"))
     }
 
-    func test_agentsIsOffOnANewInstall_andKeptOnAnOldOne() {
-        let new = SettingsStore(defaults: temporaryDefaults())
-        new.keepAgents(isNewInstall: true)
-        new.keepAgents(isNewInstall: false) // its second launch
-        XCTAssertFalse(new.isEnabled(widgetID: "agents"))
-        let old = SettingsStore(defaults: temporaryDefaults())
-        old.keepAgents(isNewInstall: false)
-        XCTAssertTrue(old.isEnabled(widgetID: "agents"))
-        let off = SettingsStore(defaults: temporaryDefaults())
-        off.setEnabled(false, widgetID: "agents")
-        off.keepAgents(isNewInstall: false)
-        XCTAssertFalse(off.isEnabled(widgetID: "agents"))
+    func test_agentsIsOnByDefault_onAFreshInstall() {
+        let fresh = SettingsStore(defaults: temporaryDefaults())
+        XCTAssertTrue(fresh.isAdded("agents") && fresh.isEnabled(widgetID: "agents"))
+    }
+
+    func test_agentsStaysOnForWhoHadIt() {
+        let defaults = temporaryDefaults()
+        defaults.set(true, forKey: "widget.agents.enabled")
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertTrue(store.isAdded("agents") && store.isEnabled(widgetID: "agents"))
+    }
+
+    func test_agentsStaysOffForWhoSwitchedItOffOrRemovedIt() {
+        let defaults = temporaryDefaults()
+        defaults.set(false, forKey: "widget.agents.enabled")
+        XCTAssertFalse(SettingsStore(defaults: defaults).isEnabled(widgetID: "agents"))
+        let removed = SettingsStore(defaults: temporaryDefaults())
+        removed.setAdded(false)
+        XCTAssertFalse(removed.isAdded("agents") || removed.isEnabled(widgetID: "agents"))
     }
 
     func test_agentsAddedIsNotTheSameAsSwitchedOn() {
         let store = SettingsStore(defaults: temporaryDefaults())
-        XCTAssertFalse(store.isAdded("agents"))
-        store.setAdded(true)
-        XCTAssertTrue(store.isAdded("agents") && store.isEnabled(widgetID: "agents"))
         store.setEnabled(false, widgetID: "agents")
         XCTAssertTrue(store.isAdded("agents"))
         XCTAssertFalse(store.isEnabled(widgetID: "agents"))
         store.setAdded(false)
         XCTAssertFalse(store.isAdded("agents") || store.isEnabled(widgetID: "agents"))
-        let old = SettingsStore(defaults: temporaryDefaults())
-        old.keepAgents(isNewInstall: false)
-        old.setEnabled(false, widgetID: "agents")
-        XCTAssertTrue(old.isAdded("agents"))
+        store.setAdded(true)
+        XCTAssertTrue(store.isAdded("agents") && store.isEnabled(widgetID: "agents"))
     }
 
     // The key hangs on the widget's id, which stays `ram` whatever the widget is called.

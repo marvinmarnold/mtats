@@ -8,7 +8,7 @@ import MTatsPluginKit
 /// did not start, so a widget that is off, or a display that is asleep, costs nothing.
 public final class AgentsWidget: MTatsWidget {
     public let id = "agents"
-    public let displayName = "Agents"
+    public let displayName = "mAgents"
     public let icon: String? = "terminal"
 
     /// Seconds between two counts of the process table, and between two runs of `claude`.

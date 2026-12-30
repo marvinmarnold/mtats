@@ -5,6 +5,16 @@ import SwiftUI
 import MTatsPluginKit
 import AgentsSettings
 
+/// The plugins that have settings, by their widget's id: each gets a page. A second plugin adds a line here.
+private let pluginPages: [String: (SettingsStore, _ changed: @escaping () -> Void) -> AnyView] = [
+    "agents": { settings, changed in
+        AnyView(Group {
+            Section { AgentsSection(added: settings.isAdded("agents")) { settings.setAdded($0); changed() } }
+            // ---- Further sections of the mAgents page go here ----
+        })
+    }
+]
+
 public struct SettingsView: View {
     @ObservedObject var settings: SettingsStore
     @ObservedObject var loader: PluginLoader
@@ -13,21 +23,22 @@ public struct SettingsView: View {
     var welcome = false
     let onToggle: () -> Void
     var onMove: (String, Int) -> Void = { _, _ in }
-    @State var general = false
+    @State var page = "" // "" is Menu Bar, "general" is General, otherwise a widget's id
 
     private var ordered: [WidgetState] { settings.ordered(store.states) { $0.widget.id } }
 
     public var body: some View {
         VStack(spacing: 0) {
-            Picker("Page", selection: $general) {
-                Text("Menu Bar").tag(false)
-                Text("General").tag(true)
+            Picker("Page", selection: $page) {
+                Text("Menu Bar").tag("")
+                ForEach(ordered.filter { pluginPages[$0.widget.id] != nil }, id: \.widget.id) { Text($0.widget.displayName).tag($0.widget.id) }
+                Text("General").tag("general")
             }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 12)
-            if !general {
+            if page.isEmpty {
                 if welcome { Text("mtats is in your menu bar. Choose what it shows.").padding(.top, 12) }
                 preview.padding(.horizontal, 20).padding(.top, 12)
             }
-            Form { if general { generalPage } else { menuBarPage } }.formStyle(.grouped).controlSize(.small).contentMargins(.vertical, -10, for: .scrollContent).scrollBounceBehavior(.basedOnSize)
+            Form { if page.isEmpty { menuBarPage } else if let plugin = pluginPages[page] { plugin(settings, onToggle) } else { generalPage } }.formStyle(.grouped).controlSize(.small).contentMargins(.vertical, -10, for: .scrollContent).scrollBounceBehavior(.basedOnSize)
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -79,10 +90,8 @@ public struct SettingsView: View {
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
         }
-        let agents = ordered.contains { $0.widget.id == "agents" }
-        if agents || !loader.diagnosticMessages.isEmpty {
+        if !loader.diagnosticMessages.isEmpty {
             Section("Plugins") {
-                if agents { AgentsSection(added: settings.isAdded("agents")) { settings.setAdded($0); onToggle() } }
                 // spec §4.2: a plugin that was skipped has a visible reason.
                 ForEach(loader.diagnosticMessages, id: \.self) { Text($0).font(.subheadline).foregroundStyle(.secondary) }
             }

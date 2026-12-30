@@ -141,10 +141,21 @@ final class WidgetViewsTests: XCTestCase {
         assertHolds(found, ["Text", "Bar", "Graph"])
     }
 
+    func test_settings_aPluginWithSettingsHasItsOwnPage_andItsSettingsAreOnlyThere() {
+        let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), store = WidgetStore(settings: settings)
+        let widget = CountingWidget("agents")
+        _ = store.add(widget)
+        func found(_ page: String) -> [String] {
+            read(SettingsView(settings: settings, loader: PluginLoader(defaults: defaults), store: store, updateControls: nil, onToggle: {}, page: page))
+        }
+        assertHolds(found("agents"), ["mAgents", "Remove mAgents", "Terminal bar and weekly limit", "Set up"])
+        XCTAssertFalse(found("").contains("Terminal bar and weekly limit"))
+    }
+
     func test_settings_generalPage_holdsItsSettings() {
         let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults)
         let found = read(SettingsView(settings: settings, loader: PluginLoader(defaults: defaults), store: WidgetStore(settings: settings),
-                                      updateControls: nil, onToggle: {}, general: true))
+                                      updateControls: nil, onToggle: {}, page: "general"))
         assertHolds(found, ["Launch at login", "Look up public IP", "Quit mtats"])
     }
 
