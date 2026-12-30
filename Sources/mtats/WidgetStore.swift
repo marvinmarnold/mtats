@@ -9,6 +9,8 @@ struct LabelContent: Equatable {
     var look = BarLook.text
     /// What a bar or a graph draws, oldest first, in steps coarse enough that a resting load is not drawn again.
     var loads: [Double] = []
+    /// An agent needs the person: its own colour, apart from a load that is high.
+    var asks = false
 }
 
 /// One widget and what it last handed over. Views read it; only the store writes it. Label and rows are compared
@@ -118,6 +120,7 @@ final class WidgetStore {
     private func relabel(_ state: WidgetState) {
         guard let reading = state.held?.reading else { return }
         var label = LabelContent(lines: reading.lines, severity: reading.severity)
+        label.asks = PanelLayout.attention(reading.rows, severity: .normal) != nil
         let look = settings.look(widgetID: state.widget.id)
         if look != .text, reading.load != nil {
             label.look = look

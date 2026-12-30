@@ -121,7 +121,7 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(reading.lines, [])
         XCTAssertEqual(reading.severity, .normal)
         XCTAssertEqual(reading.rows[0], Row("", "None running · +1 stopped"))
-        XCTAssertEqual(reading.rows[1], Row("", "Stopped, waiting for an answer"))
+        XCTAssertEqual(reading.rows[1], Row("", "Stopped"))
         XCTAssertEqual(reading.rows[2], Row("old", "stopped · Claude Code · fern"))
     }
 

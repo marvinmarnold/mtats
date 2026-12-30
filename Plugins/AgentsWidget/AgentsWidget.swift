@@ -97,7 +97,7 @@ public final class AgentsWidget: MTatsWidget {
         }
         // These wait, but not for the person now: a group of their own, never counted in the bar.
         let stopped = shown.filter { !$0.live }
-        if !stopped.isEmpty { rows.append(Row("", "Stopped, waiting for an answer")) }
+        if !stopped.isEmpty { rows.append(Row("", "Stopped")) }
         rows += stopped.map { a in
             let since = notes[a.id]?.updated?.timeIntervalSince1970 ?? a.started
             let parts = ["stopped", a.toolName, since.map { age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]

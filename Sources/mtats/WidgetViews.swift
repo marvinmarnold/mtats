@@ -4,6 +4,10 @@ import MTatsPluginKit
 import SwiftUI
 
 // Everything the host draws, from plain values, so that a test draws it with no store.
+/// Somebody waits for the person. The system's yellow is too pale to read on a light background.
+extension Color {
+    static let needsYou = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) })
+}
 extension Severity { var color: Color { self == .critical ? .red : self == .warning ? .orange : .primary } }
 
 /// An icon by name: one of the host's own, or a system symbol's. A name that cannot be drawn takes no room.
@@ -48,6 +52,7 @@ struct WidgetLabel: View {
     var name = ""
     var look = BarLook.text
     var loads: [Double] = []
+    var asks = false
     var body: some View {
         let shown = Array(lines.prefix(2))
         HStack(spacing: shown.isEmpty ? 0 : 2) {
@@ -69,7 +74,7 @@ struct WidgetLabel: View {
         }
         .monospacedDigit()
         .font(.system(size: shown.count > 1 ? 9 : 11, weight: .medium))
-        .foregroundStyle(severity.color)
+        .foregroundStyle(asks ? .needsYou : severity.color)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(shown.map { line in
@@ -149,7 +154,7 @@ struct PanelSection: View {
                     Spacer()
                     if let attention {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
-                            .foregroundStyle(attention == "critical" ? Color.red : .orange).accessibilityHidden(true)
+                            .foregroundStyle(attention == "critical" ? Color.red : attention == "needs you" ? .needsYou : .orange).accessibilityHidden(true)
                     }
                     Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityHidden(true)
                 }.font(.headline).contentShape(Rectangle())
@@ -269,10 +274,8 @@ private struct RowLine: View {
 /// The state an agent's row begins with, as a mark whose shape says it without its colour.
 private struct StateMark: View {
     let value: String
-    /// The system's yellow is too pale to read on a light background.
-    private static let yellow = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) })
     var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Self.yellow)
+        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", .needsYou)
             : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
             : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
         Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)

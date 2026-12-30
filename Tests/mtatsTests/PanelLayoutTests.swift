@@ -24,7 +24,7 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertEqual(PanelLayout.parts([head, Row("", "Busiest apps"), app, note, wired]),
                        [.row(head), .row(wired), .heading("Busiest apps"), .row(app), .row(note)])
         let live = Row("a", "idle", link: "mtats://agent/1"), gone = Row("b", "stopped · 2d", link: "mtats://agent/2")
-        XCTAssertEqual(PanelLayout.parts([head, live, Row("", "Stopped, waiting for an answer"), gone]),
+        XCTAssertEqual(PanelLayout.parts([head, live, Row("", "Stopped"), gone]),
                        [.row(head), .row(live), .stopped([gone])])
         XCTAssertEqual(PanelLayout.links([("agents", [live, gone])], folded: [], showsStopped: false), ["mtats://agent/1"])
         XCTAssertEqual(PanelLayout.links([("agents", [live, gone])], folded: [], showsStopped: true), ["mtats://agent/1", "mtats://agent/2"])
