@@ -42,8 +42,9 @@ final class WidgetViewsTests: XCTestCase {
         for (name, runsOut) in [("calm", false), ("tight", true)] {
             try week("3 agents · Claude week 84%", runsOut).write(to: URL(fileURLWithPath: folder + "/week-\(name).png"))
         }
-        try picture(PanelRows(rows: [Row("Claude week", "84%", fraction: 0.84), Row("Resets", "Fri 5:00 PM"), Row("", "At this pace the week runs out before it resets.")]))
-            .write(to: URL(fileURLWithPath: folder + "/week-panel.png"))
+        let rows = [Row("Claude week", "84%", fraction: 0.84), Row("Resets", "Fri 5:00 PM")]
+        try picture(PanelRows(rows: rows)).write(to: URL(fileURLWithPath: folder + "/week-panel-calm.png"))
+        try picture(PanelRows(rows: rows + [Row("", "At this pace the week runs out before it resets.")])).write(to: URL(fileURLWithPath: folder + "/week-panel.png"))
     }
 
     func test_thirdLineAnd65thRow_areNotDrawn() throws {

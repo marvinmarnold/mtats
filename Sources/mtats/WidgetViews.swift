@@ -214,7 +214,7 @@ struct PanelRows: View {
         } else if row.label.isEmpty {
             Text(row.value).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         } else {
-            RowLine(row: row).textSelection(.enabled)
+            RowLine(row: row, tint: row.label == "Claude week" ? (PanelLayout.runsOut(rows) ? .needsYou : .primary) : nil).textSelection(.enabled)
         }
     }
 }
@@ -254,16 +254,18 @@ private struct LoadColumns: View {
 /// A label and its value. A long name is cut in the middle and a long value at its end, with both in full in the tooltip.
 private struct RowLine: View {
     let row: Row
+    /// Instead of the colour that the load alone gives: the week is judged by its pace.
+    var tint: Color?
     var body: some View {
         HStack(spacing: 8) {
             if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 || row.value.count > 6 {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
-                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(tint ?? Severity(fraction: held).color).accessibilityLabel(row.label)
                 }
             } else if let held = row.fraction.map({ min(max($0, 0), 1) }) {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(width: Grid.label, alignment: .leading)
-                ProgressView(value: held).controlSize(.small).frame(height: 14).tint(Severity(fraction: held).color)
+                ProgressView(value: held).controlSize(.small).frame(height: 14).tint(tint ?? Severity(fraction: held).color)
                     .accessibilityLabel(row.label)
                 Text(row.value).lineLimit(1).frame(minWidth: Grid.value, alignment: .trailing)
             } else {

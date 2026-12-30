@@ -123,7 +123,7 @@ final class WidgetStore {
         guard let reading = state.held?.reading else { return }
         var label = LabelContent(lines: reading.lines, severity: reading.severity)
         label.asks = PanelLayout.attention(reading.rows, severity: .normal) != nil
-        label.runsOut = reading.rows.contains { $0.label.isEmpty && $0.value.hasSuffix("runs out before it resets.") }
+        label.runsOut = PanelLayout.runsOut(reading.rows)
         let look = settings.look(widgetID: state.widget.id)
         if look != .text, reading.load != nil {
             label.look = look

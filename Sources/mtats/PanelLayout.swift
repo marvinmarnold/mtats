@@ -84,6 +84,9 @@ enum PanelLayout {
         }
     }
 
+    /// The note of the agents widget that the week will not last. It colours the week's number and its bar.
+    static func runsOut(_ rows: [Row]) -> Bool { rows.contains { $0.label.isEmpty && $0.value.hasSuffix("runs out before it resets.") } }
+
     /// Why a folded section must say something: an agent in it needs the person, or its widget is at a warning level.
     static func attention(_ rows: [Row], severity: Severity) -> String? {
         if rows.contains(where: { $0.link != nil && $0.value.hasPrefix("needs you") }) { return "needs you" }
