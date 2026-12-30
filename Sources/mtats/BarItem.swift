@@ -32,7 +32,7 @@ final class BarItem: NSHostingView<AnyView> {
                 GrowOnly { Observed { WidgetLabel(icon: state.widget.icon, lines: state.label.lines, severity: state.label.severity, name: state.widget.displayName,
                                                look: state.label.look, loads: state.label.loads) } }
             }
-        }.padding(.horizontal, 2)))
+        }))
         item.autosaveName = name
         item.isVisible = true // 0.2 hid items, and macOS kept that under the name
         item.button?.target = panel

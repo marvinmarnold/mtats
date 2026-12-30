@@ -50,16 +50,18 @@ struct WidgetLabel: View {
     var loads: [Double] = []
     var body: some View {
         let shown = Array(lines.prefix(2))
-        HStack(spacing: shown.isEmpty ? 0 : 3) {
+        HStack(spacing: shown.isEmpty ? 0 : 2) {
             if look != .text || !shown.contains(where: { $0.icon != nil }) { WidgetIcon(name: icon) }
             if look != .text {
                 LoadDrawing(look: look, loads: loads)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(shown.indices, id: \.self) { index in
-                        HStack(spacing: 2) {
+                        HStack(spacing: 1) {
                             WidgetIcon(name: shown[index].icon)
-                            Text(shown[index].text).frame(minWidth: shown.count == 1 ? 34 : nil, alignment: .trailing)
+                            // One line holds the room of "100%" and stands in its middle, so that no digit moves what is beside it.
+                            if shown.count == 1 { ZStack { Text("100%").hidden(); Text(shown[index].text.trimmingCharacters(in: .whitespaces)) } }
+                            else { Text(shown[index].text) }
                         }
                     }
                 }
@@ -91,7 +93,7 @@ private struct LoadDrawing: View {
                 context.fill(Path(CGRect(x: x, y: size.height - height, width: width, height: height)), with: .foreground)
             }
         }
-        .frame(width: look == .bar ? 7 : 28, height: 15)
+        .frame(width: look == .bar ? 7 : 24, height: 15)
     }
 }
 
