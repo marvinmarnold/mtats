@@ -36,6 +36,8 @@ for widget in Agents CPU RAM GPU Network Disk Battery; do
   cp -R ".build/plugins/${widget}Widget.bundle" "$APP/Contents/Resources/Plugins/"
 done
 cp "$BIN_DIR/libMTatsPluginKit.dylib" "$APP/Contents/Frameworks/"
+# It names no library by @rpath, and below macOS 26 its build adds a load path into the toolchain.
+Scripts/set-rpaths.sh "$APP/Contents/Frameworks/libMTatsPluginKit.dylib"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 ditto "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
 # mtats is not sandboxed; Sparkle's XPC services exist only for sandboxed hosts (spec spike (b) outcome).
