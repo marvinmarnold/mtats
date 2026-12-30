@@ -27,6 +27,7 @@ final class StatusBarControllerTests: XCTestCase {
         _ = NSApplication.shared
         let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), store = WidgetStore(settings: settings)
         let controller = StatusBarController(settings: settings, loader: PluginLoader(defaults: defaults), store: store)
+        for id in ["a", "b", "c"] { _ = store.add(CountingWidget(id)) }
         controller.openSettings()
         let window = try XCTUnwrap(NSApp.windows.first { $0.title == "mtats Settings" && $0.isVisible })
         defer { window.close() }
