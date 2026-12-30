@@ -114,7 +114,7 @@ final class WidgetViewsTests: XCTestCase {
         }
     }
 
-    func test_settings_holdsTheHelpRowTheLookupWordsAndARefusedBundle_andNoDiagnosticsTab() throws {
+    func test_settings_holdsTheHelpRowAndARefusedBundle_andNoDiagnosticsTab() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let builtIn = root.appendingPathComponent("builtin"), user = root.appendingPathComponent("user")
@@ -122,11 +122,10 @@ final class WidgetViewsTests: XCTestCase {
         try FileManager.default.createDirectory(at: builtIn, withIntermediateDirectories: true)
         let defaults = temporaryDefaults(), loader = PluginLoader(defaults: defaults)
         _ = loader.loadAll(builtInDirectory: builtIn, userDirectory: user, warnBeforeFirstThirdPartyLoad: { _ in false })
-        let view = SettingsView(settings: SettingsStore(defaults: defaults), loader: loader, widgets: [], updateControls: nil, onToggle: {})
+        let view = SettingsView(settings: SettingsStore(defaults: defaults), loader: loader, store: WidgetStore(settings: SettingsStore(defaults: defaults)), updateControls: nil, onToggle: {})
         let found = read(view)
         assertHolds(found, ["Open Menu Bar Settings…", loader.diagnosticMessages[0],
-                            "Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.",
-                            "Asks an outside service when you open any mtats panel, at most once in five minutes, never in Low Power Mode."])
+                            "Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal."])
         XCTAssertFalse(found.contains("Diagnostics"))
     }
 

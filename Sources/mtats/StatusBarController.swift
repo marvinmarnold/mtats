@@ -169,17 +169,21 @@ public final class StatusBarController {
     }
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running.
-    func openSettings() {
+    func openSettings(welcome: Bool = false) {
         if settingsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "mtats Settings"
-            window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, widgets: store.states.map(\.widget),
-                                                                      updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() },
-                                                                      hasLoad: { [store] in store.hasLoad($0) }, onMove: { [weak self] in self?.move($0, by: $1) }))
+            window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, store: store, updateControls: updateControls,
+                                                                      welcome: welcome, onToggle: { [weak self] in self?.applyEnabledState() }, onMove: { [weak self] in self?.move($0, by: $1) }))
             window.isReleasedWhenClosed = false
             window.setContentSize(window.contentView?.fittingSize ?? window.frame.size) // every row, before it is centred
             window.center()
             settingsWindow = window
+            // A closed window holds no view, so no reading is drawn for it.
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                self?.settingsWindow?.contentView = nil
+                self?.settingsWindow = nil
+            }
         }
         // An LSUIElement app is never frontmost, and a plain `activate()` is cooperative: it doesn't
         // take focus from the app you're in, so the window opened *behind* Chrome and looked like
