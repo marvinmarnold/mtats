@@ -10,9 +10,6 @@ export type Session = {
 }
 
 export type Snap = {
-  tick: number
-  /** True while the band was on screen at the last tick: only then are Claude Code's own lines trimmed. */
-  isUp: boolean
   now: number
   id: string
   top: string

@@ -1,27 +1,40 @@
 // SPDX-License-Identifier: MIT
-// The mtats band above the prompt. It reads Claude Code's own list of helpers and the list the mtats
+// The mtats lines under the prompt: the general line in the status line's place, the sessions in the hint
+// line's. It reads Claude Code's own list of helpers and the list the mtats
 // helper writes; it starts no process and makes no request.
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
 import type { Helper, Session, Snap } from '../types'
 
-const EMPTY: Snap = { tick: 0, isUp: false, now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null }
+const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
 const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
 
 const MODES: Record<string, string> = {
-  default: 'ask permissions', plan: 'plan mode', acceptEdits: 'accept edits',
+  default: 'manual mode', plan: 'plan mode', acceptEdits: 'accept edits',
   bypassPermissions: 'bypass permissions', auto: 'auto mode', dontAsk: "don't ask",
+}
+// What Claude Code draws at the left of the hint line in each mode, outside the part a mod may draw. Our lines
+// start that far to the left and cover it, as the general line already names the mode.
+const LABELS: Record<string, string> = {
+  default: '⏸ manual mode on · ', plan: '⏸ plan mode on · ', acceptEdits: '⏵⏵ accept edits on · ',
+  bypassPermissions: '⏵⏵ bypass permissions on · ', auto: '⏵⏵ auto mode on · ', dontAsk: "⏵⏵ don't ask on · ",
 }
 const WORDS = ['needs you', 'working', 'running', 'idle']
 const TOOLS: Record<string, string> = { codex: 'Codex', antigravity: 'Antigravity' }
 const MAX_HELPERS = 5
 
-// What the status line said and whether the band was drawn: render hooks may not write state.
+// What the status line and the hint line said: render hooks may not write state.
 let status = ''
 let tasks = 0
-let drawn = { tick: -1, isUp: false }
+
+// One meaning a colour, as in the app: red is bypass or a limit almost gone, orange a limit on its way, yellow
+// somebody waiting for you, green at work. Only yellow and a red limit are bold. The theme has no orange.
+const ORANGE = '#d9730d'
+type Part = { text: string; color?: string; bold?: boolean; dim?: boolean }
+const level = (percent: number): Omit<Part, 'text'> =>
+  percent >= 90 ? { color: 'error', bold: true } : percent >= 75 ? { color: ORANGE } : {}
 
 const plain = (s: string) => s.replace(/\x1b\]8;[^\x1b]*\x1b\\|\x1b\[[0-9;]*m/g, '')
 const firstLine = (s: string) => plain(s).split('\n')[0] ?? ''
@@ -64,11 +77,11 @@ const table = (columns: Column[], width: number) => {
   const sizes = kept.map(wide)
   sizes[0] = Math.max(8, Math.min(sizes[0]!, width - (total() - sizes[0]!)))
   return (kept[0]?.cells ?? []).map((_, row) =>
-    kept.map((c, i) => cut(c.cells[row]!, sizes[i]!).padEnd(sizes[i]!)).join('  ').trimEnd())
+    kept.map((c, i) => cut(c.cells[row]!, sizes[i]!).padEnd(sizes[i]!) + '  '))
 }
 
 // Reset times go first, then 5h, then effort; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number) => {
+export const topLine = (line: string, mode: string, width: number): Part[] => {
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
@@ -78,8 +91,13 @@ export const topLine = (line: string, mode: string, width: number) => {
   if (!fits()) parts = parts.map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
   if (!fits()) parts = parts.filter(p => !p.startsWith('5h '))
   if (!fits() && at === 1) parts[0] = parts[0]!.replace(/ (low|medium|high|xhigh|max)$/, '')
-  const [before = '', after = ''] = parts.join(' · ').split(label)
-  return { before, label, after }
+  return parts.flatMap((p, i): Part[] => {
+    const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
+    if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
+    const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
+    if (!used) return [...lead, { text: p }]
+    return [...lead, { text: used, ...level(Number(percent)) }, { text: rest, dim: true }]
+  })
 }
 
 const order = (s: Session) => (s.live ? s.state : 9)
@@ -87,7 +105,6 @@ const order = (s: Session) => (s.live ? s.state : 9)
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const tick = async () => {
-      const last = await read($, snap)
       const home = (await $.env.get('HOME')) ?? ''
       let file: any = null
       let config: any = null
@@ -108,8 +125,6 @@ export const register: Register = on => {
           tokens: a.tokenCount,
         }))
       const value: Snap = {
-        tick: last.tick + 1,
-        isUp: drawn.tick === last.tick && drawn.isUp,
         now: await $.clock.now(),
         id: await $.session.id(),
         top: firstLine(status),
@@ -119,51 +134,52 @@ export const register: Register = on => {
       }
       await update($, snap, () => value)
     }
-    drawn = { tick: -1, isUp: false }
     await tick()
-    // The second tick comes early, so that the doubled lines do not stand for five seconds.
-    $.clock.after(1000, tick)
     $.clock.every(5000, tick)
+    try {
+      await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', immediate: true })
+    } catch {} // the name is taken: Show and Hide still take a click
     return next(e)
+  })
+
+  // The keyboard's way to what a click on Show or Hide does.
+  on('command.run', { command: 'mtats' }, async $ => {
+    await update($, isOpen, v => !v)
+    return { text: (await read($, isOpen)) ? 'Other sessions are shown.' : 'Other sessions are hidden.' }
   })
 
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     status = e.props.text ?? ''
-    const { isUp } = await read($, snap)
-    if (!isUp || e.props.isManaged || !isOurs(firstLine(status))) return next(e)
-    const { Box } = $.ui.resolve(e)
-    return <Box />
-  })
-
-  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
-    const parts = e.props.hint.split(' · ')
-    tasks = Number(/(\d+) background tasks?/.exec(e.props.hint)?.[1] ?? 0)
-    const { isUp } = await read($, snap)
-    if (!isUp) return next(e)
-    const kept = parts.filter(p => !/^(\d+ background tasks?|← (\d+ agents?|for agents))$/.test(p))
-    if (kept.length === parts.length) return next(e)
-    return next({ ...e, props: { ...e.props, hint: kept.join(' · ') } })
+    const s = await read($, snap)
+    const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
+    const { Box, Text } = $.ui.resolve(e)
+    const line = status ? firstLine(status) : s.top
+    const top = topLine(line, mode, e.props.columns - 1)
+    const general = (
+      <Text wrap="truncate">
+        {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}
+      </Text>
+    )
+    // Somebody else's status line stays, with the mode under it.
+    if (e.props.isManaged || (line && !isOurs(line))) return <Box flexDirection="column">{await next(e)}{general}</Box>
+    return general
   })
 
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
-    const { isUp, helpers } = await read($, snap)
-    const isListed = helpers.slice(0, MAX_HELPERS).some(a => a.id === e.props.id)
-    if (!isUp || !isListed) return next(e)
+    const { helpers } = await read($, snap)
+    if (!helpers.slice(0, MAX_HELPERS).some(a => a.id === e.props.id)) return next(e)
     return next({ ...e, props: { ...e.props, isHidden: true } })
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
+    tasks = [...e.props.hint.matchAll(/(\d+) (?:background tasks?|shells?|monitors?)\b/g)].reduce((n, m) => n + Number(m[1]), 0)
+    if (e.surface !== 'terminal') return next(e)
     const s = await read($, snap)
     const open = await read($, isOpen)
-    if (e.props.hasSurvey || s.tick === 0) {
-      drawn = { tick: s.tick, isUp: false }
-      return next(e)
-    }
-    const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const width = e.props.bodyColumns
-    const line = status ? firstLine(status) : s.top
-    const top = topLine(line, mode, width - 1)
+    const width = (e.viewport?.columns ?? 80) - 4
+    const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
+    const covered = (LABELS[mode] ?? '').length
 
     const others = (s.sessions ?? []).filter(a => a.id !== s.id).sort((a, b) => order(a) - order(b))
     const live = others.filter(a => a.live)
@@ -193,38 +209,40 @@ export const register: Register = on => {
       helperCount > 0 && `${helperCount} helper${helperCount === 1 ? '' : 's'}`,
       s.tasks > 0 && `${s.tasks} task${s.tasks === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
     const first = waiting[0]
-    let summary = `Other sessions · ${live.length}`
-    if (first) {
-      summary += ` · ${waiting.length} need${waiting.length === 1 ? 's' : ''} you`
-      if (!open) summary += `: ${cut(first.name, Math.max(8, width - summary.length - 16))}, ${since(first)}`
-    }
+    const summary = `Other sessions · ${live.length}`
+    let need = first ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
+    if (first && !open) need += `: ${cut(first.name, Math.max(8, width - summary.length - need.length - 20))}, ${since(first)}`
+    const wordStyle = (a: Session): Omit<Part, 'text'> =>
+      !a.live || a.state > 1 ? { dim: true } : a.state === 0 ? { color: 'warning', bold: true } : { color: 'success' }
 
-    drawn = { tick: s.tick, isUp: !e.props.isCollapsed }
     return (
-      <Box flexDirection="column">
-        <Text wrap="truncate">
-          {top.before}
-          <Text color={mode === 'bypassPermissions' ? 'warning' : undefined}>{top.label}</Text>
-          {top.after}
-        </Text>
-        <Text bold wrap="truncate">{session}</Text>
+      <Box flexDirection="column" marginLeft={-covered}>
+        <Text wrap="truncate">{session.padEnd(covered)}</Text>
         {shown.map((helper, i) => (
           <Box paddingLeft={2} key={helper.id}>
-            <Button key={'helper-' + helper.id} plain label={helperRows[i]!} onPress={async () => { await $.ui.view({ agentId: helper.id }) }} />
+            <Button key={'helper-' + helper.id} plain label={helper.name} onPress={async () => { await $.ui.view({ agentId: helper.id }) }}>
+              <Text wrap="truncate">{helperRows[i]![0]}<Text dimColor>{helperRows[i]!.slice(1).join('')}</Text></Text>
+            </Button>
           </Box>
         ))}
         {s.helpers.length > MAX_HELPERS && <Text dimColor>{`  and ${s.helpers.length - MAX_HELPERS} more`}</Text>}
         {others.length > 0 && (
           <Box gap={2}>
-            <Text wrap="truncate" color={first ? 'warning' : undefined}>{summary}</Text>
-            <Button key="others" hotkey="o" label={open ? 'Hide' : 'Show'} onPress={() => update($, isOpen, v => !v)} />
+            <Text wrap="truncate">{summary}{need ? ' · ' : ''}<Text color="warning" bold>{need}</Text></Text>
+            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={() => update($, isOpen, v => !v)} />
           </Box>
         )}
-        {open && others.map((a, i) => (
-          <Text key={a.id} wrap="truncate" color={a.live && a.state === 0 ? 'warning' : undefined} dimColor={!a.live}>
-            {(a.live && a.state === 0 ? '! ' : '  ') + otherRows[i]}
-          </Text>
-        ))}
+        {open && others.map((a, i) => {
+          const [name, word, ...rest] = otherRows[i]!
+          const style = wordStyle(a)
+          return (
+            <Text key={a.id} wrap="truncate">
+              {'  '}<Text dimColor={!a.live}>{name}</Text>
+              <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text>
+              <Text dimColor>{rest.join('')}</Text>
+            </Text>
+          )
+        })}
       </Box>
     )
   })

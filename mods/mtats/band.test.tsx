@@ -1,13 +1,13 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-const band = (bodyColumns: number, extra: object = {}) => ({
-  plugin: 'mtats',
-  component: 'AbovePrompt' as const,
-  surface: 'terminal' as const,
-  props: {
-    hasSurvey: false, isCollapsed: false, isFocused: false, isWorking: false, maxRows: 40,
-    bodyColumns, scroll: { offset: 0, bodyRows: 39 }, view: {}, ...extra,
-  },
+const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
+  plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
+  viewport: { columns, rows: 40, isFullscreen: true },
+  props: { isDraft: false, isWorking: false, hint: text },
+})
+const line = (text: string | null, columns = 120) => ({
+  plugin: 'mtats', component: 'StatusLine' as const, surface: 'terminal' as const,
+  props: { text, isManaged: false, isWorking: false, maxRows: 5, columns },
 })
 
 const STATUS = 'Opus 5.6 high | context 33% | 5h 20% resets 2h10m | Claude week 82% resets 3d4h\n\u001b[1mAll sessions: 2\u001b[0m'
@@ -23,6 +23,7 @@ function engine(on: any, helpers: number, cache: string | null) {
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME: '/h' })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: { command: 'mtats' } }))
   on('session.id', () => ({ value: 'me' }))
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
@@ -43,10 +44,6 @@ function engine(on: any, helpers: number, cache: string | null) {
     const { Text } = $.ui.resolve(e)
     return <Text>{e.props.hint}</Text>
   })
-  on('ui.render', { component: 'AbovePrompt' }, ($: any, e: any) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine</Text>
-  })
   return clock
 }
 
@@ -57,11 +54,12 @@ for (const width of [60, 100, 200]) {
   test(`draws at ${width} columns`, async ($, on) => {
     engine(on, 3, CACHE)
     await start($)
-    const ui = await $.ui.mount(band(width))
+    const ui = await $.ui.mount(hint(width))
     const seen = await words(ui)
-    expect(seen).toContain('bypass permissions')
+    expect(seen.includes('shift+tab')).toBe(false)
     expect(seen).toContain('This session · This work · 3 helpers')
-    expect(seen).toContain('Other sessions · 2 · 1 needs you')
+    expect(seen).toContain('Other sessions · 2')
+    expect(seen).toContain('1 needs you')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     const open = await words(ui)
@@ -74,7 +72,7 @@ for (const width of [60, 100, 200]) {
 test('no helpers, then eight', async ($, on) => {
   engine(on, 8, CACHE)
   await start($)
-  const ui = await $.ui.mount(band(100))
+  const ui = await $.ui.mount(hint(100))
   expect(await words(ui)).toContain('and 3 more')
   await ui.unmount()
 })
@@ -82,38 +80,44 @@ test('no helpers, then eight', async ($, on) => {
 test('no helpers and no cache', async ($, on) => {
   engine(on, 0, null)
   await start($)
-  const ui = await $.ui.mount(band(100))
+  const ui = await $.ui.mount(hint(100))
   const seen = await words(ui)
   expect(seen).toContain('This session')
   expect(seen.includes('Other sessions')).toBe(false)
   await ui.unmount()
 })
 
-test('a survey keeps the band', async ($, on) => {
-  engine(on, 1, CACHE)
+test('the general line: mode in red, limits by the app\'s steps', async ($, on) => {
+  engine(on, 0, CACHE)
   await start($)
-  const ui = await $.ui.mount(band(100, { hasSurvey: true }))
-  expect(await words(ui)).toContain('engine')
-  await ui.unmount()
+  for (const [week, look] of [[74, null], [75, '#d9730d'], [89, '#d9730d'], [90, 'error']] as const) {
+    const ui = await $.ui.mount(line(STATUS.replace('week 82%', `week ${week}%`)))
+    const seen = await words(ui)
+    expect(seen).toContain('bypass permissions')
+    expect(seen).toContain(`week ${week}%`)
+    expect(seen.split('"error"').length - 1).toBe(look === 'error' ? 2 : 1)
+    expect(seen.includes('#d9730d')).toBe(look === '#d9730d')
+    await ui.unmount()
+  }
 })
 
-const hint = { plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
-  props: { isDraft: false, isWorking: false, hint: '3 background tasks · esc to interrupt · ← 5 agents' } }
-const line = { plugin: 'mtats', component: 'StatusLine' as const, surface: 'terminal' as const,
-  props: { text: STATUS, isManaged: false, isWorking: false, maxRows: 5, columns: 100 } }
+test('somebody else\'s status line stays', async ($, on) => {
+  engine(on, 0, CACHE)
+  await start($)
+  const seen = await words(await $.ui.mount(line('my own line')))
+  expect(seen).toContain('my own line')
+  expect(seen).toContain('bypass permissions')
+})
 
-for (const isCollapsed of [false, true]) {
-  test(`the footer is trimmed only while the band shows (collapsed ${isCollapsed})`, async ($, on) => {
-    const clock = engine(on, 1, CACHE)
-    await start($)
-    const status = await $.ui.mount(line)
-    const ui = await $.ui.mount(band(120, { isCollapsed }))
-    await clock.advance(5000)
-    const under = await $.ui.mount(hint)
-    await clock.advance(5000)
-    expect((await words(ui)).includes('2 tasks')).toBe(true)
-    expect((await words(under)).includes('background')).toBe(isCollapsed)
-    expect((await words(status)).includes('context 33%')).toBe(isCollapsed)
-    expect(await words(ui)).toContain('week 82%')
-  })
-}
+test('background shells are counted, and /mtats opens and closes the list', async ($, on) => {
+  const clock = engine(on, 0, CACHE)
+  await start($)
+  const ui = await $.ui.mount(hint(120))
+  await clock.advance(5000)
+  expect(await words(ui)).toContain('2 tasks')
+  expect((await words(ui)).includes('shop-api')).toBe(false)
+  await $.command.run({ command: 'mtats', args: '' })
+  expect(await words(ui)).toContain('shop-api')
+  await $.command.run({ command: 'mtats', args: '' })
+  expect((await words(ui)).includes('shop-api')).toBe(false)
+})

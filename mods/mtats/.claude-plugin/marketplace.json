@@ -1,5 +1,5 @@
 {
   "name": "mtats",
   "owner": { "name": "mtats" },
-  "plugins": [{ "name": "mtats", "source": "./", "description": "Your agents above the prompt." }]
+  "plugins": [{ "name": "mtats", "source": "./", "description": "Your agents under the prompt." }]
 }
