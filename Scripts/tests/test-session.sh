@@ -22,7 +22,8 @@ mkdir "$T/bin"
 for name in open screencapture caffeinate mdfind log defaults; do
   { echo '#!/bin/sh'; echo "echo \"$name \$*\" >> \"\$CALLS\""; } > "$T/bin/$name"; chmod +x "$T/bin/$name"
 done
-echo 'exec sleep 60' >> "$T/bin/screencapture" # records until it is stopped
+# shellcheck disable=SC2016  # the stand-in expands it
+echo ': > "$CALLS.started.$$"; exec sleep 60' >> "$T/bin/screencapture" # records until it is stopped
 # shellcheck disable=SC2016  # the stand-in expands it
 echo 'cat "$LOG_LINES"' >> "$T/bin/log"
 # Reads files (the app's Info.plist) but no preferences.
@@ -78,9 +79,13 @@ eval "real_$(declare -f helper)"; eval "real_$(declare -f unstoppable)"
 # Control-C from inside a command that hangs: the signal goes to the whole process group, as the key does.
 # shellcheck disable=SC2016  # the inner shell expands it
 hang() { exec /bin/sh -c 'echo $$ > "$0"; kill -INT 0; exec /bin/sleep 15' "$HERE/hanging.pid"; }
-# start_recorder's 3 s are the recorder's time to start: on a loaded runner 0.05 s stopped the stand-in before it
-# had written its call.
-[[ "$CASE" == limit ]] || sleep() { if [[ "$1" == 3 ]]; then command sleep 1; else command sleep 0.05; fi; }
+# start_recorder gives the recorder 3 s to start. Here that is a wait for the stand-in to say that it has: on a loaded
+# runner 0.05 s stopped it before it had written its call.
+[[ "$CASE" == limit ]] || sleep() {
+  local i=0
+  if [[ -n "${RECORDER:-}" ]]; then while [[ ! -e "$CALLS.started.$RECORDER" ]] && (( i++ < 100 )); do command sleep 0.05; done; fi
+  command sleep 0.05
+}
 app_pid() { echo 1; }
 quit_app() { echo "QUIT"; }; start_app() { echo "START"; }; wait_for_app() { :; }
 pgrep() { cat "$HERE/settings.pid" 2>/dev/null; } # System Settings, as far as anything here can tell
