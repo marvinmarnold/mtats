@@ -2,6 +2,7 @@
 import XCTest
 import MTatsPluginKit
 @testable import AgentsCore
+@testable import AgentsWidget
 @testable import mtats_agent
 
 private struct FakeProcesses: ProcessSource {

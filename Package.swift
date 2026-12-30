@@ -40,9 +40,9 @@ let package = Package(
         .target(name: "BatteryWidget", dependencies: ["BatteryCore", kit], path: "Plugins/BatteryWidget", exclude: ["Info.plist"]),
         .target(name: "AgentOpen"),
         .testTarget(name: "AgentOpenTests", dependencies: ["AgentOpen"]),
-        .target(name: "AgentsCore", dependencies: ["AgentOpen", "ProcessCore", kit]),
-        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "mtats-agent"]),
-        .target(name: "AgentsWidget", dependencies: ["AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
+        .target(name: "AgentsCore", dependencies: ["AgentOpen", "ProcessCore"]),
+        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "AgentsWidget", "mtats-agent"]),
+        .target(name: "AgentsWidget", dependencies: ["AgentOpen", "AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
         .binaryTarget(
             name: "Sparkle",
             url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
