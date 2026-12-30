@@ -2,7 +2,7 @@
 
 A small system monitor for your Mac's menu bar.
 
-It shows CPU, memory, GPU and network use. Click an item to see the details.
+It shows CPU, memory, GPU and network use, with history graphs and the busiest apps, and the coding agents running on your Mac. Click an item to see the details, or an agent to bring its terminal tab to the front. Disk and battery readings can be switched on in Settings.
 
 Requires macOS 26 or later, Apple silicon.
 

@@ -9,14 +9,20 @@
     { "id": "plugins", "description": "Third-party plugins, loaded from a folder after mtats has asked you and running with the app's privileges", "release": "0.1.0" },
     { "id": "compact", "description": "A compact layout, with all readings in one menu bar item", "release": "0.1.1" },
     { "id": "fewer-wakeups", "description": "All widgets update together; at the same speed mtats wakes the Mac about a third as often as 0.1.5 did, or less (figures and conditions in docs/budgets.md)", "release": "0.2.0" },
-    { "id": "free-open-source", "description": "The app is free and open source under the MIT licence", "release": "0.1.0" }
+    { "id": "free-open-source", "description": "The app is free and open source under the MIT licence", "release": "0.1.0" },
+    { "id": "agents", "description": "Lists the coding agents running on this Mac, with what each waits for", "release": "0.3.0" },
+    { "id": "agents-open", "description": "A click on an agent in the panel brings its terminal tab to the front", "release": "0.4.0" },
+    { "id": "history", "description": "History graphs for CPU, memory and GPU, kept in memory only", "release": "0.4.0" },
+    { "id": "busy-apps", "description": "The five apps of your own using the most CPU and memory, measured while the panel is open", "release": "0.4.0" },
+    { "id": "disk", "description": "Free disk space, and read and write speeds while the panel is open", "release": "0.4.0" },
+    { "id": "battery", "description": "Battery charge, time left, health and cycle count", "release": "0.4.0" },
+    { "id": "menu-bar-looks", "description": "CPU, memory or GPU as text, a bar or a small graph, in an order you choose", "release": "0.4.0" }
   ],
   "not_shipped": [
     { "id": "limits-claude-code", "tool": "Claude Code", "vendor": "Anthropic", "also": ["Claude"],
       "description": "Shows the session and weekly limits that Claude Code reports on this Mac", "release": null },
     { "id": "limits-codex", "tool": "Codex", "vendor": "OpenAI", "also": ["ChatGPT"],
       "description": "Shows the limits that Codex reports on this Mac", "release": null },
-    { "id": "history", "description": "A panel with the history of a reading", "release": null },
     { "id": "json-widgets", "description": "Widgets described by a JSON file, without code", "release": null },
     { "id": "homebrew", "also": ["Homebrew", "brew install"], "description": "Installation with Homebrew", "release": null }
   ],
