@@ -7,6 +7,10 @@ export type Session = {
   state: number
   live: boolean
   started?: number
+  model?: string
+  tokens?: number
+  /** Signed, so that the app opens it without asking. */
+  link?: string
 }
 
 export type Snap = {

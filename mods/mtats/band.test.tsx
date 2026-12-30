@@ -63,7 +63,7 @@ for (const width of [60, 100, 200]) {
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     const open = await words(ui)
-    expect(open).toContain('stopped')
+    expect(open).toContain('and 1 stopped')
     expect(open).toContain('Codex')
     await ui.unmount()
   })
@@ -114,10 +114,40 @@ test('background shells are counted, and /mtats opens and closes the list', asyn
   await start($)
   const ui = await $.ui.mount(hint(120))
   await clock.advance(5000)
-  expect(await words(ui)).toContain('2 tasks')
+  expect(await words(await $.ui.mount(line(STATUS)))).toContain('2 background tasks')
   expect((await words(ui)).includes('shop-api')).toBe(false)
   await $.command.run({ command: 'mtats', args: '' })
   expect(await words(ui)).toContain('shop-api')
   await $.command.run({ command: 'mtats', args: '' })
   expect((await words(ui)).includes('shop-api')).toBe(false)
+})
+
+test('a click on a session opens its signed link, and one on a stopped session does nothing', async ($, on) => {
+  engine(on, 0, CACHE.replace('"id":"b"', '"id":"b","link":"mtats://agent/b?k=1","model":"Opus 5.6","tokens":120000'))
+  const ran: unknown[] = []
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  const ui = await $.ui.mount(hint(120))
+  await ui.press({ key: 'others' })
+  expect(await words(ui)).toContain('Opus 5.6')
+  expect(await words(ui)).toContain('120k')
+  expect((await words(ui)).includes('old job')).toBe(false)
+  await ui.press({ key: 'open-b' })
+  expect(JSON.stringify(ran)).toBe('[["/usr/bin/open","mtats://agent/b?k=1"]]')
+})
+
+test('a short window lists what fits and counts the rest', async ($, on) => {
+  const many = JSON.stringify({ agents: Array.from({ length: 12 }, (_, i) => (
+    { id: 's' + i, name: 'Session ' + i, tool: 'claude', state: 1, live: true, started: 1 })) })
+  engine(on, 0, many)
+  await start($)
+  const ui = await $.ui.mount({ ...hint(120), viewport: { columns: 120, rows: 26, isFullscreen: true } })
+  await ui.press({ key: 'others' })
+  const seen = await words(ui)
+  expect(seen).toContain('Session 3')
+  expect(seen.includes('Session 4')).toBe(false)
+  expect(seen).toContain('and 8 more')
 })
