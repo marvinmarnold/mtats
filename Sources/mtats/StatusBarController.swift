@@ -28,7 +28,7 @@ public final class StatusBarController {
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
             (selection.link, selection.showsStopped) = (nil, false)
-            store.panel(isOpen: $0)
+            store.panel(isOpen: $0, only: selection.only)
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0) }
@@ -126,18 +126,20 @@ public final class StatusBarController {
 
     // MARK: - What the panel and Settings show
 
-    /// Before the panel of a pressed item is made: what is folded, and where it starts.
+    private var inPanel: [WidgetState] { shown.filter { selection.only.contains($0.widget.id) } }
+
+    /// Before the panel of a pressed item is made: what it shows and what is folded. A widget alone is unfolded.
     private func openAt(_ button: NSStatusBarButton) {
         let name = items.first { $0.value.item.button === button }?.key
-        let opening = PanelLayout.opening(item: asked.first { $0.name == name }?.ids ?? [], all: shown.map(\.widget.id))
+        let ids = asked.first { $0.name == name }?.ids ?? []
+        selection.only = Set(ids)
         selection.folded = settings.foldedSections
-        selection.start = opening.at
-        if let unfold = opening.unfold, selection.folded.contains(unfold) { selection.toggle(unfold) }
+        if ids.count == 1, selection.folded.contains(ids[0]) { selection.toggle(ids[0]) }
     }
 
     /// Down and up choose among the rows that open something; Return and Enter press the chosen one.
     private func key(_ code: UInt16) -> Bool {
-        let links = PanelLayout.links(shown.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
+        let links = PanelLayout.links(inPanel.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
         switch code {
         case 125, 126: selection.link = PanelSelection.step(links, from: selection.link, by: code == 125 ? 1 : -1)
         case 36, 76:
@@ -154,7 +156,7 @@ public final class StatusBarController {
         return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
                                   selection: selection) {
-            ForEach(self.shown, id: \.widget.id) { state in
+            ForEach(self.inPanel, id: \.widget.id) { state in
                 // Only a press on a row of the built-in agents widget counts as the person's own.
                 let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }

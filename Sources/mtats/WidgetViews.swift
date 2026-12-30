@@ -113,8 +113,6 @@ struct PanelFrame<Content: View>: View {
                 // The first section's divider is moved out of sight.
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
-                    // After the first layout: before it there is nothing to scroll to.
-                    .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
             }
             Divider()
             HStack {

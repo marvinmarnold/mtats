@@ -115,7 +115,7 @@ public enum AgentList {
 }
 
 public enum Subtasks {
-    /// The descriptions of the subtasks running now: not finished, and written to in the last 30 minutes.
+    /// Role and "task" of each subtask running now: not finished, and written to in the last 30 minutes.
     public static func running(in folder: URL, now: Date) -> [String] {
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
@@ -127,9 +127,10 @@ public enum Subtasks {
             guard let last, now.timeIntervalSince(last) < 1800,
                   let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
                   let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  j["finished"] as? Bool != true,
-                  let what = j["description"] as? String ?? j["agentType"] as? String else { return nil }
-            return what
+                  j["finished"] as? Bool != true else { return nil }
+            let task = (j["description"] as? String).map { "\"\($0)\"" }
+            let what = [j["agentType"] as? String, task].compactMap { $0 }.joined(separator: " ")
+            return what.isEmpty ? nil : what
         }
     }
 

@@ -31,13 +31,6 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertEqual(PanelLayout.links([("agents", [live])], folded: ["agents"], showsStopped: true), [])
     }
 
-    func test_opening_isAtTheItemsOwnWidget_orAtTheFirstForTheOneItem() {
-        XCTAssertEqual(PanelLayout.opening(item: ["ram"], all: ["cpu", "ram"]).at, "ram")
-        XCTAssertEqual(PanelLayout.opening(item: ["ram"], all: ["cpu", "ram"]).unfold, "ram")
-        XCTAssertEqual(PanelLayout.opening(item: ["cpu", "ram"], all: ["cpu", "ram"]).at, "cpu")
-        XCTAssertNil(PanelLayout.opening(item: ["cpu", "ram"], all: ["cpu", "ram"]).unfold)
-    }
-
     func test_aFoldedSection_saysThatAnAgentNeedsThePerson_orThatItWarns() {
         let waiting = Row("a", "needs you: input needed", link: "mtats://agent/1")
         XCTAssertEqual(PanelLayout.attention([waiting], severity: .normal), "needs you")

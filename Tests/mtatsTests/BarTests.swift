@@ -44,12 +44,14 @@ final class PanelPressTests: XCTestCase {
     }
 
     func test_answer() {
-        XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: nil, now: 1000), .open, "never closed")
-        XCTAssertEqual(PanelPress.answer(isOpen: true, closedAt: nil, now: 1000), .close)
-        XCTAssertEqual(PanelPress.answer(isOpen: true, closedAt: 1000, now: 1000), .close)
-        XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.005), .nothing, "this press closed it")
-        XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.25), .open)
-        XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.3), .open, "the fading may still run")
+        XCTAssertEqual(PanelPress.answer(isOpen: false, sameItem: true, closedAt: nil, now: 1000), .open, "never closed")
+        XCTAssertEqual(PanelPress.answer(isOpen: true, sameItem: true, closedAt: nil, now: 1000), .close)
+        XCTAssertEqual(PanelPress.answer(isOpen: true, sameItem: true, closedAt: 1000, now: 1000), .close)
+        XCTAssertEqual(PanelPress.answer(isOpen: false, sameItem: true, closedAt: 1000, now: 1000.005), .nothing, "this press closed it")
+        XCTAssertEqual(PanelPress.answer(isOpen: false, sameItem: true, closedAt: 1000, now: 1000.25), .open)
+        XCTAssertEqual(PanelPress.answer(isOpen: false, sameItem: true, closedAt: 1000, now: 1000.3), .open, "the fading may still run")
+        XCTAssertEqual(PanelPress.answer(isOpen: true, sameItem: false, closedAt: nil, now: 1000), .open, "another item switches")
+        XCTAssertEqual(PanelPress.answer(isOpen: false, sameItem: false, closedAt: 1000, now: 1000.005), .open, "its press closed the other's")
     }
 }
 

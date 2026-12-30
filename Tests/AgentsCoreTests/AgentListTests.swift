@@ -73,13 +73,13 @@ final class AgentListTests: XCTestCase {
                               now: Date(timeIntervalSince1970: 0))[0]
         let rows = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows
         XCTAssertEqual(rows[0].value, "3 agents (2 Claude Code, 1 Codex) · 1 needs you · +2 stopped")
-        XCTAssertTrue(strip.hasPrefix("2 Claude Code, 1 Codex · 1 needs you  "), strip)
-        XCTAssertTrue(strip.hasSuffix("  +2 stopped"), strip)
+        XCTAssertTrue(strip.hasPrefix("All sessions: 3 (2 Claude Code, 1 Codex) · 1 needs you: "), strip)
+        XCTAssertTrue(strip.hasSuffix(" · 2 stopped jobs"), strip)
         let live = agents.filter(\.live).map(\.name)
         XCTAssertEqual(live, ["tide", "moth", "kite"])
         XCTAssertEqual(rows.dropFirst().prefix(3).map(\.label), live)
         let places = live.compactMap { strip.range(of: $0)?.lowerBound }
-        XCTAssertEqual(places.count, 3)
+        XCTAssertEqual(places.count, 2)  // the idle one is only counted
         XCTAssertEqual(places, places.sorted())
     }
 
