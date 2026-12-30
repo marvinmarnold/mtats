@@ -41,7 +41,7 @@ const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({
 const trace = 'M-30 210H120L160 176 205 214 262 120 312 208H470L512 160 556 210H700L742 184 780 210H905L945 66 1043 180 1141 66 1181 210H1290';
 // The macOS of the Mac the wakeups were measured on, not the minimum (docs/budgets.md).
 const measuredOn = '26.6.2';
-const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU and network on Apple silicon Macs.';
+const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, network and your coding agents on Apple silicon Macs.';
 ---
 <html lang="en">
   <head>
@@ -74,7 +74,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
       <div class="intro">
         <div class="pitch">
           <h1>A small system monitor for your Mac's menu bar</h1>
-          <p class="lede">A free, open-source monitor for CPU, memory, GPU and network, for Apple silicon Macs running macOS {minOS} or later.</p>
+          <p class="lede">A free, open-source monitor for CPU, memory, GPU, network and your coding agents, for Apple silicon Macs running macOS {minOS} or later.</p>
           <section id="download" aria-labelledby="download-h">
             <h2 id="download-h" class="visually-hidden">Download</h2>
             {latest ? (
@@ -112,11 +112,15 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
         <h2 id="reads-h">What it reads</h2>
         <table>
           <tbody>
-            <tr><th scope="row">CPU</th><td>In total and for each core</td></tr>
-            <tr><th scope="row">Memory</th><td>Wired, active, inactive, compressed and free</td></tr>
+            <tr><th scope="row">CPU</th><td>In total and for each core, the thermal state, the load, the uptime and the five busiest apps</td></tr>
+            <tr><th scope="row">Memory</th><td>Wired, active, inactive, compressed and free, memory pressure, swap, cached files and the five apps using the most</td></tr>
             <tr><th scope="row">GPU</th><td>How busy it is</td></tr>
             <tr><th scope="row">Network</th><td>Download and upload rates, in total and for each interface, and your local IP address. The public one too, if you turn that lookup on</td></tr>
-            <tr><th scope="row">Layout</th><td>A menu bar item for each reading, or a compact layout with all readings in one</td></tr>
+            <tr><th scope="row">Disk</th><td>Free space, and read and write speeds while the panel is open. Off until you switch it on in Settings</td></tr>
+            <tr><th scope="row">Battery</th><td>Charge, time left, health and cycle count, on a Mac with a battery. Off until you switch it on in Settings</td></tr>
+            <tr><th scope="row">Agents</th><td>Your coding agents: what each waits for and for how long. Click one to bring its terminal tab to the front</td></tr>
+            <tr><th scope="row">History</th><td>Graphs for CPU, memory and GPU, kept in memory only</td></tr>
+            <tr><th scope="row">Layout</th><td>A menu bar item for each reading, or a compact layout with all readings in one. CPU, memory and GPU as text, a bar or a small graph</td></tr>
           </tbody>
         </table>
       </section>
@@ -143,12 +147,12 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU a
       </section>
       <section id="privacy" aria-labelledby="privacy-h">
         <h2 id="privacy-h">Privacy</h2>
-        <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac.</p>
+        <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac. The lists of busy apps and coding agents are read on your Mac and sent nowhere.</p>
         <p>Like most websites, mtats.app's host keeps request logs (including IP address, time, path, and app or browser version) for 30 days; we keep only weekly totals.</p>
       </section>
       <section id="open" aria-labelledby="open-h">
         <h2 id="open-h">Every widget is a plugin</h2>
-        <p>mtats is MIT-licensed. Every widget, including the four built in, is a plugin loaded through the same mechanism, so you can write your own. Plugins run with the app's privileges; mtats asks before it loads a third-party plugin that is new to it.</p>
+        <p>mtats is MIT-licensed. Every widget, including the built-in ones, is a plugin loaded through the same mechanism, so you can write your own. Plugins run with the app's privileges; mtats asks before it loads a third-party plugin that is new to it.</p>
         <p class="links"><a class="tap" href={repo}>Read the source on GitHub</a><a class="tap" href={licenseURL}>Read the MIT licence</a></p>
       </section>
       <section id="install" aria-labelledby="install-h">
