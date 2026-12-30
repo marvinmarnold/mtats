@@ -25,9 +25,9 @@ public struct SettingsView: View {
             }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 12)
             if !general {
                 if welcome { Text("mtats is in your menu bar. Choose what it shows.").padding(.top, 12) }
-                preview.padding([.horizontal, .top], 20)
+                preview.padding(.horizontal, 20).padding(.top, 12)
             }
-            Form { if general { generalPage } else { menuBarPage } }.formStyle(.grouped).scrollBounceBehavior(.basedOnSize)
+            Form { if general { generalPage } else { menuBarPage } }.formStyle(.grouped).controlSize(.small).contentMargins(.vertical, -10, for: .scrollContent).scrollBounceBehavior(.basedOnSize)
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -170,7 +170,7 @@ private struct WidgetRow: View {
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             Toggle(name, isOn: $on).toggleStyle(.switch).labelsHidden()
-        }.frame(minHeight: 24) // the same with and without the look
+        }.frame(height: 20).padding(.vertical, -4) // the same with and without the look; the first page stays within 700
     }
 }
 
