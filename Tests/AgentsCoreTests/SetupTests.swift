@@ -71,6 +71,36 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), "{ // mine")
     }
 
+    func testEveryStatus() throws {
+        let gone = Setup.Target(tool: "antigravity", settings: folder.appendingPathComponent("no/settings.json"), refresh: nil)
+        XCTAssertEqual(setup.status(gone), "absent")
+        XCTAssertEqual(setup.status(claude), "off")
+        try write("{ // mine")
+        XCTAssertTrue(setup.status(claude).hasPrefix("error "))
+        try write("{}")
+        _ = try setup.install(claude, binary: "/m", wrap: false, apply: true)
+        XCTAssertEqual(setup.status(claude), "on")
+        try write(#"{"statusLine":{"command":"other"}}"#)
+        XCTAssertEqual(setup.status(claude), "changed")
+    }
+
+    func testASaveThatFailsLeavesNoRecord() throws {
+        let locked = folder.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        let t = Setup.Target(tool: "claude", settings: locked.appendingPathComponent("settings.json"), refresh: 5)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+        XCTAssertThrowsError(try setup.install(t, binary: "/m", wrap: false, apply: true))
+        XCTAssertEqual(setup.status(t), "off")
+    }
+
+    func testARecordThatFailsPutsTheSettingsBack() throws {
+        try write("{}")
+        try Data().write(to: folder.appendingPathComponent("state"))
+        XCTAssertThrowsError(try setup.install(claude, binary: "/m", wrap: false, apply: true))
+        XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), "{}")
+    }
+
     func testAChangeMadeAfterSetupIsNotUndone() throws {
         try write("{}")
         _ = try setup.install(claude, binary: "/m", wrap: false, apply: true)

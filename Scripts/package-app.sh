@@ -30,6 +30,11 @@ HOST="$APP/Contents/MacOS/mtats"
 cp "$BIN_DIR/mtats" "$HOST"
 Scripts/set-rpaths.sh "$HOST" "@executable_path/../Frameworks"
 
+# The helper that Set up copies out. It loads nothing of ours, so it gets no load path at all.
+mkdir -p "$APP/Contents/Helpers"
+cp "$BIN_DIR/mtats-agent" "$APP/Contents/Helpers/mtats-agent"
+Scripts/set-rpaths.sh "$APP/Contents/Helpers/mtats-agent"
+
 Scripts/render-info-plist.sh "$APP/Contents/Info.plist" "$CONFIG"
 
 for widget in Agents CPU RAM GPU Network Disk Battery; do

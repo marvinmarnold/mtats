@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // mtats-agent bar [--wrap '<command>']                      the terminal bar, for Claude Code and Antigravity
 // mtats-agent setup [--yes] [--wrap] | setup --undo        points their status lines at it, and back
+// mtats-agent setup --status | --copy                    how things stand, and a newer copy over the installed one
 // mtats-agent statusline ['<your status line command>']   keeps this session's numbers, then runs yours unchanged
 // mtats-agent watch [interval s] [seconds]                live sessions and their load
 // mtats-agent receipt                                     one receipt for each session seen
@@ -147,13 +148,13 @@ func refresh() {
 /// Copies the helper where no build or clean-up removes it, and sets or restores the status lines.
 func setup() {
     let options = Set(arguments.dropFirst())
-    guard options.isSubset(of: ["--yes", "--undo", "--wrap"]) else { return usage() }
-    var targets = [Setup.Target(tool: "claude", settings: claudeFolder.appendingPathComponent("settings.json"), refresh: 5)]
-    let agy = URL(fileURLWithPath: home + "/.gemini/antigravity-cli")
-    if FileManager.default.fileExists(atPath: agy.path) {
-        targets.append(Setup.Target(tool: "antigravity", settings: agy.appendingPathComponent("settings.json"), refresh: nil))
-    }
+    guard options.isSubset(of: ["--yes", "--undo", "--wrap", "--status", "--copy"]) else { return usage() }
+    let agy = home + "/.gemini/antigravity-cli"
+    let targets = [Setup.Target(tool: "claude", settings: claudeFolder.appendingPathComponent("settings.json"), refresh: 5),
+                   Setup.Target(tool: "antigravity", settings: URL(fileURLWithPath: agy + "/settings.json"), refresh: nil)]
     let setup = Setup(state: store.folder)
+    if options.contains("--status") { return targets.forEach { print("\($0.tool) \(setup.status($0))") } }
+    let present = targets.filter { setup.status($0) != "absent" }
     let installed = store.folder.deletingLastPathComponent().appendingPathComponent("bin/mtats-agent")
     let apply = options.contains("--yes")
     do {
@@ -161,24 +162,16 @@ func setup() {
             for t in targets { print(try setup.undo(t)) }
             return
         }
+        if options.contains("--copy") {
+            if FileManager.default.fileExists(atPath: installed.path) { try copyHelper(to: installed) }
+            return
+        }
+        if present.isEmpty { throw Setup.Failure(description: "Claude Code was not found") }
         if let me = Bundle.main.executablePath, me != installed.path {
             print("helper: \(me) -> \(installed.path)")
-            if apply {
-                try FileManager.default.createDirectory(at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
-                // The helper loads the kit's library from its own folder, so the two go together. Both are copied
-                // before either takes its place, so a full disk leaves the former pair.
-                let built = URL(fileURLWithPath: me).resolvingSymlinksInPath()
-                let kit = "libMTatsPluginKit.dylib", folder = installed.deletingLastPathComponent()
-                let files = [(built.deletingLastPathComponent().appendingPathComponent(kit), folder.appendingPathComponent(kit)),
-                             (built, installed)].map { ($0.0, $0.1, $0.1.appendingPathExtension("new\(getpid())")) }
-                defer { for (_, _, next) in files { try? FileManager.default.removeItem(at: next) } }
-                for (from, _, next) in files { try FileManager.default.copyItem(at: from, to: next) }
-                for (_, to, next) in files {
-                    guard rename(next.path, to.path) == 0 else { throw Setup.Failure(description: "could not install the helper") }
-                }
-            }
+            if apply { try copyHelper(to: installed) }
         }
-        for t in targets { print(try setup.install(t, binary: installed.path, wrap: options.contains("--wrap"), apply: apply)) }
+        for t in present { print(try setup.install(t, binary: installed.path, wrap: options.contains("--wrap"), apply: apply)) }
         if !apply { print("Nothing changed. Run `mtats-agent setup --yes` to do it.") }
     } catch {
         FileHandle.standardError.write(Data("\(error)\n".utf8))
@@ -186,9 +179,20 @@ func setup() {
     }
 }
 
+/// The bytes are written, not the file copied, so that no quarantine flag travels with them.
+func copyHelper(to installed: URL) throws {
+    guard let me = Bundle.main.executablePath, me != installed.path else { return }
+    let bytes = try Data(contentsOf: URL(fileURLWithPath: me).resolvingSymlinksInPath())
+    try FileManager.default.createDirectory(at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let next = installed.appendingPathExtension("new\(getpid())")
+    defer { try? FileManager.default.removeItem(at: next) }
+    guard FileManager.default.createFile(atPath: next.path, contents: bytes, attributes: [.posixPermissions: 0o755]),
+          rename(next.path, installed.path) == 0 else { throw Setup.Failure(description: "could not install the helper") }
+}
+
 func usage() {
     FileHandle.standardError.write(Data(
-        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | watch [interval] [seconds] | receipt | term\n".utf8))
+        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | --status | --copy | watch [interval] [seconds] | receipt | term\n".utf8))
     exit(64)
 }
 

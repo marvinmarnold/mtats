@@ -3,6 +3,7 @@
 import AppKit
 import Foundation
 import Sparkle
+import AgentsSettings
 
 /// Scripts/smoke-test.sh runs a copy of the app that has an identifier, and so preferences, of its own.
 /// The flag must never run on the preferences of the real app, whoever passes it.
@@ -63,6 +64,7 @@ let updateControls = updaterController.map { UpdateControls(updater: $0.updater,
 let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
 statusBar.present(widgets: widgets)
+AgentHelper.updateInstalledCopy()
 
 /// Opening mtats again (Spotlight, Finder, Dock-less relaunch) opens Settings, so Settings stays
 /// reachable even when macOS hides every status item behind the notch.

@@ -89,7 +89,7 @@ done
 
 # The agents plugin has a number of its own and adds nothing to the app's count.
 number 1900
-mkdir -p Sources/AgentsCore Plugins/AgentsWidget; seq 700 >Sources/AgentsCore/A.swift; seq 50 >Plugins/AgentsWidget/Info.plist
+mkdir -p Sources/AgentsCore Sources/AgentsSettings Plugins/AgentsWidget; seq 600 >Sources/AgentsCore/A.swift; seq 100 >Sources/AgentsSettings/B.swift; seq 50 >Plugins/AgentsWidget/Info.plist
 echo 750 >Scripts/line-ceiling-agents.txt
 passes "agents plugin: 750 lines, ceiling 750, room 0"
 echo more >>Sources/AgentsCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-agents.txt"

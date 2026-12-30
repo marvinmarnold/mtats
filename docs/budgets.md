@@ -31,6 +31,7 @@ Both are the figures that were in force for the exit reading of phase 2, set on 
 | 17 | Sensors and Bluetooth, later | 5 s or slower; only while its panel is open unless pinned; plus 1 ms/s when pinned | |
 | 18 | Third-party plugins | The same cadence classes; the app times each sample: over 5 ms is logged, over 50 ms three times running suspends the widget | A plugin runs in the app's process and spends its budget |
 | 19 | The local gate | A full local gate holds the build machine for under 180 s; the probe runs in CI | A slow gate gets skipped |
+| 20 | The terminal bar, only after Set up in Settings | One helper run per open Claude Code session every 5 s, and one shared rebuild of the list at most every 5 s, which runs `claude agents --json`. At most 20 ms/s of CPU with three sessions, otherwise the list is rebuilt every 15 s. Not yet measured. Row 11 is not true of the bar | About 16 ms/s while a bar is on screen is expected, from the 0.08 s of a call in row 10 |
 
 ## The probe
 

@@ -41,14 +41,15 @@ let package = Package(
         .target(name: "AgentOpen"),
         .testTarget(name: "AgentOpenTests", dependencies: ["AgentOpen"]),
         .target(name: "AgentsCore", dependencies: ["AgentOpen", "ProcessCore"]),
-        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "AgentsWidget", "mtats-agent"]),
+        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "AgentsSettings", "AgentsWidget", "mtats-agent"]),
         .target(name: "AgentsWidget", dependencies: ["AgentOpen", "AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
+        .target(name: "AgentsSettings"),
         .binaryTarget(
             name: "Sparkle",
             url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
             checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
         ),
-        .executableTarget(name: "mtats", dependencies: ["AgentOpen", kit, "Sparkle"]),
+        .executableTarget(name: "mtats", dependencies: ["AgentOpen", "AgentsSettings", kit, "Sparkle"]),
         .executableTarget(name: "mtats-agent", dependencies: ["AgentOpen", "AgentsCore"], path: "Tools/mtats-agent"),
         .testTarget(name: "mtatsTests", dependencies: ["mtats", "CPUCore", "RAMCore", "GPUCore", "NetworkCore", kit, "Sparkle"]),
     ]

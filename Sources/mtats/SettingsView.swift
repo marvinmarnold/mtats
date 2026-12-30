@@ -3,6 +3,7 @@
 import AppKit
 import SwiftUI
 import MTatsPluginKit
+import AgentsSettings
 
 public struct SettingsView: View {
     @ObservedObject var settings: SettingsStore
@@ -40,6 +41,7 @@ public struct SettingsView: View {
                     }
                 }.frame(height: 22)
             }
+            AgentsSection()
             Picker("Refresh every", selection: Binding(
                 get: { settings.refreshInterval },
                 set: { settings.refreshInterval = $0; onToggle() }

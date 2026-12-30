@@ -31,16 +31,20 @@ for arch in $HOST_ARCHS; do
   [[ "$RPATHS" == "@executable_path/../Frameworks" ]] || fail "Host rpaths must be exactly @executable_path/../Frameworks, got: $RPATHS"
   shares_kit "$HOST" "$arch" || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
 done
-# Ours, not Sparkle's: the Host, the kit and the seven widgets.
-OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
+# Ours, not Sparkle's: the Host, the kit, the helper and the seven widgets.
+HELPER="$APP/Contents/Helpers/mtats-agent"
+[[ -x "$HELPER" ]] || fail "mtats-agent not in Contents/Helpers"
+HELPER_LIBS=$(otool -arch all -L "$HELPER") || fail "otool cannot read the libraries of $HELPER"
+grep -q '^[[:space:]]*@' <<<"$HELPER_LIBS" && fail "the helper must load nothing by an @ path: $HELPER_LIBS"
+OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" "$HELPER")
 for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   OURS+=("$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 done
-(( ${#OURS[@]} == 9 )) || fail "expected nine binaries of our own (the Host, the kit, seven widgets), found ${#OURS[@]}"
+(( ${#OURS[@]} == 10 )) || fail "expected ten binaries of our own (the Host, the kit, the helper, seven widgets), found ${#OURS[@]}"
 STAMPS=(); if (( RELEASE )); then STAMPS=(--release); fi
 Scripts/check-min-macos.sh ${STAMPS[@]+"${STAMPS[@]}"} "${OURS[@]}" \
   || fail "a binary is not built as Scripts/min-macos.txt, Scripts/linker-version.txt and ADR-0003 state"
-# No load path into a build or toolchain folder, in any of the nine.
+# No load path into a build or toolchain folder, in any of the ten.
 for bin in "${OURS[@]}"; do
   for arch in $(archs "$bin"); do
     # Read first, filtered after: a filter that finds nothing may end in failure, a failed otool may not.

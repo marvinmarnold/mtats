@@ -40,6 +40,24 @@ public struct Setup {
         return j
     }
 
+    /// `absent`, `off`, `on`, `changed` (the command is no longer ours) or `error` with why.
+    public func status(_ t: Target) -> String {
+        guard FileManager.default.fileExists(atPath: t.settings.deletingLastPathComponent().path) else { return "absent" }
+        do {
+            let line = try load(t)["statusLine"] as? [String: Any]
+            guard let before = former(t) else { return "off" }
+            return line?["command"] as? String == before.ours ? "on" : "changed"
+        } catch {
+            return "error \(error)"
+        }
+    }
+
+    private func record(_ f: Former, _ t: Target) throws {
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(f).write(to: formerFile(t), options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: formerFile(t).path)
+    }
+
     private func save(_ j: [String: Any], _ t: Target) throws {
         // A linked file is written where it lives, so the link stays a link.
         let real = t.settings.resolvingSymlinksInPath()
@@ -80,12 +98,19 @@ public struct Setup {
             }
             report += "\n  backup: \(backup)"
         }
-        writePrivate(try JSONEncoder().encode(saved), to: formerFile(t))
         if line["type"] == nil { line["type"] = "command" }
         line["command"] = command
         if let r = t.refresh { line["refreshInterval"] = r }
         j["statusLine"] = line
+        // The settings first: a save that fails leaves no record of a setup that never happened.
+        let real = t.settings.resolvingSymlinksInPath(), bytes = try? Data(contentsOf: real)
         try save(j, t)
+        do {
+            try record(saved, t)
+        } catch {
+            if let bytes { try bytes.write(to: real) } else { try FileManager.default.removeItem(at: real) }
+            throw Failure(description: "could not keep the former status line in \(state.path); nothing changed")
+        }
         return report + "\n  done"
     }
 
