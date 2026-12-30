@@ -19,7 +19,16 @@ public final class SettingsStore: ObservableObject {
 
     public func setEnabled(_ enabled: Bool, widgetID: String) {
         objectWillChange.send()
+        if widgetID == "agents", isAdded(widgetID) { defaults.set(true, forKey: "agentsAdded") }
         defaults.set(enabled, forKey: "widget.\(widgetID).enabled")
+    }
+
+    /// Agents is in the list only once it was added; switching it off leaves it there.
+    func isAdded(_ id: String) -> Bool { id != "agents" || defaults.object(forKey: "agentsAdded") as? Bool ?? isEnabled(widgetID: id) }
+
+    func setAdded(_ added: Bool) {
+        defaults.set(added, forKey: "agentsAdded")
+        setEnabled(added, widgetID: "agents")
     }
 
     /// Agents was on by default until it became a plugin to add: an install from before keeps it. Asked once.

@@ -32,6 +32,22 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertFalse(off.isEnabled(widgetID: "agents"))
     }
 
+    func test_agentsAddedIsNotTheSameAsSwitchedOn() {
+        let store = SettingsStore(defaults: temporaryDefaults())
+        XCTAssertFalse(store.isAdded("agents"))
+        store.setAdded(true)
+        XCTAssertTrue(store.isAdded("agents") && store.isEnabled(widgetID: "agents"))
+        store.setEnabled(false, widgetID: "agents")
+        XCTAssertTrue(store.isAdded("agents"))
+        XCTAssertFalse(store.isEnabled(widgetID: "agents"))
+        store.setAdded(false)
+        XCTAssertFalse(store.isAdded("agents") || store.isEnabled(widgetID: "agents"))
+        let old = SettingsStore(defaults: temporaryDefaults())
+        old.keepAgents(isNewInstall: false)
+        old.setEnabled(false, widgetID: "agents")
+        XCTAssertTrue(old.isAdded("agents"))
+    }
+
     // The key hangs on the widget's id, which stays `ram` whatever the widget is called.
     func test_storedRamSwitch_stillApplies() {
         for stored in [false, true] {

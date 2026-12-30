@@ -125,8 +125,27 @@ final class WidgetViewsTests: XCTestCase {
         let view = SettingsView(settings: SettingsStore(defaults: defaults), loader: loader, store: WidgetStore(settings: SettingsStore(defaults: defaults)), updateControls: nil, onToggle: {})
         let found = read(view)
         assertHolds(found, ["Open Menu Bar Settings…", loader.diagnosticMessages[0],
-                            "Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal."])
+                            "Nothing in the menu bar?", "macOS may be hiding mtats, or the app that first started it, such as Terminal."])
         XCTAssertFalse(found.contains("Diagnostics"))
+    }
+
+    /// The CI look clicks the first element that reads a widget's name, and expects the widget to switch.
+    func test_settings_theFirstElementThatReadsAWidgetsNameIsItsSwitch() {
+        let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), store = WidgetStore(settings: settings)
+        let widget = CountingWidget("GPU")
+        widget.next = Reading(lines: [Line("5%")], load: 0.5)
+        _ = store.add(widget)
+        let found = read(SettingsView(settings: settings, loader: PluginLoader(defaults: defaults), store: store, updateControls: nil, onToggle: {}))
+        let first = found.firstIndex(of: "GPU") ?? 0
+        XCTAssertEqual(found.indices.contains(first - 1) ? found[first - 1] : "", "AXCheckBox", "\(found)")
+        assertHolds(found, ["Text", "Bar", "Graph"])
+    }
+
+    func test_settings_generalPage_holdsItsSettings() {
+        let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults)
+        let found = read(SettingsView(settings: settings, loader: PluginLoader(defaults: defaults), store: WidgetStore(settings: settings),
+                                      updateControls: nil, onToggle: {}, general: true))
+        assertHolds(found, ["Launch at login", "Look up public IP", "Quit mtats"])
     }
 
     func test_panel_holdsItsSectionsInOrder_theUpdateRowAndTheThreeFooterButtons() {

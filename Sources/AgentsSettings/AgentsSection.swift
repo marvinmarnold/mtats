@@ -34,7 +34,7 @@ struct AgentOffer: Equatable {
     }
 }
 
-/// The Agents card in the plugin library. Nothing of it runs until it was added.
+/// The Agents rows of the plugin list. Nothing of it runs until it was added.
 public struct AgentsSection: View {
     let added: Bool
     let setAdded: (Bool) -> Void
@@ -46,59 +46,59 @@ public struct AgentsSection: View {
     public init(added: Bool, setAdded: @escaping (Bool) -> Void) { (self.added, self.setAdded) = (added, setAdded) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Image(systemName: "terminal").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 38, height: 38).background(Color.indigo, in: Circle()).accessibilityHidden(true)
-                VStack(alignment: .leading) {
-                    Text("Agents").font(.headline)
-                    Text("Your coding agents, in the menu bar.").font(.caption).foregroundStyle(.secondary)
+        Group {
+            HStack(spacing: 8) {
+                Image(systemName: "terminal").frame(width: 20).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Agents")
+                    Text("Your coding agents, in the menu bar.").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if added {
-                    Label("Added", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Remove") {
+                Button(added ? "Remove" : "Add") {
+                    if added {
                         setAdded(false)
-                        if AgentHelper.isRealApp { act(["setup", "--undo"]) }
-                    }.accessibilityLabel("Remove Agents")
-                } else {
-                    Button("Add") {
+                        act(["setup", "--undo"])
+                    } else {
                         setAdded(true)
                         offering = true
                         act(nil)
-                    }.buttonStyle(.borderedProminent).accessibilityLabel("Add Agents")
-                }
-            }.disabled(busy)
+                    }
+                }.disabled(busy).accessibilityLabel(added ? "Remove Agents" : "Add Agents")
+            }
+            .alert("Set up the terminal bar?", isPresented: $asking) {
+                Button("Set up") { act(["setup", "--yes", "--wrap"]) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This adds a status line to the settings of Claude Code, and of Antigravity if you have it. Claude Code then runs a small mtats helper every 5 seconds in each open session. Your own status line stays above it. Undo puts it back.")
+            }
+            .onAppear { if added { act(nil) } }
+            // The window is kept, so it asks again each time it comes to the front.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
+                if added, ($0.object as? NSWindow)?.title == "mtats Settings" { act(nil) }
+            }
             if added {
-                HStack {
-                    Text("Terminal bar and weekly limit")
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Terminal bar and weekly limit")
+                        ForEach([offer?.words, failure].compactMap { $0 }, id: \.self) {
+                            Text($0).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
                     Spacer()
-                    if let title = offer?.setUp { Button(title) { asking = true } }
+                    if offer == nil || offer?.setUp != nil {
+                        Button(offer?.setUp ?? "Set up") { asking = true }.disabled(offer == nil)
+                    }
                     if offer?.undo == true { Button("Undo") { act(["setup", "--undo"]) } }
                 }.disabled(busy || !AgentHelper.isRealApp)
+            } else if let failure {
+                Text(failure).font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach([added ? offer?.words : nil, failure].compactMap { $0 }, id: \.self) {
-                Text($0).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(10)
-        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-        .alert("Set up the terminal bar?", isPresented: $asking) {
-            Button("Set up") { act(["setup", "--yes", "--wrap"]) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This adds a status line to the settings of Claude Code, and of Antigravity if you have it. Claude Code then runs a small mtats helper every 5 seconds in each open session. Your own status line stays above it. Undo puts it back.")
-        }
-        .onAppear { if added { act(nil) } }
-        // The window is kept, so it asks again each time it comes to the front.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-            if added, ($0.object as? NSWindow)?.title == "mtats Settings" { act(nil) }
         }
     }
 
     /// Does what a button asked for, if any, then asks how things stand. All of it off the main thread.
     private func act(_ arguments: [String]?) {
-        guard !busy else { return }
+        guard !busy, AgentHelper.isRealApp else { return }
         busy = true
         if arguments != nil { failure = nil }
         DispatchQueue.global(qos: .userInitiated).async {

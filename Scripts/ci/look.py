@@ -71,7 +71,7 @@ def misses(ax, state, widgets):
     seen = [texts(p.get("content", {})) for p in ax["panels"]]
     if state == "settings":
         panels = any(all(b in t for b in FOOTER) for t in seen)
-        return [] if not panels and any("Launch at login" in t for t in seen) else ["not Settings alone; open: " + panel(ax)]
+        return [] if not panels and any("Open Menu Bar Settings…" in t for t in seen) else ["not Settings alone; open: " + panel(ax)]
     shown = next((t for t in seen if all(b in t for b in FOOTER)), None)
     if shown is None:
         return ["no panel with the footer %s; open: %s" % (", ".join(FOOTER), panel(ax))]
