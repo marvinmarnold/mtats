@@ -41,5 +41,11 @@ ditto "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
 # mtats is not sandboxed; Sparkle's XPC services exist only for sandboxed hosts (spec spike (b) outcome).
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
 
+OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
+for widget in Agents CPU RAM GPU Network Disk Battery; do
+  OURS+=("$APP/Contents/Resources/Plugins/${widget}Widget.bundle/Contents/MacOS/${widget}Widget")
+done
+Scripts/stamp-sdk.sh "${OURS[@]}"
+
 Scripts/sign-app.sh "$APP"
 echo "Packaged $APP ($CONFIG)"

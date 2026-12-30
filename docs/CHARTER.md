@@ -41,7 +41,7 @@ After a site build, `node site/scripts/lint-claims.mjs` reads the built HTML pag
 
 - the listed words;
 - the listed names, where each may stand, and the independence sentence;
-- the minimum macOS, where copy says "requires macOS 26", "macOS 26+" or "macOS 26 or later" (also "and later", "or newer", "or higher", "and up"). It is strict: "macOS 27 or later" fails even in a sentence about something else;
+- the minimum macOS, where copy says "requires macOS 15", "macOS 15+" or "macOS 15 or later" (also "and later", "or newer", "or higher", "and up"). It is strict: "macOS 27 or later" fails even in a sentence about something else;
 - the download size: an MB figure on the home page must be the published one, and the README has none.
 
 A person checks the rest: a feature that is not shipped and has no name to look for, "RAM", measurements, links, other forms of the listed words, pictures, the update feed, `Releases/`, `docs/`, and the names, posts and settings of point 1 that live outside this repository. `cd site && npm test` tests the check itself.

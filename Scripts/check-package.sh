@@ -29,6 +29,7 @@ for f in "${OURS[@]}"; do
 done
 # And, as this package is a release, its SDK stamp and its linker, on the last of them.
 MIN_MACOS=$(Scripts/min-macos.sh)
+SDK_STAMP=$(Scripts/min-macos.sh sdk)
 restamped() { # <sdk> <ld version> <expected words>
   ditto "$APP" "$T/mtats.app"
   vtool -set-build-version macos "$MIN_MACOS" "$1" -tool ld "$2" -replace -output "$T/old" "$T/mtats.app/Contents/${OURS[5]}" 2>/dev/null
@@ -36,7 +37,7 @@ restamped() { # <sdk> <ld version> <expected words>
   rejects "${OURS[5]} $3"
 }
 restamped 27.0 "$(<Scripts/linker-version.txt)" "is stamped sdk 27.0"
-restamped "$MIN_MACOS" 1267.0 "was linked by ld 1267.0"
+restamped "$SDK_STAMP" 1267.0 "was linked by ld 1267.0"
 ditto "$APP" "$T/mtats.app"; rm -r "$T/mtats.app/Contents/Resources/Plugins/GPUWidget.bundle"
 rejects "found 8"
 # A copy for the smoke test can never ship.

@@ -14,7 +14,7 @@
 # Control-C, mtats runs (or not) as it was found, and the file says what was changed. The answers stay in one
 # folder of this Mac; they are copied to another one only with a y to a question that names it.
 #
-# One file, stock macOS 26 or later only (bash 3.2, osascript, screencapture), so it runs without the repo.
+# One file, stock macOS 15 or later only (bash 3.2, osascript, screencapture), so it runs without the repo.
 #
 # --dry-run answers every question with "s". It starts, quits and opens no app, records no screen, takes no
 # picture and copies nothing. It does read this Mac's model and displays, the version and stored settings of the
@@ -321,8 +321,8 @@ restore_app() { # back to how it was found, and the proof in the file
 SYSTEM_SETTINGS="" # who had it open first: "script" or "person"
 open_system_settings() {
   local pane=com.apple.MenuBarSettings
-  # The 26 address was seen to work on 26.6; the 27 one is what another app ships, and a wrong one opens General.
-  [[ "$(sw_vers -productVersion)" == 26.* ]] && pane=com.apple.ControlCenter-Settings.extension
+  # The 26 address, which 15 gets too, was seen to work on 26.6; the 27 one is what another app ships, and a wrong one opens General.
+  [[ "$(sw_vers -productVersion)" =~ ^(15|26)\. ]] && pane=com.apple.ControlCenter-Settings.extension
   if pgrep -U "$(id -u)" -x "System Settings" >/dev/null; then SYSTEM_SETTINGS=person
   else SYSTEM_SETTINGS=script; fi
   say "" "The script opens System Settings now."; sleep 1
@@ -337,7 +337,7 @@ close_system_settings() {
   SYSTEM_SETTINGS=""
 }
 
-menu_bar_host() { # the system process that draws the items: MenuBarAgent from macOS 27, Control Center on 26
+menu_bar_host() { # the system process that draws the items: MenuBarAgent from macOS 27, Control Center before
   local name pid
   for name in MenuBarAgent ControlCenter; do
     pid=$(pgrep -U "$(id -u)" -x "$name" | head -1)

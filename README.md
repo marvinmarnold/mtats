@@ -4,7 +4,7 @@ A small system monitor for your Mac's menu bar.
 
 It shows CPU, memory, GPU and network use. Click an item to see the details.
 
-Requires macOS 26 or later, Apple silicon.
+Requires macOS 15 or later, Apple silicon.
 
 ## Install
 
