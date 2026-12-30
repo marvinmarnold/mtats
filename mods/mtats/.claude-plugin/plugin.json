@@ -1,0 +1,9 @@
+{
+  "name": "mtats",
+  "version": "0.1.0",
+  "description": "Your agents above the prompt: this session, its helpers and the other sessions.",
+  "author": { "name": "mtats" },
+  "license": "MIT",
+  "engines": { "claude-code": ">=2.1.333" },
+  "types": "./types/index.d.ts"
+}
