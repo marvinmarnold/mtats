@@ -12,7 +12,7 @@ READS='MTATS_(VERSION|BUILD|CHANNEL|LAST_OLD_BETA_VERSION)|GITHUB_[R]EF|git (-C 
 unlisted() { grep -lE "$READS" "$@" | grep -vxF -f <(Scripts/tests/run.sh --list versioned) -e Scripts/tests/test-shell-groups.sh || true; }
 # This file holds samples of what the pattern finds, so it is left out.
 OUT=$(unlisted Scripts/tests/test-*.sh Scripts/tests/lib-*.sh)
-[[ -z "$OUT" ]] || fail "these read the version or a tag; add them to VERSIONED in run.sh:"$'\n'"$OUT"
+[[ -z "$OUT" ]] || fail "these read the version or a tag; add them to VERSIONED in run.sh (for a lib-*.sh: the tests that use it):"$'\n'"$OUT"
 # shellcheck disable=SC2016  # text of a test, not expanded here
 for line in 'echo "$MTATS_VERSION"' 'git tag -a v1 -m v1' 'git -C "$T" describe --exact-match' 'cat Releases/1.0.0.md'; do
   printf '%s\n' "$line" >"$T/new.sh"

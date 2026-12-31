@@ -37,7 +37,7 @@ ONE='mkdir "$0/tmp"; if TMPDIR="$0/tmp" bash "$(cat "$0/name")" >"$0/log" 2>&1; 
 parallel=(); serial=(); i=0
 for t in "$@"; do
   i=$((i + 1)); mkdir "$D/$i"; printf '%s\n' "$t" >"$D/$i/name"
-  n=${t##*/test-}
+  n=${t##*/}; n=${n#test-}
   if [[ " $SERIAL " == *" ${n%.sh} "* ]]; then serial+=("$D/$i"); else parallel+=("$D/$i"); fi
 done
 # xargs rather than `&`, which would leave the tests unable to take SIGINT.
