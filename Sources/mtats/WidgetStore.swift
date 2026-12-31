@@ -118,7 +118,7 @@ final class WidgetStore {
     private func relabel(_ state: WidgetState) {
         guard let reading = state.held?.reading else { return }
         var label = LabelContent(lines: reading.lines, severity: reading.severity)
-        if let row = reading.rows.first(where: { PanelLayout.mark($0.value) != nil }) { label.spoken = row.label + " " + row.value }
+        if let row = reading.rows.first(where: { $0.fraction != nil && PanelLayout.mark($0.value) != nil }) { label.spoken = row.label + " " + row.value }
         let look = settings.look(widgetID: state.widget.id)
         if look != .text, reading.load != nil {
             label.look = look
