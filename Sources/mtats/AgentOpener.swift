@@ -3,10 +3,13 @@
 // session, and nothing from the link reaches a shell or a script. `OpenPolicy` says when the person is asked.
 import AgentOpen
 import AppKit
+import ProcessCore
 
 private struct ListedSession: Decodable {
     var pid: Int32?
     var sessionId, id, name, cwd, kind: String?
+    /// The id as `claude attach` takes it, when it has the shape of one.
+    var job: String? { id.flatMap { AgentLink.isID($0) ? $0 : nil } }
 }
 
 private struct Proc {
@@ -67,10 +70,9 @@ final class AgentOpener {
     // MARK: - What is there
 
     private static func look(for id: String) -> Found? {
-        let home = NSHomeDirectory(), user = NSUserName()
-        let places = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
-                      "\(home)/.bun/bin", "\(home)/.nix-profile/bin", "/etc/profiles/per-user/\(user)/bin", "/run/current-system/sw/bin"]
-        let claude = places.map({ $0 + "/claude" }).first(where: FileManager.default.isExecutableFile)
+        let home = NSHomeDirectory()
+        let claude = tool("claude", in: ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin",
+                                         "\(home)/.npm-global/bin", "\(home)/.bun/bin"])
         let list = claude.flatMap { run($0, ["agents", "--json"]) }
             .flatMap { try? JSONDecoder().decode([ListedSession].self, from: $0) } ?? []
         let born = births()
@@ -95,35 +97,34 @@ final class AgentOpener {
         }
         guard born[key.pid] == key.start else { return nil }
         // A one-shot run has no terminal of its own: the session or the terminal that started it is opened.
-        var at = key.pid, hops = 0
-        while at > 1, hops < 24 {
-            if at != key.pid, let session = live.first(where: { $0.pid == at }) { return found(session) }
-            if processes[at]?.tty != nil { break }
-            (at, hops) = (processes[at]?.ppid ?? 0, hops + 1)
+        var at = key.pid
+        for above in ancestors(key.pid, processes) {
+            if above != key.pid, let session = live.first(where: { $0.pid == above }) { return found(session) }
+            if processes[above]?.tty != nil {
+                at = above
+                break
+            }
         }
-        if processes[at]?.tty == nil { at = key.pid }
         let line = processes[key.pid]?.words.joined(separator: " ").lowercased() ?? ""
-        return Found(agent: ListedSession(pid: at, cwd: folder(key.pid)), claude: claude, processes: processes, born: born,
+        let started = ListedSession(pid: at, cwd: SystemProcesses().workingDirectory(key.pid))
+        return Found(agent: started, claude: claude, processes: processes, born: born,
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
+    }
+
+    /// The first install of a program: in `folders`, then where Nix puts one.
+    private static func tool(_ name: String, in folders: [String]) -> String? {
+        let nix = [NSHomeDirectory() + "/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
+        return (folders + nix).map { $0 + "/" + name }.first(where: FileManager.default.isExecutableFile)
+    }
+
+    /// A process and those above it, nearest first.
+    private static func ancestors(_ pid: Int32, _ processes: [Int32: Proc]) -> [Int32] {
+        sequence(first: pid) { processes[$0]?.ppid }.prefix(24).prefix { $0 > 1 }
     }
 
     /// The birth time of each of this user's processes, in microseconds since 1970.
     private static func births() -> [Int32: Int64] {
-        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())], size = 0
-        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0 else { return [:] }
-        var table = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 64)
-        size = table.count * MemoryLayout<kinfo_proc>.stride
-        guard sysctl(&mib, 4, &table, &size, nil, 0) == 0 else { return [:] }
-        return Dictionary(table.prefix(size / MemoryLayout<kinfo_proc>.stride).map { entry in
-            let t = entry.kp_proc.p_un.__p_starttime
-            return (entry.kp_proc.p_pid, Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec))
-        }, uniquingKeysWith: { a, _ in a })
-    }
-
-    private static func folder(_ pid: Int32) -> String? {
-        var v = proc_vnodepathinfo()
-        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &v, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 else { return nil }
-        return withUnsafeBytes(of: &v.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// What a command wrote, or nil when it failed or took more than 15 s.
@@ -156,7 +157,7 @@ final class AgentOpener {
     private func act(_ found: Found, source: LinkSource) {
         notice = nil
         let agent = found.agent, processes = found.processes
-        let job = agent.id.flatMap { AgentLink.isID($0) ? $0 : nil }
+        let job = agent.job
         let attach = processes.first { pid, p in
             guard found.born[pid, default: 0] > 0, let at = p.words.firstIndex(of: "attach"), at > 0, at + 1 < p.words.count else { return false }
             return p.words[at + 1] == job && p.words[..<at].contains { $0.hasSuffix("claude") || $0.contains("/claude/versions/") }
@@ -185,7 +186,7 @@ final class AgentOpener {
                 notice = "mtats found no terminal tab for this agent."
                 raise(app)
             } else if agent.kind == "background" || agent.pid == nil, let job,
-                      let claude = OpenPolicy.binary(running: agent.pid.flatMap(Self.program), found: found.claude) {
+                      let claude = OpenPolicy.binary(running: agent.pid.map(SystemProcesses().path), found: found.claude) {
                 // With no process it is stopped, and attaching starts it again.
                 let decision = OpenPolicy.decide(source, stopped: agent.pid == nil,
                                                  tabPresent: attach != nil || gate.justOpened(job, at: now))
@@ -221,25 +222,15 @@ final class AgentOpener {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    private static func program(_ pid: Int32) -> String? {
-        var path = [CChar](repeating: 0, count: 4096)
-        let length = proc_pidpath(pid, &path, 4096)
-        return length > 0 ? String(decoding: path.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
-    }
-
     /// Selects the agent's window of `mtats-agent term`. The client looking at it, or nil. It waits for tmux.
     private static func selectInTerm(_ found: Found) -> Int32? {
-        let job = found.agent.id.flatMap { AgentLink.isID($0) ? $0 : nil }
-        let home = NSHomeDirectory()
-        let places = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.nix-profile/bin",
-                      "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
-        guard let tmux = places.map({ $0 + "/tmux" }).first(where: FileManager.default.isExecutableFile) else { return nil }
+        let job = found.agent.job
+        guard let tmux = tool("tmux", in: ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]) else { return nil }
         func ask(_ words: [String]) -> [[String]] {
             String(decoding: run(tmux, ["-u", "-L", "mtats"] + words) ?? Data(), as: UTF8.self)
                 .split(separator: "\n").map { $0.split(separator: "|", omittingEmptySubsequences: false).map(String.init) }
         }
-        var above = Set<Int32>(), at = found.agent.pid ?? 0
-        while at > 1, above.insert(at).inserted { at = found.processes[at]?.ppid ?? 0 }
+        let above = Set(ancestors(found.agent.pid ?? 0, found.processes))
         let window = ask(["list-windows", "-a", "-F", "#{window_id}|#{@job}|#{pane_pid}"]).first {
             $0.count == 3 && (($0[1] == job && job != nil) || Int32($0[2]).map(above.contains) == true)
         }
@@ -257,12 +248,7 @@ final class AgentOpener {
 
     /// The terminal app a process runs in.
     private func owner(_ pid: Int32, _ processes: [Int32: Proc]) -> NSRunningApplication? {
-        var at = pid, hops = 0
-        while at > 1, hops < 24 {
-            if let app = NSRunningApplication(processIdentifier: at), app.activationPolicy == .regular { return app }
-            (at, hops) = (processes[at]?.ppid ?? 0, hops + 1)
-        }
-        return nil
+        Self.ancestors(pid, processes).lazy.compactMap { NSRunningApplication(processIdentifier: $0) }.first { $0.activationPolicy == .regular }
     }
 
     private func running() -> [NSRunningApplication] {

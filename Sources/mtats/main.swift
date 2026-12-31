@@ -1,4 +1,3 @@
-// Sources/mtats/main.swift
 // SPDX-License-Identifier: MIT
 import AppKit
 import Foundation
@@ -18,9 +17,7 @@ if isSmokeTest {
 }
 /// Scripts/ci/probe-app.sh asks for one line on each tick of the sampling clock.
 let printsTicks = CommandLine.arguments.contains("--print-ticks")
-// stdout is fully buffered (not line-buffered) once redirected to a file/pipe instead of
-// a terminal — without this, the prints below wouldn't reach smoke-test.sh's log file
-// until the process actually exits, but the script reads the log while still running.
+// A redirected stdout is fully buffered, and the scripts read their log while the app still runs.
 if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 
 let app = NSApplication.shared
@@ -33,13 +30,9 @@ let builtInDirectory = Bundle.main.bundleURL.appendingPathComponent("Contents/Re
 let userDirectory = isSmokeTest ? nil : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("mtats/Plugins")
 
-/// spec §4.2: third-party plugins get a one-time warning naming the signing identity
-/// before first load — shown synchronously, before that plugin's code ever runs. Returns
-/// whether to proceed: a user who reads "runs with the same access to your Mac as mtats
-/// itself" needs a real way to say no, not just an acknowledgement.
+/// Shown once, before a third-party plugin's code first runs: the person must be able to say no.
 func warnBeforeFirstThirdPartyLoad(identity: String) -> Bool {
-    // This fires before any status item exists — without activating, the alert can open
-    // behind other windows and look like a stalled launch.
+    // With no status item yet, the alert could open behind other windows and look like a stalled launch.
     NSApp.activate(ignoringOtherApps: true) // plain activate() wouldn't take focus from the frontmost app
     let alert = NSAlert()
     alert.messageText = "New third-party plugin"
@@ -67,8 +60,7 @@ let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
 statusBar.present(widgets: widgets)
 
-/// Opening mtats again (Spotlight, Finder, Dock-less relaunch) opens Settings, so Settings stays
-/// reachable even when macOS hides every status item behind the notch.
+/// Opening mtats again opens Settings, reachable even when macOS hides every item behind the notch.
 final class ReopenDelegate: NSObject, NSApplicationDelegate {
     /// A `mtats://agent/<id>` link, from a terminal or anywhere else.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -88,10 +80,7 @@ app.delegate = reopenDelegate
 
 if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-test-exit-after=") }),
    let seconds = Double(CommandLine.arguments[index].split(separator: "=")[1]) {
-    // spec §8 step 5's smoke test needs to assert plugins actually loaded, not just that the
-    // process stayed alive — that's exactly the regression Task 10 found and fixed (every
-    // plugin silently failing its PluginEntry cast while the process ran fine). A GUI
-    // LSUIElement app has no console in normal use, so this output only appears here.
+    // The smoke test checks what loaded: a plugin that fails its PluginEntry cast leaves the process running.
     print("SMOKE_TEST_LOADED_WIDGET_IDS: \(widgets.map(\.id).sorted().joined(separator: ","))")
     print("SMOKE_TEST_LOADED_WIDGET_NAMES: \(widgets.sorted { $0.id < $1.id }.map { "\($0.id)=\($0.displayName)" }.joined(separator: ","))")
     for message in loader.diagnosticMessages {
