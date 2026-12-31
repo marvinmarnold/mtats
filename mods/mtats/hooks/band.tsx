@@ -53,11 +53,19 @@ const level = (percent: number): Omit<Part, 'text'> =>
   percent >= 90 ? { color: 'error', bold: true } : percent >= 75 ? { color: ORANGE } : {}
 
 // The week is judged by its pace, as in the app: yellow when it would run out before it resets. Its first day
-// counts as a whole one. Without a reset time nothing is said.
-const runsOut = (part: string) => {
-  const [, percent, d = 0, h = 0, m = 0] = /^week (\d+)% resets (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$/.exec(part) ?? []
-  const left = Number(d) * 1440 + Number(h) * 60 + Number(m)
-  return left > 0 && (Number(percent) * 10080) / Math.max(10080 - left, 1440) >= 100
+// counts as a whole one. Without a reset time nothing is said. The colour and "on track" come from the same time
+// left, so they cannot disagree.
+const WEEK_MINUTES = 7 * 1440
+const weekOf = (part: string, exact?: number) => {
+  const [, percent, rest = '', d = 0, h = 0, m = 0] =
+    /^week (\d+)%( resets (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)?$/.exec(part) ?? []
+  if (!percent) return
+  const left = exact ?? Number(d) * 1440 + Number(h) * 60 + Number(m)
+  const gone = Math.max(WEEK_MINUTES - left, 0)
+  return {
+    parts: [`week ${percent}%`, ...(left > 0 ? [`on track ${Math.round((gone * 100) / WEEK_MINUTES)}%`] : []), ...(rest ? [rest.trim()] : [])],
+    runsOut: left > 0 && (Number(percent) * WEEK_MINUTES) / Math.max(gone, 1440) >= 100,
+  }
 }
 
 const plain = (s: string) => s.replace(/\x1b\]8;[^\x1b]*\x1b\\|\x1b\[[0-9;]*m/g, '')
@@ -105,17 +113,23 @@ const table = (columns: Column[], width: number) => {
     kept.map((c, i) => cut(c.cells[row]!, sizes[i]!).padEnd(sizes[i]!) + '  '))
 }
 
-// Reset times go first, then 5h, then effort, then the score; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0): Part[] => {
+// Reset times go first, then "on track", 5h, effort and the score; never mode, context or week.
+export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number): Part[] => {
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
   const at = parts[0] && !/^(context|5h|week) /.test(parts[0]) ? 1 : 0
   parts.splice(at, 0, label, ...(tasks > 0 ? [`${tasks} background task${tasks === 1 ? '' : 's'}`] : []))
-  const tight = parts.some(runsOut)
+  let tight = false
+  parts = parts.flatMap(p => {
+    const week = weekOf(p, weekLeft)
+    tight ||= !!week?.runsOut
+    return week?.parts ?? [p]
+  })
   const fits = () => parts.join(' · ').length <= width
   const shorten = () => {
-    if (!fits()) parts = parts.map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
+    if (!fits()) parts = parts.filter(p => !p.startsWith('resets ')).map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
+    if (!fits()) parts = parts.filter(p => !p.startsWith('on track '))
     if (!fits()) parts = parts.filter(p => !p.startsWith('5h '))
     if (!fits() && at === 1) parts[0] = parts[0]!.replace(/ (low|medium|high|xhigh|max)$/, '')
   }
@@ -133,6 +147,7 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
     if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : [])]
+    if (/^(on track|resets) /.test(p)) return [...lead, { text: p, dim: true }]
     const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
     if (!used) return [...lead, { text: p }]
     return [...lead, { text: used, ...(!p.startsWith('week ') ? level(Number(percent)) : tight ? { color: 'warning' } : {}) }, { text: rest, dim: true }]
@@ -289,6 +304,12 @@ export const register: Register = on => {
       const now = await $.clock.now()
       const id = await $.session.id()
       const sessions: Session[] | null = Array.isArray(file?.agents) ? file.agents : null
+      // To the second, where the helper has it for this session; the status line says it to the hour.
+      let resetsAt: number | undefined
+      try {
+        const own = JSON.parse(await $.fs.read(`${home}/Library/Application Support/mtats/agents/claude-${id}.json`))
+        if (typeof own?.reading?.resetsAt === 'number') resetsAt = own.reading.resetsAt
+      } catch {}
       const value: Snap = {
         now,
         id,
@@ -297,6 +318,7 @@ export const register: Register = on => {
         tasks: Math.max(0, tasks - helpers.length),
         sessions,
         points: counted.sessions,
+        resetsAt,
         note: noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
       }
       await update($, snap, () => value)
@@ -322,7 +344,9 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
     const { shown, gain } = await read($, score)
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain)
+    // One that has passed is of another week: then the status line's own words count.
+    const left = s.resetsAt ? (s.resetsAt * 1000 - s.now) / 60000 : 0
+    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, left > 0 ? left : undefined)
     const general = (
       <Text wrap="truncate">
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}

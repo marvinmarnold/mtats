@@ -33,6 +33,8 @@ export type Snap = {
   note: Note | null
   /** Today's points of each session that finished a turn today, by its id. */
   points?: Record<string, number>
+  /** When the week resets, in seconds since 1970. */
+  resetsAt?: number
 }
 
 declare module 'claude-code' {

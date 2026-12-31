@@ -25,9 +25,12 @@ const CACHE = JSON.stringify({ agents: [
 
 // The day files, by date; a test writes to one as a turn would.
 type Days = Record<string, string>
+// What the helper keeps for this session.
+let own = ''
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
+  own = ''
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const text = dayOf(e.path)
@@ -41,6 +44,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     if (cache && e.path.endsWith('agents.cache')) return { value: cache }
+    if (own && e.path.endsWith('claude-me.json')) return { value: own }
     if (dayOf(e.path) !== undefined) return { value: dayOf(e.path) }
     if (notes && e.path.endsWith('notes.json')) return { value: JSON.stringify(notes) }
     return { value: '' }
@@ -355,13 +359,44 @@ test('the score rolls up and never passes the day, and midnight starts at 0', as
   expect((await scoreShown(ui))!.score).toBe(40)
 })
 
-test('the score goes after the reset times, 5h and effort, and before context and week', () => {
+test('narrow widths drop the reset times, then on track, 5h, effort and the score, never context or week', () => {
   const shown = (width: number) => topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 3_120).map(p => p.text).join('')
-  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% resets 3d4h · score 1,234,567 +3,120')
+  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% · on track 55% · resets 3d4h · score 1,234,567 +3,120')
+  expect(shown(112)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · on track 55% · score 1,234,567 +3,120')
   expect(shown(96)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · score 1,234,567 +3,120')
   expect(shown(78)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82% · score 1,234,567')
   expect(shown(72)).toBe('Opus 5.6 · bypass permissions · context 33% · week 82% · score 1,234,567')
   expect(shown(60)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82%')
+})
+
+test('on track: early and late in the week, no reset time, a reset that has passed, and the colour agrees', () => {
+  const look = (week: string, left?: number) => {
+    const parts = topLine(`context 1% | ${week}`, 'auto', 200, 0, undefined, 0, left)
+    const used = parts.find(p => p.text.startsWith('week '))!
+    return `${used.color ?? '-'} ${parts.map(p => p.text).join('').split('context 1% · ')[1]}`
+  }
+  expect(look('week 9% resets 6d19h')).toBe('- week 9% · on track 3% · resets 6d19h')
+  // The first day counts as a whole one.
+  expect(look('week 15% resets 6d19h')).toBe('warning week 15% · on track 3% · resets 6d19h')
+  expect(look('week 90% resets 5h0m')).toBe('- week 90% · on track 97% · resets 5h0m')
+  expect(look('week 98% resets 5h0m')).toBe('warning week 98% · on track 97% · resets 5h0m')
+  expect(look('week 40%')).toBe('- week 40%')
+  expect(look('week 40% resets 0m')).toBe('- week 40% · resets 0m')
+  // The exact time left goes before the words.
+  expect(look('week 50% resets 3d12h', 5040)).toBe('warning week 50% · on track 50% · resets 3d12h')
+  expect(look('week 50% resets 3d12h', 5100)).toBe('warning week 50% · on track 49% · resets 3d12h')
+  expect(look('week 50% resets 3d12h', 4900)).toBe('- week 50% · on track 51% · resets 3d12h')
+})
+
+test('the exact reset comes from the helper\'s file for this session, and a passed one is not used', async ($, on) => {
+  const clock = engine(on, 0, null)
+  own = JSON.stringify({ reading: { resetsAt: NOW / 1000 + 86_400 } })
+  await start($)
+  const ui = await $.ui.mount(line(STATUS, 200))
+  expect(textOf(await ui.drawn())).toContain('on track 86%')
+  own = JSON.stringify({ reading: { resetsAt: NOW / 1000 - 60 } })
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn())).toContain('on track 55%')
 })
 
 test('the last column is what each session scored today, blank for one with nothing', async ($, on) => {
