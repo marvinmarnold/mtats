@@ -23,6 +23,7 @@ Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.buil
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=12 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/compare-look.sh|EXE="$APP/@$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")"
 Scripts/ci/look-places.sh|xcrun swiftc -O "$T/markers.swift" -o "$T/Markers.app/@markers"
 Scripts/ci/look-places.sh|(cd "$APP/@" && mv "$(plist CFBundleExecutable)" "$2")
 Scripts/ci/look-places.sh|EXE="$APP/@$(plist CFBundleExecutable)"

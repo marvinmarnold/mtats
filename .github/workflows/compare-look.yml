@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Builds the app at a pull request's merge base and at its head, clicks through both the same way and fails on
+# anything a person would see differently that Scripts/ci/expected-look-changes.txt does not announce. It runs on
+# every pull request and always reports: with nothing to compare it passes with a note.
+name: compare-look
+on:
+  pull_request:
+concurrency:
+  group: compare-look-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  # The build needs the pinned Xcode of macOS 27; the clicks need macOS 26, which names the items' windows.
+  compare-look-build:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+      base: ${{ steps.changes.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the merge base, and the build number
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Is there anything to compare
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: |
+          base=$(git merge-base "$BASE" HEAD)
+          echo "base=$base" >>"$GITHUB_OUTPUT"
+          paths='^(Sources/|Plugins/|Tools/|Package\.swift$|Scripts/smoke-copy\.sh$|Scripts/ci/(compare-look\.sh|compare_look\.py|menubar\.swift|look\.py|app\.sh|expected-look-changes\.txt)$|\.github/workflows/compare-look\.yml$)'
+          if git diff --name-only "$base" HEAD | grep -E "$paths"; then echo "run=true" >>"$GITHUB_OUTPUT"
+          else echo "compare-look: nothing that reaches the app or this job changed since $base; passed without a look" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+      - name: Build both
+        if: steps.changes.outputs.run
+        env:
+          BASE: ${{ steps.changes.outputs.base }}
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.0.app
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/head" HEAD
+          mkdir -p "$RUNNER_TEMP/apps"
+          for side in base head; do
+            (cd "$RUNNER_TEMP/$side" && Scripts/package-app.sh -c release)
+            ditto -c -k --keepParent "$RUNNER_TEMP/$side/.build/mtats.app" "$RUNNER_TEMP/apps/$side.zip"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.changes.outputs.run
+        with:
+          name: compare-look-apps
+          path: ${{ runner.temp }}/apps
+          if-no-files-found: error
+          retention-days: 3
+  compare-look:
+    needs: compare-look-build
+    if: always()
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Nothing to compare, or no build
+        env:
+          BUILT: ${{ needs.compare-look-build.result }}
+          RUN: ${{ needs.compare-look-build.outputs.run }}
+        run: |
+          [[ "$BUILT" == success ]] || { echo "compare-look: the build did not succeed ($BUILT)"; exit 1; }
+          [[ -n "$RUN" ]] || echo "compare-look: nothing that reaches the app or this job changed; passed without a look" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: needs.compare-look-build.outputs.run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the merge base, and the build number
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.compare-look-build.outputs.run
+        with:
+          name: compare-look-apps
+          path: ${{ runner.temp }}/zips
+      - name: Click through both
+        if: needs.compare-look-build.outputs.run
+        run: |
+          for side in base head; do
+            ditto -x -k "$RUNNER_TEMP/zips/$side.zip" "$RUNNER_TEMP/apps/$side"
+            Scripts/ci/compare-look.sh "$RUNNER_TEMP/apps/$side/mtats.app" "$RUNNER_TEMP/compare/$side" "$side"
+          done
+      - name: Compare
+        if: needs.compare-look-build.outputs.run
+        shell: bash
+        env:
+          BASE: ${{ needs.compare-look-build.outputs.base }}
+        run: |
+          git show "$BASE:Scripts/ci/expected-look-changes.txt" >"$RUNNER_TEMP/base-expected.txt" 2>/dev/null || true
+          Scripts/ci/compare_look.py compare "$RUNNER_TEMP/compare/base" "$RUNNER_TEMP/compare/head" \
+            "$RUNNER_TEMP/base-expected.txt" Scripts/ci/expected-look-changes.txt | tee "$RUNNER_TEMP/compare/result.txt"
+      - name: Summary
+        if: always() && needs.compare-look-build.outputs.run
+        run: |
+          { echo '```'; tail -c 60000 "$RUNNER_TEMP/compare/result.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && needs.compare-look-build.outputs.run
+        with:
+          name: compare-look
+          path: ${{ runner.temp }}/compare
+          if-no-files-found: error
