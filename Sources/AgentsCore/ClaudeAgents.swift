@@ -44,7 +44,7 @@ public enum ClaudeAgents {
             if let s = status(at, name) { seen.append("\(name) \(s.size) \(s.modified.timeIntervalSince1970) \(more)") }
         }
         scan(claude.path + "/sessions") { at, name in
-            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)) else { return }
+            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), pid > 0 else { return }
             add(at, name, kill(pid, 0) == 0 || errno == EPERM ? "runs" : "gone")
         }
         scan(claude.path + "/jobs") { at, name in add(at, name + "/state.json") }
