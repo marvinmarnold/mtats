@@ -80,14 +80,15 @@ The figure that counts for 0.1.3 is the higher image's, macOS 27: 10.46 interrup
 
 The largest footprint of the new build was 18.86 MB, of 25 allowed. The CPU figures spread widely, and in two of the six neighbouring pairs the new build read higher, so the ratios are rough. Interrupt wakeups are steady and separate the builds clearly: medians of 9.17 against 2.38 at 1 s, and 4.37 against 1.36 at 2 s.
 
-**Half the cost**, 2026-12-31, 0.4.1's code against the branch that became the next candidate, on the build machine (macOS 26.6.2, eight cores, about nine sessions open), test copies one at a time, panels closed, agents widget on, median of three runs of 60 to 90 s. CPU is ms a second, footprint MB.
+**Half the cost**, 2026-12-31, the published releases 0.4.2-rc.1 (before) and 0.4.2-rc.2 (after), on the build machine while it was quiet (virtual Mac, macOS 26.6.2, eight cores): test copies one at a time beside the installed app, old and new alternating, panels closed, three runs each of 60 s after 24 s of running, median. CPU is ms a second, footprint MB.
 
 | | Before | After |
 |---|---|---|
-| The app's own CPU | 4.26 | 1.70 |
-| The `claude agents --json` helper | 4.58 | 2.47, and 1.75 in one run after it was started in its simple mode |
+| The app's own CPU | 6.35 | 4.30 |
+| The `claude agents --json` helper | 3.28 | 1.28 |
+| Both, median of the runs' totals | 9.63 | 5.61 (58%) |
 | Footprint at rest | 19.4 | 9.6 |
-| Footprint with the panel open | 39.5 | 28.9 |
-| Footprint after the panel closed | 38.3 | 20.0 |
+
+The goal of half the CPU is not met; half the memory is. About one helper launch falls in each 60 s window: the one made after 60 s in any case. Earlier figures here were taken one copy after the other at different machine loads and are withdrawn; the CPU figures move with the load, so only figures of one such test are compared.
 
 What made the difference: the menu bar labels are drawn with AppKit, folders are read without Foundation, `claude` is started only when its list may have changed, a closed panel and Settings window free their views, and malloc is asked to save memory (`LSEnvironment`, `MallocSpaceEfficient`).
