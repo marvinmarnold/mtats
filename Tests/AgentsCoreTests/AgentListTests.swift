@@ -46,7 +46,7 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(agents.first { $0.tool == "glm" }?.id, "11-6")
         XCTAssertEqual(agents.first { $0.tool == "glm" }?.startedBy, "tide")
         let head = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows[0].value
-        XCTAssertEqual(head, "3 agents (1 Antigravity, 1 Claude Code, 1 GLM) · 1 idle")
+        XCTAssertEqual(head, "3 agents (1 Antigravity, 1 Claude Code, 1 GLM) · 3 quiet")
     }
 
     func testAStoppedOneShowsWhatItNeedsAndDoesNotNeedYouNow() throws {
@@ -72,14 +72,14 @@ final class AgentListTests: XCTestCase {
         let strip = Bar.lines(input: BarInput(), agents: agents, here: nil, subtasks: [], settings: settings, width: 400,
                               now: Date(timeIntervalSince1970: 0))[0]
         let rows = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp).rows
-        XCTAssertEqual(rows[0].value, "3 agents (2 Claude Code, 1 Codex) · 1 needs you · +2 stopped")
+        XCTAssertEqual(rows[0].value, "3 agents (2 Claude Code, 1 Codex) · 1 needs you · 1 quiet · +2 stopped")
         XCTAssertTrue(strip.hasPrefix("Other sessions: 3 (2 Claude Code, 1 Codex) · 1 needs you: "), strip)
         XCTAssertTrue(strip.hasSuffix(" · 2 stopped jobs"), strip)
         let live = agents.filter(\.live).map(\.name)
         XCTAssertEqual(live, ["tide", "moth", "kite"])
-        XCTAssertEqual(rows.dropFirst().prefix(3).map(\.label), live)
+        XCTAssertEqual(rows.dropFirst().filter { !$0.label.isEmpty }.prefix(3).map(\.label), live)
         let places = live.compactMap { strip.range(of: $0)?.lowerBound }
-        XCTAssertEqual(places.count, 2)  // the idle one is only counted
+        XCTAssertEqual(places.count, 2)  // the quiet one is only counted
         XCTAssertEqual(places, places.sorted())
     }
 
@@ -93,8 +93,54 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(state(#""pid":1,"state":"working""#), .working)
         XCTAssertEqual(state(#""status":"idle","state":"blocked""#), .needsYou)
         let agents = make(#"[{"sessionId":"a","pid":1,"status":"idle","state":"working","name":"moth"}]"#)
-        XCTAssertEqual(agents.first { $0.name == "moth" }?.words, "idle")
-        XCTAssertEqual(AgentList.idleWords(agents), "1 idle")
+        XCTAssertEqual(agents.first { $0.name == "moth" }?.words, "replied")
+        XCTAssertEqual(AgentList.quietWords(agents), "2 quiet")  // and the codex process
+    }
+
+    /// Made-up sessions, one of each group, with this Mac's time at 1,000,000 s. The mod draws the same cache.
+    private func scene() throws -> [AgentEntry] {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"{"sessionId":"fern","status":"idle","statusUpdatedAt":999280000}"#.utf8).write(to: folder.appendingPathComponent("3.json"))
+        let records = [1, 2, 3, 4].map { ProcessRecord(pid: $0, ppid: 0, start: 1, uid: 7) }
+            + [ProcessRecord(pid: 9, ppid: 0, start: 1, uid: 7, name: "codex")]
+        let json = """
+        [{"sessionId":"me","pid":1,"status":"busy","cwd":"/x/ash","name":"ash","startedAt":999940000},
+         {"sessionId":"tide","pid":2,"status":"waiting","waitingFor":"input needed","cwd":"/x/kite","name":"tide","startedAt":999640000},
+         {"sessionId":"fern","pid":3,"status":"idle","cwd":"/x/hill","name":"fern","startedAt":989200000},
+         {"sessionId":"moth","pid":4,"status":"idle","cwd":"/x/kite","name":"moth","startedAt":996400000},
+         {"sessionId":"gone","state":"blocked","cwd":"/x/hill","name":"old"}]
+        """
+        var agents = AgentList.make(listed: ClaudeAgents.parse(Data(json.utf8)), table: records, source: FakeProcesses(records: records),
+                                    roots: AgentRoots(claudeSessions: folder), uid: 7, subtasks: { $0 == "moth" ? 2 : 0 })
+        // The process start is not part of the scene.
+        for i in agents.indices where agents[i].tool == "codex" { agents[i].started = 999_460 }
+        return agents
+    }
+
+    func testBothListsHaveTheSameGroupsOrderAndWords() throws {
+        let agents = try scene()
+        XCTAssertEqual(agents.map(\.name), ["tide", "ash", "moth", "fern", "kite", "old"])
+        XCTAssertEqual(agents.map(\.group), [0, 1, 1, 2, 2, 3])
+        XCTAssertEqual(agents.map(\.says), ["needs you: input needed", "working", "working", "replied", "running", "stopped"])
+        XCTAssertEqual(agents.map(\.replied), [nil, nil, nil, 999_280, nil, nil])
+        let reading = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp, now: Date(timeIntervalSince1970: 1_000_000))
+        XCTAssertEqual(reading.rows[0].value, "5 agents (4 Claude Code, 1 Codex) · 1 needs you · 2 quiet · +1 stopped")
+        XCTAssertEqual(reading.rows.dropFirst().dropLast().map { $0.label.isEmpty ? $0.value : $0.label },
+                       ["tide", "ash", "moth", "Quiet", "fern", "kite", "Stopped", "old"])
+        XCTAssertTrue(reading.rows[5].value.hasPrefix("replied 12m ago · Claude Code"), reading.rows[5].value)
+        XCTAssertFalse(reading.rows.contains { $0.value.contains("idle") })
+    }
+
+    /// The fixture the mod's test draws is exactly what the helper would write. Delete it to write it again.
+    func testTheCacheFixtureIsWhatTheHelperWrites() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures/agents.cache.json")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let now = try encoder.encode(AgentCache.Contents(at: 1_000_000, agents: try scene())) + Data("\n".utf8)
+        if !FileManager.default.fileExists(atPath: fixture.path) { try now.write(to: fixture) }
+        XCTAssertEqual(String(decoding: try Data(contentsOf: fixture), as: UTF8.self), String(decoding: now, as: UTF8.self))
     }
 
     func testStoppedOnesComeLastAndAreCountedApart() {

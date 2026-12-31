@@ -14,6 +14,8 @@ public struct TermAgent: Sendable {
     public var subtasks: Int
     /// Listed, but no process runs.
     public var stopped = false
+    /// The words of the list, for one that is at its prompt.
+    public var says: String?
     public init(tool: String = "claude", key: String, name: String, cwd: String? = nil, job: String? = nil, pid: Int32? = nil,
                 started: Double = 0, state: AgentState = .idle, subtasks: Int = 0) {
         (self.tool, self.key, self.name, self.cwd, self.job, self.pid) = (tool, key, name, cwd, job, pid)
@@ -46,11 +48,12 @@ public struct TermItem: Codable, Equatable, Sendable {
     public var subtasks: Int
     public var number = 0
     public var stopped: Bool?
+    public var says: String?
     /// It runs in another terminal: it can be seen but not shown here.
     public var elsewhere: Bool { window == nil && job == nil }
 
     public var stateWords: String {
-        var words = stopped == true ? "stopped" : state.word
+        var words = stopped == true ? "stopped" : state == .idle ? says ?? state.word : state.word
         if subtasks > 0 { words += ", \(subtasks) subtask" + (subtasks == 1 ? "" : "s") }
         return words
     }
@@ -91,7 +94,7 @@ public enum Term {
                             window: window?.id, windowIndex: window?.index,
                             started: a.started > 0 ? a.started : window?.started ?? 0,
                             state: window?.bell == true ? .needsYou : a.state, subtasks: a.subtasks)
-            item.stopped = a.stopped && window == nil ? true : nil
+            (item.stopped, item.says) = (a.stopped && window == nil ? true : nil, a.says)
             return item
         }
         for w in windows where !taken.contains(w.id) {
@@ -133,7 +136,7 @@ public enum Term {
         return waiting.first { $0.number > current } ?? waiting.first
     }
 
-    /// What fits in `width` columns. Idle ones are counted first, then words are shortened, then working
+    /// What fits in `width` columns. Quiet ones are counted first, then words are shortened, then working
     /// ones are counted, and those that need you last. The one on screen always keeps its name.
     public static func fold(_ items: [TermItem], current: Int, width: Int) -> [TermSegment] {
         let items = items.sorted { $0.number < $1.number }
@@ -153,9 +156,9 @@ public enum Term {
         func segments() -> [TermSegment] {
             var out = items.filter { !folded.contains($0.number) }.map { TermSegment(text: text($0), target: "\($0.number)", item: $0) }
             let hidden = items.filter { folded.contains($0.number) }
-            for (state, word) in [(AgentState.needsYou, "!"), (.working, "*"), (.idle, "idle")] {
+            for (state, word) in [(AgentState.needsYou, "!"), (.working, "*"), (.idle, "quiet")] {
                 let n = hidden.filter { min($0.state, .idle) == state }.count
-                if n > 0 { out.append(TermSegment(text: state == .idle ? "+\(n) idle" : "+\(n) \(word)", target: "list")) }
+                if n > 0 { out.append(TermSegment(text: state == .idle ? "+\(n) quiet" : "+\(n) \(word)", target: "list")) }
             }
             out.append(TermSegment(text: "+ new", target: "new"))
             return out

@@ -23,12 +23,22 @@ final class PanelLayoutTests: XCTestCase {
         let note = Row("", "Your own apps only."), wired = Row("Wired", "1 GB")
         XCTAssertEqual(PanelLayout.parts([head, Row("", "Busiest apps"), app, note, wired]),
                        [.row(head), .row(wired), .heading("Busiest apps"), .row(app), .row(note)])
-        let live = Row("a", "idle", link: "mtats://agent/1"), gone = Row("b", "stopped · 2d", link: "mtats://agent/2")
+        let live = Row("a", "working", link: "mtats://agent/1"), gone = Row("b", "stopped · 2d", link: "mtats://agent/2")
         XCTAssertEqual(PanelLayout.parts([head, live, Row("", "Stopped"), gone]),
                        [.row(head), .row(live), .stopped([gone])])
         XCTAssertEqual(PanelLayout.links([("agents", [live, gone])], folded: [], showsStopped: false), ["mtats://agent/1"])
         XCTAssertEqual(PanelLayout.links([("agents", [live, gone])], folded: [], showsStopped: true), ["mtats://agent/1", "mtats://agent/2"])
         XCTAssertEqual(PanelLayout.links([("agents", [live])], folded: ["agents"], showsStopped: true), [])
+    }
+
+    func test_quietOnes_areFoldedBehindTheirNumber_andNeverOneThatNeedsThePerson() {
+        let head = Row("", "3 agents"), waiting = Row("a", "needs you", link: "mtats://agent/1")
+        let quiet = Row("b", "replied 12m ago", link: "mtats://agent/2"), gone = Row("c", "stopped", link: "mtats://agent/3")
+        let rows = [head, waiting, Row("", "Quiet"), quiet, Row("", "Stopped"), gone]
+        XCTAssertEqual(PanelLayout.parts(rows), [.row(head), .row(waiting), .quiet([quiet]), .stopped([gone])])
+        XCTAssertEqual(PanelLayout.links([("agents", rows)], folded: [], showsStopped: false), ["mtats://agent/1"])
+        XCTAssertEqual(PanelLayout.links([("agents", rows)], folded: [], showsStopped: false, showsQuiet: true),
+                       ["mtats://agent/1", "mtats://agent/2"])
     }
 
     func test_aFoldedSection_saysThatAnAgentNeedsThePerson_orThatItWarns() {
@@ -39,7 +49,7 @@ final class PanelLayoutTests: XCTestCase {
     }
 
     func test_ids_areUnique_andStayWithTheirRows() {
-        let one = Row("app", "1%"), two = Row("app", "2%"), agent = Row("app", "idle", link: "mtats://agent/1")
+        let one = Row("app", "1%"), two = Row("app", "2%"), agent = Row("app", "replied", link: "mtats://agent/1")
         func ids(_ rows: [Row]) -> [String] { PanelLayout.identified(PanelLayout.parts(rows), key: PanelLayout.key).map(\.id) }
         XCTAssertEqual(Set(ids([one, two, agent])).count, 3)
         XCTAssertEqual(ids([one, agent]).last, ids([Row("new", "3%"), one, agent]).last)

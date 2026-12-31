@@ -190,6 +190,17 @@ struct PanelRows: View {
                 case .heading(let text):
                     Text(text).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
                         .accessibilityAddTraits(.isHeader)
+                case .quiet(let rows):
+                    let open = selection?.showsQuiet == true
+                    Button { selection?.showsQuiet.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: open ? "chevron.down" : "chevron.right").frame(width: 12).accessibilityHidden(true)
+                            Text("\(rows.count) quiet")
+                        }.foregroundStyle(.secondary).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+                    if open { ForEach(PanelLayout.identified(rows) { $0.link ?? $0.label }, id: \.id) { _, row in one(row) } }
                 case .stopped(let rows):
                     let open = selection?.showsStopped == true
                     Button { selection?.showsStopped.toggle() } label: {
@@ -295,7 +306,7 @@ private struct StateMark: View {
     let value: String
     var body: some View {
         let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", .needsYou)
-            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
+            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("replied") || value.hasPrefix("at its prompt") ? ("pause.circle", .secondary)
             : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
         Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
     }

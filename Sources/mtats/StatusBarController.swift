@@ -27,7 +27,7 @@ public final class StatusBarController {
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
-            (selection.link, selection.showsStopped, selection.showsProjects) = (nil, false, false)
+            (selection.link, selection.showsStopped, selection.showsQuiet, selection.showsProjects) = (nil, false, false, false)
             store.panel(isOpen: $0, only: selection.only)
         })
         panel.onKey = { [unowned self] in key($0) }
@@ -146,7 +146,8 @@ public final class StatusBarController {
 
     /// Down and up choose among the rows that open something; Return and Enter press the chosen one.
     private func key(_ code: UInt16) -> Bool {
-        let links = PanelLayout.links(inPanel.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
+        let links = PanelLayout.links(inPanel.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped,
+                                     showsQuiet: selection.showsQuiet)
         switch code {
         case 125, 126: selection.link = PanelSelection.step(links, from: selection.link, by: code == 125 ? 1 : -1)
         case 36, 76:

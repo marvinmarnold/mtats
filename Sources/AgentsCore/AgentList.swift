@@ -7,10 +7,10 @@ import Foundation
 
 public enum AgentState: Int, Sendable, Codable, Comparable {
     case needsYou, working, running, idle
-    /// Idle comes before those only known to run.
+    /// One at its prompt comes before those only known to run.
     private var rank: Int { [0, 1, 3, 2][rawValue] }
     public static func < (a: Self, b: Self) -> Bool { a.rank < b.rank }
-    public var word: String { ["needs you", "working", "running", "idle"][rawValue] }
+    public var word: String { ["needs you", "working", "running", "at its prompt"][rawValue] }
 }
 
 public struct AgentEntry: Codable, Equatable, Sendable {
@@ -29,6 +29,11 @@ public struct AgentEntry: Codable, Equatable, Sendable {
     /// What its own status line last said, and its signed link: the lines inside Claude Code read them from the cache.
     public var model, link: String?
     public var tokens: Int?
+    /// What both lists print, stamped by `AgentList.make` for the cache: the group, its words, and when a session
+    /// at its prompt last replied, in seconds since 1970.
+    public var group: Int?
+    public var says: String?
+    public var replied: Double?
     public var toolName: String { ["claude": "Claude Code", "antigravity": "Antigravity", "codex": "Codex", "glm": "GLM"][tool] ?? tool }
     public var toolShort: String { ["claude": "Claude", "antigravity": "agy", "codex": "codex", "glm": "GLM"][tool] ?? tool }
     public init(tool: String = "claude", id: String, name: String, state: AgentState, subtasks: Int = 0, live: Bool = true) {
@@ -36,11 +41,25 @@ public struct AgentEntry: Codable, Equatable, Sendable {
     }
 
     public var folder: String { folderName(cwd) }
+    public var section: AgentGroup {
+        !live ? .stopped : state == .needsYou ? .needsYou : state == .working ? .working : .quiet
+    }
     /// The state in words, with what it waits for.
     public var words: String {
         guard live else { return "stopped" }
+        if state == .idle, tool == "claude" { return "replied" }
         return state.word + (state == .needsYou ? waitingFor.map { ": " + $0 } ?? "" : "")
     }
+    /// The words with how long ago the reply was, where that is known.
+    public func words(now: Date) -> String {
+        replied.map { "\(words) \(AgentList.age(now.timeIntervalSince1970 - $0)) ago" } ?? words
+    }
+}
+
+/// The groups of both lists, in their order. Only quiet and stopped ones are folded.
+public enum AgentGroup: Int, Sendable, Comparable {
+    case needsYou, working, quiet, stopped
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
 public struct AgentTotals: Equatable, Sendable {
@@ -52,9 +71,9 @@ public struct AgentTotals: Equatable, Sendable {
 }
 
 public enum AgentList {
-    /// The live ones first, those that need the person before the rest.
+    /// By group, those that need the person first.
     public static func sorted(_ agents: [AgentEntry]) -> [AgentEntry] {
-        agents.sorted { ($0.live ? 0 : 1, $0.state, $0.name, $0.id) < ($1.live ? 0 : 1, $1.state, $1.name, $1.id) }
+        agents.sorted { ($0.section, $0.state, $0.name, $0.id) < ($1.section, $1.state, $1.name, $1.id) }
     }
 
     /// Only a live one can need the person: one that is gone must not keep the mark on.
@@ -63,10 +82,26 @@ public enum AgentList {
         return AgentTotals(live: live.count, waiting: live.filter { $0.state == .needsYou }.count, stopped: agents.count - live.count)
     }
 
-    /// "2 idle", or nil when none that runs is idle.
-    public static func idleWords(_ agents: [AgentEntry]) -> String? {
-        let n = agents.filter { $0.live && $0.state == .idle }.count
-        return n > 0 ? "\(n) idle" : nil
+    /// "2 quiet", or nil when none that runs is quiet.
+    public static func quietWords(_ agents: [AgentEntry]) -> String? {
+        let n = agents.filter { $0.section == .quiet }.count
+        return n > 0 ? "\(n) quiet" : nil
+    }
+
+    /// Time that has passed, in one unit.
+    public static func age(_ seconds: Double) -> String {
+        let s = Int(min(max(seconds, 0), 1e9))
+        return s >= 86400 ? "\(s / 86400)d" : s >= 3600 ? "\(s / 3600)h" : "\(max(1, s / 60))m"
+    }
+
+    /// When a session at its prompt last replied, from Claude Code's own small file for its process. Not documented:
+    /// three fields are taken from it, and anything missing leaves the time unknown.
+    private static func replied(_ pid: Int32, id: String, in folder: URL) -> Double? {
+        struct File: Decodable { var sessionId, status: String?; var statusUpdatedAt: Double? }
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("\(pid).json")),
+              let file = try? JSONDecoder().decode(File.self, from: data),
+              file.sessionId == id, file.status == "idle" else { return nil }
+        return file.statusUpdatedAt.map { $0 / 1000 }
     }
 
     /// `listed` is what Claude Code last said, or nil when it cannot be asked: its sessions are then found by
@@ -98,6 +133,7 @@ public enum AgentList {
                                    subtasks: live ? subtasks(id) : 0, live: live)
             (entry.cwd, entry.pid, entry.started) = (agent.cwd, pid, agent.startedAt.map { $0 / 1000 })
             entry.waitingFor = live ? agent.waitingFor.map { String(cleanText($0).prefix(40)) } : nil
+            if let pid, entry.state == .idle, entry.subtasks == 0 { entry.replied = replied(pid, id: id, in: roots.claudeSessions) }
             if agent.kind == "background" { entry.job = agent.id.flatMap { isPlainID($0) ? $0 : nil } }
             out.append(entry)
         }
@@ -112,6 +148,11 @@ public enum AgentList {
         let names = Dictionary(out.map { ($0.name, 1) }, uniquingKeysWith: +)
         for i in out.indices where names[out[i].name]! > 1 {
             out[i].name += " (\(out[i].pid.map { "\($0)" } ?? String(out[i].id.prefix(4))))"
+        }
+        // One with helpers running is at work, whatever it says itself. Then what both lists print is fixed.
+        for i in out.indices {
+            if out[i].live, out[i].state != .needsYou, out[i].subtasks > 0 { out[i].state = .working }
+            (out[i].group, out[i].says) = (out[i].section.rawValue, out[i].words)
         }
         return sorted(out)
     }

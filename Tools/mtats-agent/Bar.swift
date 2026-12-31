@@ -159,10 +159,11 @@ public enum Bar {
         if tools.count > 1 { head += " (" + tools.map { "\($0.count) \($0[0].toolName)" }.joined(separator: ", ") + ")" }
         func line(_ shown: Set<Int>, names: Int) -> [Piece] {
             var out = [Piece(head, "1")]
-            for state in [AgentState.needsYou, .working, .idle, .running] {
-                let group = sorted.indices.filter { sorted[$0].state == state }
+            for section in [AgentGroup.needsYou, .working, .quiet] {
+                let group = sorted.indices.filter { sorted[$0].section == section }
                 if group.isEmpty { continue }
-                let word = state == .needsYou && group.count > 1 ? "need you" : state.word
+                let state = sorted[group[0]].state
+                let word = section == .quiet ? "quiet" : state == .needsYou && group.count > 1 ? "need you" : state.word
                 out += [Piece(" · "), Piece("\(group.count) \(word)", state.colour)]
                 let named = group.filter(shown.contains)
                 for (n, i) in named.enumerated() {

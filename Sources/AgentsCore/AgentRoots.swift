@@ -3,7 +3,7 @@
 import Foundation
 
 public struct AgentRoots {
-    private let claudeSessions: URL
+    let claudeSessions: URL
     public init(claudeSessions: URL = URL(fileURLWithPath: NSHomeDirectory() + "/.claude/sessions")) {
         self.claudeSessions = claudeSessions
     }

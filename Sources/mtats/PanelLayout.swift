@@ -7,6 +7,8 @@ enum PanelPart: Equatable {
     /// Numbered bars, such as one for each core: drawn side by side as thin columns.
     case columns([Row])
     case heading(String)
+    /// Live agents that neither work nor wait for the person, folded behind their number.
+    case quiet([Row])
     /// Agents that no longer run, folded behind their number.
     case stopped([Row])
     /// Yesterday's share of each project and the note under them, folded behind their heading.
@@ -19,6 +21,13 @@ enum PanelLayout {
     /// The heading the agents widget writes over yesterday's projects; the next note ends the list.
     static let byProject = "Yesterday by project"
 
+    /// The note the agents widget writes over its quiet ones; the next note ends the list.
+    static let quietNote = "Quiet"
+
+    static func quiet(_ rows: [Row]) -> [Row] {
+        Array(rows.drop { !($0.label.isEmpty && $0.value == quietNote) }.dropFirst().prefix { !$0.label.isEmpty })
+    }
+
     static func parts(_ rows: [Row]) -> [PanelPart] {
         var parts: [PanelPart] = [], run: [Row] = []
         func endRun() {
@@ -27,13 +36,16 @@ enum PanelLayout {
         }
         let stopped = rows.filter(isStopped)
         var folded: [Row]?
+        let quiet = quiet(rows)
         for (index, row) in rows.enumerated() {
+            if !quiet.isEmpty, quiet.contains(row) { continue }
             if folded != nil {
                 folded?.append(row)
                 if row.label.isEmpty { parts.append(.byProject(folded ?? [])); folded = nil }
                 continue
             }
             if row.label.isEmpty, row.value == byProject { endRun(); folded = []; continue }
+            if row.label.isEmpty, row.value == quietNote, !quiet.isEmpty { endRun(); parts.append(.quiet(quiet)); continue }
             if let stem = numberedStem(row) {
                 if run.last.flatMap(numberedStem) != stem { endRun() }
                 run.append(row)
@@ -92,6 +104,7 @@ enum PanelLayout {
         case .row(let row): return row.link ?? row.label
         case .columns: return "\u{2}columns"
         case .heading(let text): return "\u{2}" + text
+        case .quiet: return "\u{2}quiet"
         case .stopped: return "\u{2}stopped"
         case .byProject: return "\u{2}byProject"
         }
@@ -107,8 +120,12 @@ enum PanelLayout {
     }
 
     /// The links that the arrow keys go through: those on screen.
-    static func links(_ sections: [(id: String, rows: [Row])], folded: Set<String>, showsStopped: Bool) -> [String] {
-        sections.filter { !folded.contains($0.id) }.flatMap(\.rows).filter { showsStopped || !isStopped($0) }
+    static func links(_ sections: [(id: String, rows: [Row])], folded: Set<String>, showsStopped: Bool,
+                      showsQuiet: Bool = false) -> [String] {
+        sections.filter { !folded.contains($0.id) }.flatMap { section in
+            let hidden = showsQuiet ? [] : quiet(section.rows)
+            return section.rows.filter { (showsStopped || !isStopped($0)) && !hidden.contains($0) }
+        }
             .compactMap(\.link).filter { $0.hasPrefix("mtats:") }
     }
 

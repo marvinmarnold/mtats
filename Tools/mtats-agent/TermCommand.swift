@@ -82,7 +82,7 @@ private func agents() -> [TermAgent] {
     (cache.read()?.agents ?? []).map { e in
         var a = TermAgent(tool: e.tool == "antigravity" ? "agy" : e.tool, key: e.id, name: e.name, cwd: e.cwd, job: e.job, pid: e.pid,
                           started: e.started ?? 0, state: e.state, subtasks: e.subtasks)
-        a.stopped = !e.live
+        (a.stopped, a.says) = (!e.live, e.words(now: Date()))
         return a
     }
 }

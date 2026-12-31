@@ -88,23 +88,28 @@ public final class AgentsWidget: MTatsWidget {
             let each = tools.map { "\($0.value.count) \($0.key)" }.joined(separator: ", ")
             head = head.replacingOccurrences(of: "\(totals.live) agents", with: "\(totals.live) agents (\(each))")
         }
-        var rows = [Row("", [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
+        var rows = [Row("", [head, AgentList.quietWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
-        rows += shown.filter(\.live).map { a in
-            var parts = [a.words, a.toolName]
+        func row(_ a: AgentEntry) -> Row {
+            var parts = [a.words(now: now), a.toolName]
             if a.subtasks > 0 { parts.append("\(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s")) }
             parts.append(a.folder)
-            if let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
+            if let started = a.started { parts.append(AgentList.age(now.timeIntervalSince1970 - started)) }
             if let by = a.startedBy { parts.append("started by " + by) }
             return Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id))
         }
+        rows += shown.filter { $0.section < .quiet }.map(row)
+        // The host folds these behind their number.
+        let quiet = shown.filter { $0.section == .quiet }
+        if !quiet.isEmpty { rows.append(Row("", "Quiet")) }
+        rows += quiet.map(row)
         // These wait, but not for the person now: a group of their own, never counted in the bar.
         let stopped = shown.filter { !$0.live }
         if !stopped.isEmpty { rows.append(Row("", "Stopped")) }
         rows += stopped.map { a in
             let since = notes[a.id]?.updated?.timeIntervalSince1970 ?? a.started
-            let parts = ["stopped", a.toolName, since.map { age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]
+            let parts = ["stopped", a.toolName, since.map { AgentList.age(now.timeIntervalSince1970 - $0) }, notes[a.id]?.needs ?? a.folder]
             return Row(a.name, parts.compactMap { $0 }.joined(separator: " · "), link: AgentLink.url(a.id))
         }
         if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
@@ -136,11 +141,5 @@ public final class AgentsWidget: MTatsWidget {
             content.body = text
             center.add(UNNotificationRequest(identifier: "com.mtats.agents.daily", content: content, trigger: nil))
         }
-    }
-
-    /// Time since the start, in one unit.
-    static func age(_ seconds: Double) -> String {
-        let s = Int(min(max(seconds, 0), 1e9))
-        return s >= 86400 ? "\(s / 86400)d" : s >= 3600 ? "\(s / 3600)h" : "\(max(1, s / 60))m"
     }
 }

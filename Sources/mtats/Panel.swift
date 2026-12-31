@@ -22,6 +22,7 @@ enum PanelPress: Equatable {
     /// Return was pressed: the chosen row then acts as if it was clicked.
     var presses = 0
     var showsStopped = false
+    var showsQuiet = false
     var showsProjects = false
     /// The sections folded to their heading, by widget id, and where to keep them.
     var folded: Set<String> = []

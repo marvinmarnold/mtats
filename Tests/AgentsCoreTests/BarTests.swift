@@ -59,8 +59,8 @@ final class BarTests: XCTestCase {
         XCTAssertEqual(lines(120).count, 1)
         XCTAssertEqual(lines(120, agents: [twelve()[0]]).count, 1)
         XCTAssertEqual(lines(120, agents: twelve())[1],
-                       "Other sessions: 11 · 1 needs you: checkout · 1 working: api · 9 idle")
-        XCTAssertEqual(lines(60, agents: twelve())[1], "Other sessions: 11 · 1 needs you · 1 working: api · 9 idle")
+                       "Other sessions: 11 · 1 needs you: checkout · 1 working: api · 9 quiet")
+        XCTAssertEqual(lines(60, agents: twelve())[1], "Other sessions: 11 · 1 needs you · 1 working: api · 9 quiet")
         let narrow = lines(40, agents: twelve())[1]
         XCTAssertTrue(narrow.hasPrefix("Other sessions: 11 · 1 needs you"), narrow)
     }

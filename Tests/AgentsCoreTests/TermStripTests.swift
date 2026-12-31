@@ -40,6 +40,15 @@ final class TermStripTests: XCTestCase {
         XCTAssertEqual(line, " 1 checkout ! needs you  2 mtats * 3 subtasks  3 docs  + new")
     }
 
+    func testNoSessionIsCalledIdle() {
+        let folded = Term.fold((1...9).map { item($0) }, current: 1, width: 60)
+        XCTAssertTrue(Term.line(folded).contains(" quiet"), Term.line(folded))
+        var one = item(1)
+        XCTAssertEqual(one.stateWords, "at its prompt")
+        one.says = "replied 12m ago"
+        XCTAssertEqual(one.stateWords, "replied 12m ago")
+    }
+
     func testMergeMatchesWindowsByJobAndByProcess() {
         let agents = [TermAgent(key: "a", name: "bg", job: "aaaa", pid: 500, started: 1),
                       TermAgent(key: "b", name: "here", pid: 300, started: 2),
