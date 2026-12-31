@@ -45,6 +45,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   own = ''
   lives = {}
   reads = []
+  rows = {}
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
@@ -330,7 +331,7 @@ test('a sixth helper is counted in ours and hidden in theirs', async ($, on) => 
   expect(sixth.isHidden).toBe(true)
 })
 
-test('a failed helper is not listed, and its row is hidden on the terminal only', async ($, on) => {
+test('a failed helper is not listed, and its row is hidden on the terminal', async ($, on) => {
   const failed = agent('h0', 'Broke', 'failed')
   engine(on, 0, null, [failed])
   await start($)
@@ -362,6 +363,10 @@ test('red while something would stop, yellow while something is open, green only
   expect(look('idle', 0, 0, note('checking'))).toBe('undefined Checking if it can be closed')
   expect(canClose('idle', 0, 0, null).color).toBe('warning')
   expect(canClose('idle', 0, 0, note('something new')).color).toBe('warning')
+})
+
+test('two finished helpers with jobs are named in the plural', () => {
+  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running')
 })
 
 test('a note counts only for the reply it was written for', () => {
