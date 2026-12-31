@@ -152,7 +152,8 @@ const CHECK_MS = 10 * 60_000
 export const noteFor = (file: any, id: string, replied: number | undefined, ended: number, now: number): Note | null => {
   if (typeof file?.at !== 'number' || now - file.at * 1000 > 30 * 60_000) return null
   const n = file.sessions?.[id]
-  const isOurs = n && (replied || ended) && (!replied || n.since === Math.floor(replied)) && n.since * 1000 >= ended - 3000
+  // Seen stopping by this load of the mod, or else as the list says, which can be some seconds behind.
+  const isOurs = n && (ended ? n.since * 1000 >= ended - 3000 : replied && n.since === Math.floor(replied))
   if (isOurs) return { state: String(n.state), words: String(n.words ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 90) }
   return now - Math.max(ended, (replied ?? 0) * 1000) < CHECK_MS ? { state: 'checking', words: '' } : null
 }

@@ -259,6 +259,8 @@ test('a note counts only for the reply it was written for', () => {
   expect(noteFor(file(at - 60), 'me', at - 20, 0, NOW)?.state).toBe('checking')
   // The list still shows the reply before this one.
   expect(noteFor(file(at - 60), 'me', at - 60, NOW - 2000, NOW)?.state).toBe('checking')
+  // The other way round: the note is for the reply on screen and the list is behind.
+  expect(noteFor(file(at - 5), 'me', at - 60, NOW - 5000, NOW)?.state).toBe('done')
   expect(noteFor(file(at - 60), 'me', undefined, 0, NOW)).toBe(null)
   expect(noteFor(file(at - 60, at - 3600), 'me', at - 60, 0, NOW)).toBe(null)
   expect(noteFor({ at, sessions: {} }, 'me', at - 3600, 0, NOW)).toBe(null)
