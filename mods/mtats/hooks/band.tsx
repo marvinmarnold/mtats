@@ -298,7 +298,7 @@ export const register: Register = on => {
       yield chunk
     }
     const result = await stream.result
-    if (result.usage) heard(result.usage.output_tokens)
+    if (result.usage) heard(Number(result.usage.output_tokens) || 0)
     return result
   })
 
