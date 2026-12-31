@@ -114,31 +114,50 @@ public enum AgentList {
     }
 }
 
+/// The names in a folder, each with the open folder to ask about it. Foundation's listings and attributes read far
+/// more than is asked for, extended attributes among it.
+func scan(_ path: String, _ body: (Int32, String) -> Void) {
+    guard let dir = opendir(path) else { return }
+    defer { closedir(dir) }
+    while let entry = readdir(dir) {
+        let name = withUnsafeBytes(of: entry.pointee.d_name) { String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self) }
+        if name != ".", name != ".." { body(dirfd(dir), name) }
+    }
+}
+
+/// Of a link itself, not of what it points at.
+func status(_ folder: Int32, _ name: String) -> (size: Int, mode: mode_t, modified: Date)? {
+    var s = stat()
+    guard fstatat(folder, name, &s, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
+    return (Int(s.st_size), s.st_mode, Date(timeIntervalSince1970: Double(s.st_mtimespec.tv_sec) + Double(s.st_mtimespec.tv_nsec) / 1e9))
+}
+
 public enum Subtasks {
     /// The descriptions of the subtasks running now: not finished, and written to in the last 30 minutes.
     public static func running(in folder: URL, now: Date) -> [String] {
-        let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
-        func date(_ name: String) -> Date? {
-            (try? fm.attributesOfItem(atPath: folder.appendingPathComponent(name).path))?[.modificationDate] as? Date
-        }
-        return names.filter { $0.hasSuffix(".meta.json") }.sorted().compactMap { name in
-            let last = date(String(name.dropLast(10)) + ".jsonl") ?? date(name)
-            guard let last, now.timeIntervalSince(last) < 1800,
+        var found: [(name: String, what: String)] = []
+        scan(folder.path) { at, name in
+            guard name.hasSuffix(".meta.json"),
+                  let last = (status(at, String(name.dropLast(10)) + ".jsonl") ?? status(at, name))?.modified,
+                  now.timeIntervalSince(last) < 1800,
                   let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
                   let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   j["finished"] as? Bool != true,
-                  let what = j["description"] as? String ?? j["agentType"] as? String else { return nil }
-            return what
+                  let what = j["description"] as? String ?? j["agentType"] as? String else { return }
+            found.append((name, what))
         }
+        return found.sorted { $0.name < $1.name }.map(\.what)
     }
 
     /// The folder for a session id, wherever its project is.
     public static func folder(session: String, claude: URL) -> URL? {
-        let projects = claude.appendingPathComponent("projects")
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: projects.path)) ?? []
-        return names.lazy.map { projects.appendingPathComponent($0).appendingPathComponent(session + "/subagents") }
-            .first { FileManager.default.fileExists(atPath: $0.path) }
+        let projects = claude.appendingPathComponent("projects").path
+        var found: String?
+        scan(projects) { at, name in
+            let inside = name + "/" + session + "/subagents"
+            if found == nil, status(at, inside) != nil { found = projects + "/" + inside }
+        }
+        return found.map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     /// How many run now in the session of this id.

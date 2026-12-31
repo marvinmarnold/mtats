@@ -13,7 +13,7 @@ public final class AgentsWidget: MTatsWidget {
     /// Seconds between two counts of the process table, and between two runs of `claude`.
     static let scanEvery = 5.0, askEvery = 30.0, askEveryLowPower = 120.0
 
-    private let gather: (_ ask: Bool) -> Reading
+    private let gather: (_ ask: Bool, _ context: SampleContext) -> Reading
     private let start: (@escaping () -> Void) -> Void
     private var pending: Reading?
     private var scanned: Date?, asked: Date?
@@ -21,11 +21,21 @@ public final class AgentsWidget: MTatsWidget {
 
     public convenience init() {
         let queue = DispatchQueue(label: "com.mtats.agents", qos: .utility)
-        let census = AgentCensus()
+        // Subtasks show in the panel alone: closed, they are counted again only every 30 seconds.
+        var counts: [String: Int] = [:], counted = Date.distantPast
+        let census = AgentCensus(subtasks: { id in
+            let count = counts[id] ?? Subtasks.count(session: id)
+            counts[id] = count
+            return count
+        })
         var listed: [ListedAgent]?
         var weekly = WeeklyLimit.Cache()
         var score = TokenScore.Cache()
-        self.init(gather: { ask in
+        var gate = ClaudeAgents.Gate()
+        self.init(gather: { ask, context in
+            if context.panelOpen || context.now.timeIntervalSince(counted) >= 29.5 { (counts, counted) = ([:], context.now) }
+            // An opened panel and a list not had yet are asked for whatever the files say.
+            let ask = ask && gate.passes(ClaudeAgents.stamp(), now: context.now, anyway: context.reason == .panelOpened || listed == nil)
             AgentsWidget.refresh(&listed, ask: ask, binary: ClaudeAgents.find()) { ClaudeAgents.list(binary: $0) }
             let summary = census.count(listed: listed)
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
@@ -35,7 +45,7 @@ public final class AgentsWidget: MTatsWidget {
         }, start: { job in queue.async(execute: job) })
     }
 
-    init(gather: @escaping (Bool) -> Reading, start: @escaping (@escaping () -> Void) -> Void) {
+    init(gather: @escaping (Bool, SampleContext) -> Reading, start: @escaping (@escaping () -> Void) -> Void) {
         (self.gather, self.start) = (gather, start)
     }
 
@@ -54,7 +64,7 @@ public final class AgentsWidget: MTatsWidget {
             (busy, scanned) = (true, context.now)
             if ask { asked = context.now }
             start { [weak self] in
-                guard let reading = self?.gather(ask) else { return }
+                guard let reading = self?.gather(ask, context) else { return }
                 Self.onMain { self?.pending = reading; self?.busy = false }
             }
         }

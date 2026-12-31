@@ -105,6 +105,37 @@ final class AgentsTests: XCTestCase {
         XCTAssertLessThan(-began.timeIntervalSinceNow, 6)
     }
 
+    func testClaudeIsStartedOnlyWhenTheListMayHaveChanged() {
+        var gate = ClaudeAgents.Gate()
+        func passes(_ stamp: String, _ at: Double, anyway: Bool = false) -> Bool {
+            gate.passes([stamp], now: Date(timeIntervalSince1970: at), anyway: anyway)
+        }
+        XCTAssertTrue(passes("a", 0))
+        XCTAssertFalse(passes("a", 30))
+        XCTAssertTrue(passes("b", 60))
+        XCTAssertTrue(passes("b", 90, anyway: true))
+        XCTAssertFalse(passes("b", 360))
+        XCTAssertTrue(passes("b", 390))
+    }
+
+    func testTheStampChangesWithASessionsFileAndAJobsState() throws {
+        let claude = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: claude) }
+        for folder in ["sessions", "jobs/ab"] {
+            try FileManager.default.createDirectory(at: claude.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        XCTAssertEqual(ClaudeAgents.stamp(claude: claude), [])
+        let session = claude.appendingPathComponent("sessions/\(getpid()).json")
+        try Data("{}".utf8).write(to: session)
+        let one = ClaudeAgents.stamp(claude: claude)
+        XCTAssertEqual(one.count, 1)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 5)], ofItemAtPath: session.path)
+        let two = ClaudeAgents.stamp(claude: claude)
+        XCTAssertNotEqual(one, two)
+        try Data("{}".utf8).write(to: claude.appendingPathComponent("jobs/ab/state.json"))
+        XCTAssertEqual(ClaudeAgents.stamp(claude: claude).count, 2)
+    }
+
     func testAListThatFailsIsDropped() {
         var listed: [ListedAgent]? = [ListedAgent(state: "blocked")]
         AgentsWidget.refresh(&listed, ask: false, binary: "/c") { _ in nil }
@@ -138,7 +169,7 @@ final class AgentsTests: XCTestCase {
 
     func testWorkStartsOnlyFromACallAndItsResultComesAtALaterOne() {
         var jobs: [() -> Void] = [], asked: [Bool] = []
-        let widget = AgentsWidget(gather: { asked.append($0); return Reading(lines: [Line("x")]) }, start: { jobs.append($0) })
+        let widget = AgentsWidget(gather: { ask, _ in asked.append(ask); return Reading(lines: [Line("x")]) }, start: { jobs.append($0) })
         func call(_ at: Double, _ reason: SampleContext.Reason = .tick) -> Reading? {
             widget.sample(SampleContext(reason: reason, now: Date(timeIntervalSince1970: at), lowPower: false, lookupAllowed: false))
         }
