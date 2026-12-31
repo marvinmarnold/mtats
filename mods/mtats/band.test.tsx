@@ -278,3 +278,20 @@ test('the line turns red as a turn starts and green once a note follows it', asy
   await $.session.state({ status: 'idle' })
   expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
 })
+
+test('the pen puts /rename with the name in an empty box, and leaves a draft alone', async ($, on) => {
+  engine(on, 0, CACHE)
+  let draft = ''
+  const filled: string[] = [], toasts: unknown[] = []
+  on('prompt.read', () => ({ value: { text: draft, cursor: 0 } }))
+  on('prompt.fill', (_: any, e: any) => { filled.push(e.text); return { isFilled: true, text: e.text, cursor: e.text.length } })
+  on('ui.toast', (_: any, e: any) => { toasts.push(e); return { value: undefined } })
+  await start($)
+  const ui = await $.ui.mount(hint(120))
+  await ui.press({ key: 'rename' })
+  expect(filled).toEqual(['/rename This work'])
+  draft = 'half a thought'
+  await ui.press({ key: 'rename' })
+  expect(filled.length).toBe(1)
+  expect(toasts.length).toBe(1)
+})

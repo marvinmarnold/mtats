@@ -326,6 +326,11 @@ export const register: Register = on => {
       const { exitCode } = await $.process.run(['/usr/bin/open', a.link ?? 'mtats://agent/' + a.id])
       if (exitCode !== 0) await $.ui.toast('mtats is not running, so it cannot open that session.')
     }
+    // Claude Code's own /rename names the session and writes the title of its tab, in every terminal that takes one.
+    const rename = async () => {
+      if ((await $.prompt.read()).text.trim()) return $.ui.toast('Send or clear what you typed, then rename.')
+      await $.prompt.fill({ text: `/rename ${own?.name ?? ''}` })
+    }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
       groupOf(a) > 1 ? { dim: true } : groupOf(a) === 0 ? { color: 'warning', bold: true } : { color: 'success' }
 
@@ -348,7 +353,10 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" marginLeft={-covered}>
-        <Text wrap="truncate">{'This session · '}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - 15 - sign.length))}</Text>
+        <Box gap={1}>
+          <Text wrap="truncate">{'This session · '}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - 15 - sign.length))}</Text>
+          <Button key="rename" plain label="Rename this session and its tab" onPress={rename}><Text dimColor>✎</Text></Button>
+        </Box>
         {shown.map((helper, i) => (
           <Box paddingLeft={2} key={helper.id}>
             <Button key={'helper-' + helper.id} plain label={helper.name} onPress={async () => { await $.ui.view({ agentId: helper.id }) }}>
