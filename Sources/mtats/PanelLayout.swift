@@ -9,11 +9,15 @@ enum PanelPart: Equatable {
     case heading(String)
     /// Agents that no longer run, folded behind their number.
     case stopped([Row])
+    /// Yesterday's share of each project and the note under them, folded behind their heading.
+    case byProject([Row])
 }
 
 enum PanelLayout {
     /// The fewest numbered bars that are drawn as columns.
     static let columnsFrom = 4
+    /// The heading the agents widget writes over yesterday's projects; the next note ends the list.
+    static let byProject = "Yesterday by project"
 
     static func parts(_ rows: [Row]) -> [PanelPart] {
         var parts: [PanelPart] = [], run: [Row] = []
@@ -22,7 +26,14 @@ enum PanelLayout {
             run = []
         }
         let stopped = rows.filter(isStopped)
+        var folded: [Row]?
         for (index, row) in rows.enumerated() {
+            if folded != nil {
+                folded?.append(row)
+                if row.label.isEmpty { parts.append(.byProject(folded ?? [])); folded = nil }
+                continue
+            }
+            if row.label.isEmpty, row.value == byProject { endRun(); folded = []; continue }
             if let stem = numberedStem(row) {
                 if run.last.flatMap(numberedStem) != stem { endRun() }
                 run.append(row)
@@ -42,6 +53,7 @@ enum PanelLayout {
             }
         }
         endRun()
+        if let folded { parts.append(.byProject(folded)) }
         // The columns stand under the section's first figure, however far down the widget put its bars.
         if let at = parts.firstIndex(where: { if case .columns = $0 { return true } else { return false } }), at > 1 {
             parts.insert(parts.remove(at: at), at: 1)
@@ -81,6 +93,7 @@ enum PanelLayout {
         case .columns: return "\u{2}columns"
         case .heading(let text): return "\u{2}" + text
         case .stopped: return "\u{2}stopped"
+        case .byProject: return "\u{2}byProject"
         }
     }
 

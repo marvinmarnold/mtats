@@ -53,4 +53,10 @@ final class PanelLayoutTests: XCTestCase {
         selection.toggle("cpu")
         XCTAssertEqual(SettingsStore(defaults: defaults).foldedSections, ["ram"])
     }
+
+    func test_yesterdaysProjects_areFoldedFromTheirHeadingToTheirNote() {
+        let head = Row("", "2 agents"), project = Row("website", "60% · 1.2M tokens"), note = Row("", "Claude Code only"), week = Row("Claude week", "5%", fraction: 0.05)
+        XCTAssertEqual(PanelLayout.parts([head, Row("", "Yesterday by project"), project, note, week]),
+                       [.row(head), .byProject([project, note]), .row(week)])
+    }
 }

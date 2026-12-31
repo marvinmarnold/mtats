@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+// Which projects used the most tokens yesterday, from the lines the Claude Code mod appends, one for each turn
+// (ADR-0011). No transcript is read and nothing leaves the Mac.
+import Foundation
+
+public struct DailySummary {
+    public struct Project: Equatable, Sendable {
+        public let name: String
+        public let tokens: Int
+        /// Of the day's weight, 0 to 1.
+        public let share: Double
+    }
+
+    /// The switch, on when nothing is stored; the Settings page writes it.
+    public static let onKey = "agentsDailySummary"
+    static let sentKey = "agentsDailySummarySent"
+    static let hour = 9, keptDays = 8
+
+    /// The weight of one input token by model family, against the others. A model that is none of these counts as
+    /// the middle one.
+    static let models: [(family: String, factor: Double)] = [("haiku", 0.1), ("sonnet", 2), ("opus", 4), ("fable", 8)]
+    static let middleFactor = 2.0
+    /// What each kind of token weighs against an input token.
+    static let output = 5.0, write = 1.25, writeHour = 2.0, read = 0.1
+
+    private var day = ""
+    private var projects: [Project] = []
+
+    public init() {}
+
+    /// Yesterday's projects, the heaviest first. From 9:00 on, once a day, `notify` gets the summary in words.
+    public mutating func check(now: Date, calendar: Calendar = .current, folder: URL = WeeklyLimit.folder,
+                               defaults: UserDefaults = .standard, notify: (String) -> Void) -> [Project] {
+        let today = Self.name(now, calendar)
+        if day != today {
+            let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
+            let file = folder.appendingPathComponent("usage-\(Self.name(yesterday, calendar)).jsonl")
+            (day, projects) = (today, Self.projects((try? Data(contentsOf: file)) ?? Data()))
+            Self.clean(folder, before: Self.name(calendar.date(byAdding: .day, value: -Self.keptDays, to: now) ?? now, calendar))
+        }
+        if defaults.object(forKey: Self.onKey) as? Bool ?? true, calendar.component(.hour, from: now) >= Self.hour,
+           defaults.string(forKey: Self.sentKey) != today {
+            defaults.set(today, forKey: Self.sentKey)
+            if let text = Self.text(projects) { notify(text) }
+        }
+        return projects
+    }
+
+    static func name(_ date: Date, _ calendar: Calendar) -> String {
+        let d = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
+    }
+
+    static func projects(_ data: Data) -> [Project] {
+        struct Turn: Decodable {
+            var p, m: String
+            var i, o, w, r: Int
+            var h: Int?
+        }
+        var sums: [String: (tokens: Int, weight: Double)] = [:]
+        for line in data.split(separator: UInt8(ascii: "\n")) {
+            guard let t = try? JSONDecoder().decode(Turn.self, from: Data(line)),
+                  [t.i, t.o, t.w, t.r, t.h ?? 0].allSatisfy({ (0...1_000_000_000_000).contains($0) }) else { continue }
+            let hour = min(t.h ?? 0, t.w)
+            let factor = models.first { t.m.contains($0.family) }?.factor ?? middleFactor
+            var weight = Double(t.i) + Double(t.o) * output + Double(t.r) * read
+            weight += Double(t.w - hour) * write + Double(hour) * writeHour
+            let old = sums[t.p] ?? (0, 0)
+            sums[t.p] = (old.tokens + t.i + t.o + t.w + t.r, old.weight + weight * factor)
+        }
+        let total = sums.values.reduce(0) { $0 + $1.weight }
+        guard total > 0 else { return [] }
+        return sums.map { Project(name: $0.key, tokens: $0.value.tokens, share: $0.value.weight / total) }
+            .sorted { ($1.share, $0.name) < ($0.share, $1.name) }
+    }
+
+    static func text(_ projects: [Project]) -> String? {
+        projects.isEmpty ? nil : "Yesterday: " + projects.prefix(3).map { "\($0.name) \(percent($0.share))" }.joined(separator: ", ")
+    }
+
+    public static func percent(_ share: Double) -> String { String(format: "%.0f%%", share * 100) }
+
+    public static func count(_ tokens: Int) -> String {
+        tokens >= 1_000_000 ? String(format: "%.1fM", Double(tokens) / 1_000_000) : tokens >= 1000 ? "\(tokens / 1000)k" : "\(tokens)"
+    }
+
+    /// The days' files older than the ones kept; their names sort as their dates do.
+    static func clean(_ folder: URL, before oldest: String) {
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            let name = file.lastPathComponent
+            if name.hasPrefix("usage-"), name.hasSuffix(".jsonl"), name < "usage-\(oldest)" { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+}

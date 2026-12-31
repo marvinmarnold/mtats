@@ -3,6 +3,7 @@
 import AppKit
 import Foundation
 import Sparkle
+import UserNotifications
 import AgentsSettings
 
 /// Scripts/smoke-test.sh runs a copy of the app that has an identifier, and so preferences, of its own.
@@ -87,6 +88,23 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 }
+/// A click on the daily summary (ADR-0011) opens the panel. Nothing here asks for the permission to notify.
+final class NotificationClicks: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        if response.notification.request.identifier == "com.mtats.agents.daily" { DispatchQueue.main.async { statusBar.showPanel(widgetID: "agents") } }
+        done()
+    }
+    /// Without this a notification is not shown while mtats is the app in front.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done(.banner)
+    }
+}
+let notificationClicks = NotificationClicks()
+// A binary that is in no bundle has no notification centre.
+if Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = notificationClicks }
+
 let reopenDelegate = ReopenDelegate()
 app.delegate = reopenDelegate
 

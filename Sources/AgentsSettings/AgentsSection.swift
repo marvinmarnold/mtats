@@ -34,6 +34,15 @@ struct AgentOffer: Equatable {
     }
 }
 
+/// The switch for the one summary a day (ADR-0011). The widget reads the same key.
+public struct DailySummarySection: View {
+    @AppStorage("agentsDailySummary") private var on = true
+    public init() {}
+    public var body: some View {
+        Toggle("Daily summary", isOn: $on).help("One notification at 9:00 about which projects used the most tokens yesterday.")
+    }
+}
+
 /// The rows of the mAgents page. Nothing of it runs until it was added.
 public struct AgentsSection: View {
     let added: Bool

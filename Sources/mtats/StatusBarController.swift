@@ -27,7 +27,7 @@ public final class StatusBarController {
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
-            (selection.link, selection.showsStopped) = (nil, false)
+            (selection.link, selection.showsStopped, selection.showsProjects) = (nil, false, false)
             store.panel(isOpen: $0, only: selection.only)
         })
         panel.onKey = { [unowned self] in key($0) }
@@ -122,6 +122,13 @@ public final class StatusBarController {
         guard !isLeaving else { return } // a second quit: the first one's `done` ends the app
         isLeaving = true
         takeDown("NSStatusItem ", then: done)
+    }
+
+    /// Opens the panel under the item that holds the widget, as a press on it would; an open one stays.
+    func showPanel(widgetID: String) {
+        guard panel.open == nil, let name = asked.first(where: { $0.ids.contains(widgetID) })?.name,
+              let button = items[name]?.item.button else { return }
+        panel.press(button)
     }
 
     // MARK: - What the panel and Settings show

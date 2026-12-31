@@ -201,6 +201,17 @@ struct PanelRows: View {
                     .buttonStyle(.plain)
                     .accessibilityValue(open ? "expanded" : "collapsed")
                     if open { ForEach(PanelLayout.identified(rows) { $0.link ?? $0.label }, id: \.id) { _, row in one(row).opacity(0.75) } }
+                case .byProject(let rows):
+                    let open = selection?.showsProjects == true
+                    Button { selection?.showsProjects.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: open ? "chevron.down" : "chevron.right").frame(width: 12).accessibilityHidden(true)
+                            Text(PanelLayout.byProject)
+                        }.foregroundStyle(.secondary).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(open ? "expanded" : "collapsed")
+                    if open { ForEach(PanelLayout.identified(rows) { $0.label }, id: \.id) { _, row in one(row) } }
                 }
             }
         }

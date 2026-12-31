@@ -10,6 +10,7 @@ private let pluginPages: [String: (SettingsStore, _ changed: @escaping () -> Voi
     "agents": { settings, changed in
         AnyView(Group {
             Section { AgentsSection(added: settings.isAdded("agents")) { settings.setAdded($0); changed() } }
+            if settings.isAdded("agents") { Section { DailySummarySection() } }
             // ---- Further sections of the mAgents page go here ----
         })
     }
