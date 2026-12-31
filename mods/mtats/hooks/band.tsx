@@ -6,12 +6,19 @@ import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
 import type { Helper, Note, Session, Snap } from '../types'
+import { grouped, scoreOf, type Score } from './score'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
 const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
 const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy' | 'waiting' | 'idle')
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
+// The score as the general line prints it: on its way up to the day's, and by how much it just rose.
+const score = atom({ plugin: 'mtats', key: 'score' } as const, { shown: 0, gain: 0 })
+// A rise is rolled up over 15 steps, and the gain stays beside it until the 50th.
+const STEP_MS = 200
+const ROLL_STEPS = 15
+const GAIN_STEPS = 50
 
 const MODES: Record<string, string> = {
   default: 'manual mode', plan: 'plan mode', acceptEdits: 'accept edits',
@@ -34,6 +41,9 @@ let status = ''
 let tasks = 0
 // When this session last stopped, as far as this load of the mod has seen.
 let ended = 0
+// The day file as last read, so that it is read again only when it changes.
+let counted: { day: string; sig: string } & Score = { day: '', sig: '', total: 0, sessions: {} }
+let stopRoll: (() => void) | undefined
 
 // One meaning a colour, as in the app: red is bypass or a limit almost gone, orange a limit on its way, yellow
 // somebody waiting for you, green at work. Only yellow and a red limit are bold. The theme has no orange.
@@ -95,8 +105,8 @@ const table = (columns: Column[], width: number) => {
     kept.map((c, i) => cut(c.cells[row]!, sizes[i]!).padEnd(sizes[i]!) + '  '))
 }
 
-// Reset times go first, then 5h, then effort; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number, tasks = 0): Part[] => {
+// Reset times go first, then 5h, then effort, then the score; never mode, context or week.
+export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0): Part[] => {
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
@@ -104,12 +114,25 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0): P
   parts.splice(at, 0, label, ...(tasks > 0 ? [`${tasks} background task${tasks === 1 ? '' : 's'}`] : []))
   const tight = parts.some(runsOut)
   const fits = () => parts.join(' · ').length <= width
-  if (!fits()) parts = parts.map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
-  if (!fits()) parts = parts.filter(p => !p.startsWith('5h '))
-  if (!fits() && at === 1) parts[0] = parts[0]!.replace(/ (low|medium|high|xhigh|max)$/, '')
+  const shorten = () => {
+    if (!fits()) parts = parts.map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
+    if (!fits()) parts = parts.filter(p => !p.startsWith('5h '))
+    if (!fits() && at === 1) parts[0] = parts[0]!.replace(/ (low|medium|high|xhigh|max)$/, '')
+  }
+  const mark = score === undefined ? '' : `score ${grouped(score)}`
+  const without = parts
+  if (mark) parts = [...parts, mark]
+  shorten()
+  if (mark && !fits()) {
+    parts = without
+    shorten()
+  }
+  const rise = mark && gain > 0 && parts.includes(mark) ? ` +${grouped(gain)}` : ''
+  const showRise = rise !== '' && parts.join(' · ').length + rise.length <= width
   return parts.flatMap((p, i): Part[] => {
     const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
+    if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : [])]
     const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
     if (!used) return [...lead, { text: p }]
     return [...lead, { text: used, ...(!p.startsWith('week ') ? level(Number(percent)) : tight ? { color: 'warning' } : {}) }, { text: rest, dim: true }]
@@ -158,6 +181,8 @@ export const noteFor = (file: any, id: string, replied: number | undefined, ende
   return now - Math.max(ended, (replied ?? 0) * 1000) < CHECK_MS ? { state: 'checking', words: '' } : null
 }
 
+const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
+
 export const register: Register = on => {
   on('session.state', async ($, e, next) => {
     if (e.status === 'idle') ended = await $.clock.now()
@@ -188,8 +213,55 @@ export const register: Register = on => {
   })
 
   on('session.start', async ($, e, next) => {
+    stopRoll?.()
+    counted = { day: '', sig: '', total: 0, sessions: {} }
+    // The day's score from its file, then the number on the line: it rolls up and never passes it.
+    const tally = async (home: string) => {
+      const d = new Date(await $.clock.now())
+      const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+      const path = `${home}/Library/Application Support/mtats/agents/usage-${day}.jsonl`
+      let sig = 'none'
+      try {
+        const stat = await $.fs.stat(path)
+        sig = `${stat.size} ${stat.mtimeMs}`
+      } catch {} // no turn yet today
+      if (day === counted.day && sig === counted.sig) return
+      let found: Score = { total: 0, sessions: {} }
+      if (sig !== 'none') {
+        try {
+          found = scoreOf(await $.fs.read(path))
+        } catch {
+          return // the next tick tries again
+        }
+      }
+      const before = counted
+      counted = { day, sig, ...found }
+      const to = found.total
+      const isNewDay = before.day !== day
+      // What this load finds first is no rise; a new day starts at 0.
+      if (before.day === '') return void (await update($, score, () => ({ shown: to, gain: 0 })))
+      if (isNewDay) await update($, score, () => ({ shown: 0, gain: 0 }))
+      else if (to === before.total) return
+      stopRoll?.()
+      const now = await read($, score)
+      if (to <= now.shown) return void (await update($, score, () => ({ shown: to, gain: 0 })))
+      const from = now.shown
+      const gain = now.gain + to - (isNewDay ? 0 : before.total)
+      let step = 0
+      const timer = $.clock.every(STEP_MS, async () => {
+        step += 1
+        const shown = step >= ROLL_STEPS ? to : from + Math.floor(((to - from) * step) / ROLL_STEPS)
+        if (step >= GAIN_STEPS) timer.cancel()
+        if (step <= ROLL_STEPS || step >= GAIN_STEPS) {
+          await update($, score, () => ({ shown, gain: step >= GAIN_STEPS ? 0 : gain }))
+        }
+      })
+      stopRoll = () => timer.cancel()
+    }
+
     const tick = async () => {
       const home = (await $.env.get('HOME')) ?? ''
+      await tally(home)
       let file: any = null
       let config: any = null
       let notes: any = null
@@ -224,6 +296,7 @@ export const register: Register = on => {
         helpers,
         tasks: Math.max(0, tasks - helpers.length),
         sessions,
+        points: counted.sessions,
         note: noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
       }
       await update($, snap, () => value)
@@ -248,7 +321,8 @@ export const register: Register = on => {
     const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks)
+    const { shown, gain } = await read($, score)
+    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain)
     const general = (
       <Text wrap="truncate">
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}
@@ -306,7 +380,7 @@ export const register: Register = on => {
       ...lead(listed.map(a => saysOf(a, s.now)), listed.map(since),
         listed.map(a => a.model ?? TOOLS[a.tool] ?? '-')),
       { name: true, cells: listed.map(a => a.name) },
-      { drop: 3, cells: listed.map(a => count(a.tokens ?? 0)) },
+      { drop: 3, cells: listed.map(a => pointsText(s.points?.[a.id])) },
     ], width - 3)
 
     const own = s.sessions?.find(a => a.id === s.id)

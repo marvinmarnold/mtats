@@ -31,10 +31,12 @@ export type Snap = {
   /** Null where mtats has written no list. */
   sessions: Session[] | null
   note: Note | null
+  /** Today's points of each session that finished a turn today, by its id. */
+  points?: Record<string, number>
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    mtats: { snap: Snap; isOpen: boolean; isQuietOpen: boolean; doing: '' | 'busy' | 'waiting' | 'idle' }
+    mtats: { snap: Snap; isOpen: boolean; isQuietOpen: boolean; score: { shown: number; gain: number }; doing: '' | 'busy' | 'waiting' | 'idle' }
   }
 }

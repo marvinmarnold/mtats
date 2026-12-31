@@ -1,7 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import SCENE from './fixtures/agents.cache'
-import { canClose, noteFor } from './hooks/band'
+import { canClose, noteFor, topLine } from './hooks/band'
+import { pointsOf, scoreOf } from './hooks/score'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
   plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
@@ -22,8 +23,17 @@ const CACHE = JSON.stringify({ agents: [
   { id: 'd', name: 'old job', tool: 'claude', state: 3, live: false },
 ] })
 
-function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object) {
-  const clock = mock.clock(on, { now: NOW })
+// The day files, by date; a test writes to one as a turn would.
+type Days = Record<string, string>
+
+function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
+  const clock = mock.clock(on, { now: at })
+  const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
+  on('fs.stat', (_: any, e: any) => {
+    const text = dayOf(e.path)
+    if (text === undefined) throw new Error('ENOENT')
+    return { value: { kind: 'file', size: text.length, mtimeMs: 0, isLink: false } }
+  })
   mock.env(on, { HOME: '/h' })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'mtats' } }))
@@ -31,6 +41,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     if (cache && e.path.endsWith('agents.cache')) return { value: cache }
+    if (dayOf(e.path) !== undefined) return { value: dayOf(e.path) }
     if (notes && e.path.endsWith('notes.json')) return { value: JSON.stringify(notes) }
     return { value: '' }
   })
@@ -159,7 +170,7 @@ test('a click on a session opens its signed link, and one on a stopped session d
   const ui = await $.ui.mount(hint(120))
   await ui.press({ key: 'others' })
   expect(await words(ui)).toContain('Opus 5.6')
-  expect(await words(ui)).toContain('120k')
+  expect((await words(ui)).includes('120k')).toBe(false)
   expect((await words(ui)).includes('old job')).toBe(false)
   await ui.press({ key: 'open-b' })
   expect(JSON.stringify(ran)).toBe('[["/usr/bin/open","mtats://agent/b?k=1"]]')
@@ -296,4 +307,70 @@ test('the pen puts /rename with the name in an empty box, and leaves a draft alo
   await ui.press({ key: 'rename' })
   expect(filled.length).toBe(1)
   expect(toasts.length).toBe(1)
+})
+
+const two = (n: number) => String(n).padStart(2, '0')
+const dayName = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` }
+const turnLine = (s: string, o: number) => JSON.stringify({ t: 1, s, i: 0, o, w: 0, h: 0, r: 0 }) + '\n'
+const scoreShown = async (ui: any) => {
+  const found = /score ([\d,]+)( \+[\d,]+)?/.exec(textOf(await ui.drawn()))
+  return found ? { score: Number(found[1]!.replace(/,/g, '')), gain: found[2]?.trim() ?? '' } : null
+}
+
+test('the score: the weights, and a bad line counts nothing', () => {
+  expect(pointsOf({ i: 100, o: 100, w: 400, h: 200, r: 1000 })).toBe(100 * (500 / (100 + 250 + 400 + 100 + 500)))
+  // The 1h part is never more than all that was written to the cache.
+  expect(pointsOf({ o: 10, w: 10, h: 90 })).toBe(10 * (50 / 70))
+  expect(pointsOf({ i: 'x', o: null, r: -5 })).toBe(0)
+  expect(pointsOf({ o: 10, i: 'x' })).toBe(10)
+  const text = turnLine('a', 100) + 'null\n7\nnot json\n\n' + turnLine('a', 50) + turnLine('b', 20) + '{"s":"b","o":9'
+  expect(scoreOf(text)).toEqual({ total: 170, sessions: { a: 150, b: 20 } })
+})
+
+test('the score rolls up and never passes the day, and midnight starts at 0', async ($, on) => {
+  const at = new Date(2027, 0, 1, 23, 59, 30).getTime()
+  const days: Days = { [dayName(at)]: turnLine('a', 1_000_000) }
+  const clock = engine(on, 0, null, undefined, undefined, days, at)
+  await start($)
+  const ui = await $.ui.mount(line(STATUS, 200))
+  expect(await scoreShown(ui)).toEqual({ score: 1_000_000, gain: '' })
+  days[dayName(at)] += turnLine('a', 3_120)
+  await clock.advance(5000)
+  let last = 1_000_000
+  for (let i = 0; i < 20; i++) {
+    await clock.advance(200)
+    const now = (await scoreShown(ui))!
+    expect(now.score >= last && now.score <= 1_003_120).toBe(true)
+    if (i === 3) expect(now.score > 1_000_000 && now.score < 1_003_120).toBe(true)
+    expect(now.gain).toBe('+3,120')
+    last = now.score
+  }
+  expect(last).toBe(1_003_120)
+  await clock.advance(10_000)
+  expect(await scoreShown(ui)).toEqual({ score: 1_003_120, gain: '' })
+  await clock.advance(15_000)
+  expect(await scoreShown(ui)).toEqual({ score: 0, gain: '' })
+  days[dayName(at + 86_400_000)] = turnLine('a', 40)
+  await clock.advance(10_000)
+  expect((await scoreShown(ui))!.score).toBe(40)
+})
+
+test('the score goes after the reset times, 5h and effort, and before context and week', () => {
+  const shown = (width: number) => topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 3_120).map(p => p.text).join('')
+  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% resets 3d4h · score 1,234,567 +3,120')
+  expect(shown(96)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · score 1,234,567 +3,120')
+  expect(shown(78)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82% · score 1,234,567')
+  expect(shown(72)).toBe('Opus 5.6 · bypass permissions · context 33% · week 82% · score 1,234,567')
+  expect(shown(60)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82%')
+})
+
+test('the last column is what each session scored today, blank for one with nothing', async ($, on) => {
+  engine(on, 0, CACHE, undefined, undefined, { [dayName(NOW)]: turnLine('b', 48_200) })
+  await start($)
+  const ui = await $.ui.mount(hint(120))
+  await ui.press({ key: 'others' })
+  await ui.press({ key: 'quiet' })
+  const seen = textOf(await ui.drawn())
+  expect(seen).toContain('48k pts')
+  expect(seen.split(' pts').length - 1).toBe(1)
 })
