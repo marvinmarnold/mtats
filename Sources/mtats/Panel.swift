@@ -114,5 +114,9 @@ final class Panel: NSObject, NSPopoverDelegate {
     }
 
     func popoverWillClose(_ notification: Notification) { if notification.object as? NSPopover === open { ended() } }
-    func popoverDidClose(_ notification: Notification) { if notification.object as? NSPopover === closing { closing = nil } }
+    func popoverDidClose(_ notification: Notification) {
+        // AppKit keeps a closed popover's window: without this its whole view tree stays, about 13 MB of it.
+        (notification.object as? NSPopover)?.contentViewController = nil
+        if notification.object as? NSPopover === closing { closing = nil }
+    }
 }
