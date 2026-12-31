@@ -84,6 +84,7 @@ public enum ClaudeAgents {
                                environment["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
         environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
         environment["DISABLE_AUTOUPDATER"] = "1"
+        environment["CLAUDE_CODE_SIMPLE"] = "1" // no hooks or plugins to load: a fifth less CPU, the same list
         process.environment = environment
         process.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         process.standardInput = FileHandle.nullDevice
