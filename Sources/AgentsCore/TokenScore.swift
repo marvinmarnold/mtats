@@ -11,6 +11,8 @@ public enum TokenScore {
     /// How far the day's file has been read, so that only new bytes are read again.
     public struct Cache {
         var file = "", offset = 0, size = 0, changed = Date.distantPast, points = 0.0
+        /// The last read stopped at the cap, so the file may hold more.
+        var more = false
         /// How many times the file has been opened.
         var opened = 0
         public init() {}
@@ -31,11 +33,11 @@ public enum TokenScore {
         }
         if size < cache.offset { (cache.offset, cache.points) = (0, 0) }
         // Unchanged and read to the end, or to a line still being written.
-        let more = size - cache.offset > readCap
-        if (size != cache.size || changed != cache.changed || more), let handle = try? FileHandle(forReadingFrom: url) {
+        if size != cache.size || changed != cache.changed || cache.more, let handle = try? FileHandle(forReadingFrom: url) {
             cache.opened += 1
             (cache.size, cache.changed) = (size, changed)
             if (try? handle.seek(toOffset: UInt64(cache.offset))) != nil, let data = try? handle.read(upToCount: readCap) {
+                cache.more = data.count == readCap
                 if let end = data.lastIndex(of: UInt8(ascii: "\n")) {
                     let whole = data[data.startIndex...end]
                     cache.points += whole.split(separator: UInt8(ascii: "\n")).reduce(0) { $0 + points(Data($1)) }
@@ -52,7 +54,9 @@ public enum TokenScore {
     static func points(_ line: Data) -> Double {
         guard let turn = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return 0 }
         func count(_ key: String) -> Double {
-            let n = (turn[key] as? NSNumber)?.doubleValue ?? 0
+            // JSON's true is an NSNumber too, and it is a bad value.
+            guard let number = turn[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return 0 }
+            let n = number.doubleValue
             return n >= 0 && n <= 1e12 ? n : 0
         }
         let o = count("o"), w = count("w"), h = min(count("h"), w)

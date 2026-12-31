@@ -34,7 +34,7 @@ final class TokenScoreTests: XCTestCase {
 
     func testBadAndMissingValuesAreZero() {
         XCTAssertEqual(points(#"{"o":100,"i":"x","r":-5,"w":null}"#), 100)
-        for bad in ["{}", #"{"r":10}"#, #"{"o":-1}"#, "[1]", "not json", #"{"o":1e300}"#] { XCTAssertEqual(points(bad), 0, bad) }
+        for bad in ["{}", #"{"o":true}"#, #"{"r":10}"#, #"{"o":-1}"#, "[1]", "not json", #"{"o":1e300}"#] { XCTAssertEqual(points(bad), 0, bad) }
     }
 
     func testAHalfWrittenLineWaitsAndOnlyNewBytesAreRead() throws {
