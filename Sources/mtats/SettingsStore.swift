@@ -67,8 +67,7 @@ public final class SettingsStore: ObservableObject {
         set { save(newValue, "refreshInterval") }
     }
 
-    /// Actually registers/unregisters with the system (ServiceManagement), not just a
-    /// stored preference — spec §6 lists this as a real toggle, not a label.
+    /// Registers with the system (ServiceManagement): the system holds it, not a stored preference.
     public var launchAtLoginEnabled: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {

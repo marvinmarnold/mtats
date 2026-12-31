@@ -2,9 +2,8 @@
 import AppKit
 import SwiftUI
 
-/// What a press on an item does, apart from AppKit so that a test can hold it. Every item acts at the press, so a
-/// panel that the same press has just closed (its own transient behaviour or the click-away monitor can come
-/// before the action) closed milliseconds ago, however long the button is held.
+/// What a press on an item does, apart from AppKit for a test. Items act at the press, so a panel that the same
+/// press closed first (transient behaviour or click-away monitor) closed milliseconds ago, however long it is held.
 enum PanelPress: Equatable {
     case open, close, nothing
     static let samePress: TimeInterval = 0.25

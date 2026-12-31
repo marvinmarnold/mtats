@@ -72,8 +72,7 @@ public struct SettingsView: View {
             if let updateControls {
                 UpdatesSection(controls: updateControls)
             }
-            // mtats is LSUIElement (no Dock icon, no app menu) — this is the only menu-bar
-            // utility's usual way to quit that a user has, short of Activity Monitor.
+            // With no Dock icon and no app menu, this is a person's usual way to quit.
             Button("Quit mtats") { NSApp.terminate(nil) }
         }.padding().frame(width: 360).fixedSize(horizontal: false, vertical: true) // captions wrap
     }

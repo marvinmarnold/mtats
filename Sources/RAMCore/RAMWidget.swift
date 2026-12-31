@@ -11,10 +11,8 @@ struct RAMSnapshot: Equatable {
     let freeBytes: UInt64
     let totalBytes: UInt64
 
-    /// Approximates Activity Monitor's "Memory Used" (spec §5) rather than total - free:
-    /// inactive/cached pages are reclaimable on demand, so counting them as "used" would read
-    /// close to 100% on any Mac that's been running a while. Not an exact match — `active`
-    /// still includes some file-backed pages Activity Monitor files under "Cached Files".
+    /// Near Activity Monitor's "Memory Used", not total - free: inactive pages are reclaimable, and counted
+    /// they would read close to 100%. Not exact: `active` holds some pages it calls "Cached Files".
     var usedFraction: Double {
         guard totalBytes > 0 else { return 0.0 }
         let used = min(wiredBytes + activeBytes + compressedBytes, totalBytes)

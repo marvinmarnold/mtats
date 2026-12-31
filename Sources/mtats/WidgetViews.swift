@@ -6,16 +6,13 @@ import SwiftUI
 // Everything the host draws, from plain values, so that a test draws it with no store.
 extension Severity { var color: Color { self == .critical ? .red : self == .warning ? .orange : .primary } }
 
-/// An icon by name: one of the host's own, or a system symbol's. A name that cannot be drawn takes no room.
+/// A widget's icon by name: one of the host's own glyphs, or a system symbol's. A name that cannot be drawn takes no room.
 struct WidgetIcon: View {
     let name: String?
     var side: CGFloat = 13 // of a drawn glyph; a system symbol takes its size from the font
     var body: some View {
         if name == "mtats.gpu" {
             Image(nsImage: GPUGlyph.image(side: side)).accessibilityHidden(true)
-        } else if name == "mtats.down" || name == "mtats.up" {
-            Image(systemName: name == "mtats.up" ? "arrow.up" : "arrow.down").foregroundStyle(name == "mtats.up" ? .orange : .blue)
-                .frame(width: 8)
         } else if let name, NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
             Image(systemName: name)
         }

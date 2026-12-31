@@ -31,8 +31,7 @@ public final class GPUWidget: MTatsWidget {
                        rows: [Row("Utilization", String(format: "%.0f%%", utilization * 100))], load: utilization)
     }
 
-    /// Returns nil (never crashes) if no matching accelerator service or no usable key is
-    /// found — Review Focus: this is the widget most likely to break across macOS versions.
+    /// nil with no accelerator service or usable key: the figure most likely to break with a new macOS.
     private static func readUtilization() -> Double? {
         var iterator: io_iterator_t = 0
         let matching = IOServiceMatching("IOAccelerator")

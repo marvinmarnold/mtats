@@ -53,7 +53,7 @@ public final class StatusBarController {
         layOut()
     }
 
-    /// spec §6: disabling a Widget must make it disappear from the menu bar, not just stop updating.
+    /// A widget that is switched off leaves the menu bar, and does not only stop updating.
     public func applyEnabledState() {
         store.settingsChanged()
         layOut()
@@ -187,9 +187,7 @@ public final class StatusBarController {
             window.center()
             settingsWindow = window
         }
-        // An LSUIElement app is never frontmost, and a plain `activate()` is cooperative: it doesn't
-        // take focus from the app you're in, so the window opened *behind* Chrome and looked like
-        // the click did nothing (verified with a window-order probe). Bring it forward explicitly.
+        // A plain `activate()` is cooperative: the window would open behind the app in front.
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
