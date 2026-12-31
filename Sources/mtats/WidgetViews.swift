@@ -111,8 +111,9 @@ struct PanelFrame<Content: View>: View {
                 // The first section's divider is moved out of sight.
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
-                    // After the first layout: before it there is nothing to scroll to.
+                    // After the first layout: before it there is nothing to scroll to. macOS 15 lays out the first panel later still.
                     .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
+                    .task { try? await Task.sleep(for: .milliseconds(100)); if !Task.isCancelled, selection?.link == nil, let start = selection?.start { proxy.scrollTo(start, anchor: .top) } }
             }
             Divider()
             HStack {
