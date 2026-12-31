@@ -719,3 +719,25 @@ test('a process number used again is read afresh', () => {
   expect(processesOf('9 1 00:05 0:00.10 gh', known).get(9)!.name).toBe('gh')
   expect(known.has(9)).toBe(false)
 })
+
+test('the quiet sessions open and close by a button that stands where clicks are taken', async ($, on) => {
+  engine(on, 0, JSON.stringify(SCENE))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  await ui.press({ key: 'others' })
+  const folded = textOf(await ui.drawn())
+  // Padded past the columns the band is moved left by, which take no clicks.
+  expect(folded).toMatch(/2 quiet {10,}Show quiet/)
+  await ui.press({ key: 'quiet' })
+  expect(textOf(await ui.drawn())).toContain('Hide quiet')
+  await ui.press({ key: 'quiet' })
+  expect(textOf(await ui.drawn())).toContain('Show quiet')
+})
+
+test('background sessions with no process are counted under the list', async ($, on) => {
+  engine(on, 0, JSON.stringify({ ...SCENE, unrun: 6 }))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  await ui.press({ key: 'others' })
+  expect(textOf(await ui.drawn())).toContain('6 background with no process')
+})

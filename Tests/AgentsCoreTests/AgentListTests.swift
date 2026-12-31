@@ -116,4 +116,11 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(agents.map(\.name), ["kite"])
         XCTAssertEqual(agents.map(\.state), [.running])
     }
+
+    func testABackgroundSessionWithoutAProcessIsCountedNotListed() {
+        let listed = [ListedAgent(sessionId: "a", state: "working", name: "gone", kind: "background"),
+                      ListedAgent(sessionId: "b", state: "blocked", name: "asks", kind: "background")]
+        XCTAssertEqual(AgentList.unrun(listed: listed, table: []), 1)
+        XCTAssertEqual(AgentList.unrun(listed: nil, table: []), 0)
+    }
 }

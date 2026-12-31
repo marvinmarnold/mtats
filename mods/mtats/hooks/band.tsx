@@ -552,6 +552,7 @@ export const register: Register = on => {
         helpers,
         tasks: Math.max(0, tasks - helpers.length),
         sessions,
+        unrun: Number(file?.unrun) || 0,
         points: counted.sessions,
         resetsAt,
         note: noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
@@ -743,7 +744,8 @@ export const register: Register = on => {
       { name: true, cells: shown.map(a => a.name) },
       { drop: 3, cells: shown.map(a => a.kind) },
     ], width - 3)
-    const unlisted = [all.length > listed.length && `${all.length - listed.length} more`, stopped > 0 && `${stopped} stopped`]
+    const unlisted = [all.length > listed.length && `${all.length - listed.length} more`, stopped > 0 && `${stopped} stopped`,
+      !!s.unrun && `${s.unrun} background with no process`]
       .filter(Boolean).join(', ')
     const otherRows = table([
       ...lead(listed.map(stateOf), liveCells.slice(shown.length), verdicts.map(v => v?.text ?? ''), listed.map(since),
@@ -843,8 +845,10 @@ export const register: Register = on => {
         )}
         {open && listed.slice(0, busy).map(otherRow)}
         {open && quiet > 0 && (
-          <Box paddingLeft={2}>
-            <Button key="quiet" plain label={`${quiet} quiet`} onPress={() => update($, isQuietOpen, v => !v)} />
+          // The band starts `covered` columns left of where clicks are taken, so the button stands past them.
+          <Box gap={2}>
+            <Text dimColor>{`  ${quiet} quiet`.padEnd(covered)}</Text>
+            <Button key="quiet" label={quietOpen ? 'Hide quiet' : 'Show quiet'} onPress={() => update($, isQuietOpen, v => !v)} />
           </Box>
         )}
         {open && listed.slice(busy).map((a, i) => otherRow(a, busy + i))}
