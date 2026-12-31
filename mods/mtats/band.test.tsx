@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import { canClose, noteFor, topLine } from './hooks/band'
 import { pointsOf, scoreOf } from './hooks/score'
+import { beatOf, isMoving, percentOf, processesOf, toward } from './hooks/live'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
   plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
@@ -27,14 +28,17 @@ const CACHE = JSON.stringify({ agents: [
 type Days = Record<string, string>
 // What the helper keeps for this session.
 let own = ''
+// The live files of sessions, by id; a session on the old mod has none.
+let lives: Record<string, string> = {}
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
+  lives = {}
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const text = dayOf(e.path)
-    if (text === undefined) throw new Error('ENOENT')
+    if (text === undefined) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: text.length, mtimeMs: 0, isLink: false } }
   })
   mock.env(on, { HOME: '/h' })
@@ -43,6 +47,8 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('session.id', () => ({ value: 'me' }))
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
+    const live = /agents\/live\/([\w-]+)$/.exec(e.path)?.[1]
+    if (live) return lives[live] === undefined ? { deny: 'ENOENT' } : { value: lives[live] }
     if (cache && e.path.endsWith('agents.cache')) return { value: cache }
     if (own && e.path.endsWith('claude-me.json')) return { value: own }
     if (dayOf(e.path) !== undefined) return { value: dayOf(e.path) }
@@ -223,7 +229,7 @@ test('the same cache as the panel: its groups, order and words, and the counts a
   engine(on, 0, JSON.stringify(SCENE))
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you: tide, 6m · 1 working · 2 quiet')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you: tide, 6m · 1 not moving · 2 quiet')
   // With this session, which is at work, these are the panel's 1 needs you, 2 working and 2 quiet.
   const others = SCENE.agents.filter(a => a.id !== 'me')
   expect([0, 1, 2, 3].map(g => others.filter(a => a.group === g).length)).toEqual([1, 1, 2, 1])
@@ -254,7 +260,7 @@ test('only helpers that work or wait for something now are listed', async ($, on
 test('red while something would stop, yellow while something is open, green only by a note', () => {
   const note = (state: string, words = '') => ({ state, words })
   const look = (...a: Parameters<typeof canClose>) => { const v = canClose(...a); return `${v.color} ${v.text}${v.why && ': ' + v.why}` }
-  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: working')
+  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: in a turn')
   expect(look('busy', 1, 0, null)).toBe('error Keep open: 1 helper at work')
   expect(look('waiting', 0, 0, note('done'))).toBe('error Keep open: waiting for your answer')
   expect(look('idle', 0, 2, note('done'))).toBe('error Keep open: 2 background tasks running')
@@ -291,7 +297,7 @@ test('the line turns red as a turn starts and green once a note follows it', asy
   expect(textOf(await ui.drawn())).toContain('This session · ● Safe to close · This work')
   expect(await words(ui)).toContain('"success"')
   await $.session.state({ status: 'busy' })
-  expect(textOf(await ui.drawn())).toContain('● Keep open: working · This work')
+  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn · This work')
   await $.session.state({ status: 'idle' })
   expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
 })
@@ -408,4 +414,146 @@ test('the last column is what each session scored today, blank for one with noth
   const seen = textOf(await ui.drawn())
   expect(seen).toContain('48k pts')
   expect(seen.split(' pts').length - 1).toBe(1)
+})
+
+test('the live numbers: broken files count nothing, old movement is none, and the roll never passes the measure', () => {
+  for (const text of ['', '{"out":12', 'null', '7', '{"out":"9","moved":-1}']) expect(beatOf(text)).toEqual({ out: 0, moved: 0 })
+  expect(isMoving({ out: 1, moved: NOW - 9_999 }, NOW)).toBe(true)
+  expect(isMoving({ out: 1, moved: NOW - 10_000 }, NOW)).toBe(false)
+  expect(isMoving({ out: 1, moved: 0 }, NOW)).toBe(false)
+  expect(isMoving(null, NOW)).toBe(false)
+  let shown = 0
+  for (let i = 0; i < 40; i++) {
+    const next = toward(shown, 1000)
+    expect(next >= shown && next <= 1000).toBe(true)
+    shown = next
+  }
+  expect(shown).toBe(1000)
+  // A new turn starts lower: at once.
+  expect(toward(1000, 40)).toBe(40)
+})
+
+test('the processor of a session is its process and all below it, between two readings', () => {
+  const before = processesOf('  10 1 0:01.00\n  11 10 0:02.00\n  99 1 0:50.00\nbad line\n')
+  const after = processesOf('  10 1 0:01.50\n  11 10 0:02.50\n  12 11 0:01.00\n  99 1 1:50.00\n')
+  expect(percentOf(before, after, 10, 4000)).toBe(50)
+  expect(percentOf(before, after, 77, 4000)).toBe(0)
+  expect(processesOf('5 1 1:02:03.00').get(5)!.seconds).toBe(3723)
+})
+
+const session = (id: string, name: string, more: object = {}) =>
+  ({ id, name, tool: 'claude', state: 1, group: 1, live: true, started: NOW / 1000 - 600, pid: 0, ...more })
+
+test('each row says what moves: tokens, processor, neither, an old mod, and a dead session stops moving', async ($, on) => {
+  const agents = [session('w', 'writer'), session('r', 'runner', { pid: 10 }), session('q', 'quiet one'),
+    session('o', 'old mod'), session('n', 'asker', { group: 0, state: 0, says: 'needs you: input needed' }),
+    session('h', 'helped', { group: 2, state: 2, says: 'at its prompt' })]
+  const clock = engine(on, 0, JSON.stringify({ agents }))
+  let ticks = 0
+  on('process.run', (_: any, e: any) => {
+    const isPs = e.argv[0] === '/bin/ps'
+    if (isPs) ticks += 1
+    return { value: { exitCode: 0, stderr: '', stdout: isPs ? `10 1 0:0${ticks}.00\n` : '' } }
+  })
+  lives = {
+    w: JSON.stringify({ out: 12_400, moved: NOW }),
+    r: JSON.stringify({ out: 5, moved: NOW - 130_000 }),
+    q: JSON.stringify({ out: 5, moved: NOW - 130_000 }),
+    n: JSON.stringify({ out: 5, moved: NOW }),
+    h: JSON.stringify({ out: 300, moved: NOW }),
+  }
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  expect(textOf(await ui.drawn())).toContain('1 needs you: asker, 10m · 2 working · 3 not moving')
+  await ui.press({ key: 'others' })
+  await clock.advance(5000)
+  const seen = textOf(await ui.drawn())
+  expect(seen).toMatch(/working +● 12\.4k tok +10m +- +writer/)
+  expect(seen).toMatch(/working +● 300 tok +10m +- +helped/)
+  expect(seen).toMatch(/running +10m +- +runner +40% cpu/)
+  expect(seen).toMatch(/no tokens 2m +10m +- +quiet one/)
+  expect(seen).toContain('reload for live tokens')
+  expect(seen).toContain('needs you: input needed')
+  // The two greens take turns while something moves.
+  const colours = new Set<string>()
+  for (let i = 0; i < 4; i++) {
+    await clock.advance(500)
+    const drawn = await words(ui)
+    colours.add(drawn.includes('#8dff9f') ? 'light' : 'dark')
+  }
+  expect(colours.size).toBe(2)
+  // More tokens: the number climbs to them and not past.
+  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 7000 })
+  let last = 12_400
+  for (let i = 0; i < 16; i++) {
+    await clock.advance(500)
+    const found = Number(/([\d.]+)k tok +10m +- +writer/.exec(textOf(await ui.drawn()))![1]) * 1000
+    expect(found >= last && found <= 20_000).toBe(true)
+    last = found
+  }
+  expect(last).toBe(20_000)
+  // Nothing more arrives, as after a crash: no longer working, and still.
+  await clock.advance(20_000)
+  const after = textOf(await ui.drawn())
+  expect(after.includes('working')).toBe(false)
+  expect(after.includes('●  ')).toBe(false)
+  expect(/tok +10m/.test(after)).toBe(false)
+})
+
+test('narrow widths drop the points, then the processor, never the live number', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify({ agents: [session('w', 'a session with a rather long name indeed', { pid: 10 })] }),
+    undefined, undefined, { [dayName(NOW)]: turnLine('w', 48_200) })
+  let ticks = 0
+  on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? `10 1 0:0${++ticks}.00\n` : '' } }))
+  lives = { w: JSON.stringify({ out: 900, moved: NOW + 5000 }) }
+  await start($)
+  const seen = async (width: number) => {
+    const ui = await $.ui.mount(hint(width))
+    if (!textOf(await ui.drawn()).includes('Hide')) await ui.press({ key: 'others' })
+    await clock.advance(2500)
+    const text = textOf(await ui.drawn())
+    await ui.unmount()
+    return [text.includes('900 tok'), text.includes('% cpu'), text.includes(' pts')]
+  }
+  await seen(160)
+  expect(await seen(160)).toEqual([true, true, true])
+  lives = { w: JSON.stringify({ out: 900, moved: NOW + 10_000 }) }
+  expect(await seen(84)).toEqual([true, true, false])
+  lives = { w: JSON.stringify({ out: 900, moved: NOW + 12_000 }) }
+  expect(await seen(70)).toEqual([true, false, false])
+})
+
+test('a turn counts the tokens written in it and its helpers, and writes them for the others', async ($, on) => {
+  const clock = engine(on, 1, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push({ argv: e.argv, file: JSON.parse(e.init.stdin) })
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('turn.step', async function* (_: any, e: any) {
+    yield { kind: 'text', index: 0, text: 'some words that are never kept', ref: 0 }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { output_tokens: e.agentId ? 70 : 500 } }
+  })
+  await start($)
+  const step = async (turnId: string, agentId?: string) => {
+    const stream = $.turn.step({ turnId, index: 0, model: 'm', messageCount: 1, agentId })
+    for await (const _ of stream) {}
+  }
+  const ui = await $.ui.mount(hint(120))
+  await step('t1')
+  await step('t1', 'h0')
+  await clock.advance(1000)
+  const last = () => written[written.length - 1]
+  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570 })
+  expect(last().argv.slice(4, 6)).toEqual(['/h/Library/Application Support/mtats/agents/live', 'me'])
+  expect(last().argv[2]).toContain('umask 077')
+  expect(last().argv[2]).toContain('mv -f')
+  // Nothing new, nothing written.
+  const count = written.length
+  await clock.advance(5000)
+  expect(written.length).toBe(count)
+  expect(textOf(await ui.drawn())).toMatch(/working +● 70 tok/)
+  await step('t2')
+  await clock.advance(1000)
+  expect(last().file.out).toBe(500)
 })

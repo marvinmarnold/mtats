@@ -16,7 +16,8 @@ export type Score = { total: number; sessions: Record<string, number> }
 // A line that does not parse, such as one still being written, counts nothing.
 export const scoreOf = (text: string): Score => {
   let total = 0
-  const sessions: Record<string, number> = {}
+  // No prototype: a session called "constructor" is a name like any other.
+  const sessions: Record<string, number> = Object.create(null)
   for (const row of text.split('\n')) {
     try {
       const line = JSON.parse(row)
@@ -26,7 +27,7 @@ export const scoreOf = (text: string): Score => {
     } catch {}
   }
   for (const id in sessions) sessions[id] = Math.round(sessions[id]!)
-  return { total: Math.round(total), sessions }
+  return { total: Math.round(total), sessions: { ...sessions } }
 }
 
 export const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')

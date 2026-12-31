@@ -3,10 +3,11 @@
 // line's. It reads Claude Code's own list of helpers and the list the mtats
 // helper writes. It makes no request, and its one process is `open`, on a click, with the link of a session.
 import { atom, read, update } from 'claude-code'
-import type { AgentInfo, Register } from 'claude-code'
+import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
-import type { Helper, Note, Session, Snap } from '../types'
+import type { Helper, Moving, Note, Session, Snap } from '../types'
 import { grouped, scoreOf, type Score } from './score'
+import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, tokensText, toward, type Beat, type Processes } from './live'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
@@ -15,6 +16,9 @@ const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy'
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
 // The score as the general line prints it: on its way up to the day's, and by how much it just rose.
 const score = atom({ plugin: 'mtats', key: 'score' } as const, { shown: 0, gain: 0 })
+// What moves, as drawn: `shown` is each moving number on its way up to the measured one.
+const moving = atom({ plugin: 'mtats', key: 'moving' } as const,
+  { now: 0, beat: 0, others: {}, helpers: {}, cpu: {}, shown: {} } as Moving)
 // A rise is rolled up over 15 steps, and the gain stays beside it until the 50th.
 const STEP_MS = 200
 const ROLL_STEPS = 15
@@ -44,6 +48,22 @@ let ended = 0
 // The day file as last read, so that it is read again only when it changes.
 let counted: { day: string; sig: string } & Score = { day: '', sig: '', total: 0, sessions: {} }
 let stopRoll: (() => void) | undefined
+// The turn this session is in: its helpers' requests are counted with its own.
+let mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
+// The same for each helper, by its id.
+let agents = new Map<string, Beat & { isHeard: boolean }>()
+let others: Record<string, Beat | null> = {}
+let cpu: Record<string, number> = {}
+let processes: { at: number; all: Processes } | undefined
+let listed_: Session[] = []
+let isListOpen = false
+let painted = ''
+
+const LIVE_MS = 500
+// Two greens, turn about: the pulse of what moves.
+const GLOW = ['#2fbf4f', '#8dff9f']
+// Written whole beside its place and moved there, so that no reader sees half. Files a week old are of ended sessions.
+const PUBLISH = 'umask 077; mkdir -p "$1" && cat > "$1/.$2.$$" && mv -f "$1/.$2.$$" "$1/$2" && { [ -z "$3" ] || find "$1" -type f -mtime +7 -delete; }'
 
 // One meaning a colour, as in the app: red is bypass or a limit almost gone, orange a limit on its way, yellow
 // somebody waiting for you, green at work. Only yellow and a red limit are bold. The theme has no orange.
@@ -175,7 +195,7 @@ export const canClose = (doing: string, helpers: number, tasks: number, note: No
   const keep = (why: string) => ({ text: 'Keep open', why, color: 'error' })
   if (doing === 'waiting') return keep('waiting for your answer')
   if (helpers > 0) return keep(`${helpers} helper${helpers === 1 ? '' : 's'} at work`)
-  if (doing === 'busy') return keep('working')
+  if (doing === 'busy') return keep('in a turn')
   if (tasks > 0) return keep(`${tasks} background task${tasks === 1 ? '' : 's'} running`)
   if (note?.state === 'watching') return keep('timer, ' + note.words)
   if (note?.state === 'waiting') return keep('waiting for ' + note.words)
@@ -198,7 +218,90 @@ export const noteFor = (file: any, id: string, replied: number | undefined, ende
 
 const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
 
+async function liveFolder($: EngineInterface) {
+  return `${(await $.env.get('HOME')) ?? ''}/Library/Application Support/mtats/agents/live`
+}
+
+// At most once a second, and only after something changed.
+async function publish($: EngineInterface, now: number) {
+  for (const beat of agents.values()) if (beat.isHeard) Object.assign(beat, { moved: now, isHeard: false })
+  if (mine.isHeard) Object.assign(mine, { moved: now, isHeard: false, isDirty: true })
+  if (!mine.isDirty) return
+  mine.isDirty = false
+  const sweep = mine.isFirst ? 'sweep' : ''
+  mine.isFirst = false
+  try {
+    const id = await $.session.id()
+    await $.process.run(['/bin/sh', '-c', PUBLISH, 'sh', await liveFolder($), id, sweep],
+      { stdin: JSON.stringify({ id, at: now, moved: mine.moved, out: mine.out }) + '\n' })
+  } catch {} // the others then see this session without a live count
+}
+
+async function readOthers($: EngineInterface) {
+  const folder = await liveFolder($)
+  const id = await $.session.id()
+  const found: Record<string, Beat | null> = {}
+  for (const a of listed_) {
+    if (a.id === id || !a.live || a.tool !== 'claude' || /[^\w-]/.test(a.id)) continue
+    try {
+      found[a.id] = beatOf(await $.fs.read(`${folder}/${a.id}`))
+    } catch {
+      found[a.id] = null // a session on an older mod writes none
+    }
+  }
+  others = found
+}
+
+// One `ps` for all of them. A percent needs two readings, so the first says nothing.
+async function sample($: EngineInterface, now: number) {
+  try {
+    const { exitCode, stdout } = await $.process.run(['/bin/ps', '-axo', 'pid=,ppid=,time='])
+    if (exitCode !== 0) return
+    const all = processesOf(stdout)
+    const before = processes && now - processes.at < 10_000 ? processes : undefined
+    cpu = before
+      ? Object.fromEntries(listed_.filter(a => a.live && a.pid).map(a => [a.id, percentOf(before.all, all, a.pid!, now - before.at)]))
+      : {}
+    processes = { at: now, all }
+  } catch {}
+}
+
+// Redraws only when something moves or what is known has changed.
+async function paint($: EngineInterface, now: number) {
+  const helpers = Object.fromEntries([...agents].map(([id, b]) => [id, { out: b.out, moved: b.moved }]))
+  const all: Record<string, Beat> = { ...helpers }
+  for (const [id, beat] of Object.entries(others)) if (beat) all[id] = beat
+  const moved = Object.keys(all).filter(id => isMoving(all[id], now))
+  const was = await read($, moving)
+  const shown = Object.fromEntries(moved.map(id => [id, isListOpen ? toward(was.shown[id], all[id]!.out) : all[id]!.out]))
+  const known = JSON.stringify([others, helpers, cpu, moved, shown])
+  if (moved.length === 0 && known === painted) return
+  painted = known
+  await update($, moving, v => ({ now, beat: moved.length ? v.beat + 1 : v.beat, others, helpers, cpu, shown }))
+}
+
 export const register: Register = on => {
+  on('turn.step', async function* ($, e, next) {
+    const agent = e.agentId
+    if (!agent && e.turnId !== mine.turn) Object.assign(mine, { turn: e.turnId, out: 0, isDirty: true })
+    // Only marks: the timer reads the clock and writes, so that no piece of a reply waits.
+    const heard = (tokens = 0) => {
+      mine.out += tokens
+      mine.isHeard = true
+      if (!agent) return
+      const beat = agents.get(agent) ?? { out: 0, moved: 0, isHeard: false }
+      agents.set(agent, { out: beat.out + tokens, moved: beat.moved, isHeard: true })
+    }
+    const stream = next(e)
+    for await (const chunk of stream) {
+      if (chunk.kind === 'text' || chunk.kind === 'thinking' || chunk.kind === 'tool' || chunk.kind === 'input') heard()
+      yield chunk
+    }
+    const result = await stream.result
+    if (result.usage) heard(result.usage.output_tokens)
+    return result
+  })
+
   on('session.state', async ($, e, next) => {
     if (e.status === 'idle') ended = await $.clock.now()
     await update($, doing, () => e.status)
@@ -230,6 +333,14 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     stopRoll?.()
     counted = { day: '', sig: '', total: 0, sessions: {} }
+    mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
+    agents = new Map()
+    others = {}
+    cpu = {}
+    processes = undefined
+    listed_ = []
+    isListOpen = false
+    painted = ''
     // The day's score from its file, then the number on the line: it rolls up and never passes it.
     const tally = async (home: string) => {
       const d = new Date(await $.clock.now())
@@ -239,7 +350,10 @@ export const register: Register = on => {
       try {
         const stat = await $.fs.stat(path)
         sig = `${stat.size} ${stat.mtimeMs}`
-      } catch {} // no turn yet today
+      } catch (e) {
+        // No file: no turn yet today. Any other failure leaves the score as it was.
+        if (!String((e as Error)?.message).includes('ENOENT')) return
+      }
       if (day === counted.day && sig === counted.sig) return
       let found: Score = { total: 0, sessions: {} }
       if (sig !== 'none') {
@@ -255,9 +369,10 @@ export const register: Register = on => {
       const isNewDay = before.day !== day
       // What this load finds first is no rise; a new day starts at 0.
       if (before.day === '') return void (await update($, score, () => ({ shown: to, gain: 0 })))
-      if (isNewDay) await update($, score, () => ({ shown: 0, gain: 0 }))
-      else if (to === before.total) return
+      if (!isNewDay && to === before.total) return
+      // Before anything is awaited, or a roll still going would write over a new day's 0.
       stopRoll?.()
+      if (isNewDay) await update($, score, () => ({ shown: 0, gain: 0 }))
       const now = await read($, score)
       if (to <= now.shown) return void (await update($, score, () => ({ shown: to, gain: 0 })))
       const from = now.shown
@@ -322,9 +437,34 @@ export const register: Register = on => {
         note: noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
       }
       await update($, snap, () => value)
+      listed_ = sessions ?? []
+      // With the list closed there is no fast clock and no `ps`.
+      if (!isListOpen) {
+        cpu = {}
+        processes = undefined
+        await readOthers($)
+        await paint($, now)
+      }
     }
     await tick()
     $.clock.every(5000, tick)
+    let beats = 0
+    let isBusy = false
+    $.clock.every(LIVE_MS, async () => {
+      beats += 1
+      if (isBusy) return
+      isBusy = true
+      try {
+        const now = await $.clock.now()
+        if (beats % 2 === 0) await publish($, now)
+        if (!isListOpen) return
+        if (beats % 2 === 0) await readOthers($)
+        if (beats % 5 === 0) await sample($, now)
+        await paint($, now)
+      } finally {
+        isBusy = false
+      }
+    })
     try {
       await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', immediate: true })
     } catch {} // the name is taken: Show and Hide still take a click
@@ -368,6 +508,8 @@ export const register: Register = on => {
     if (e.surface !== 'terminal') return next(e)
     const s = await read($, snap)
     const open = await read($, isOpen)
+    isListOpen = open
+    const l = await read($, moving)
     const quietOpen = await read($, isQuietOpen)
     const { Box, Button, Text } = $.ui.resolve(e)
     const width = (e.viewport?.columns ?? 80) - 4
@@ -376,36 +518,65 @@ export const register: Register = on => {
 
     const others = (s.sessions ?? []).filter(a => a.id !== s.id)
     const live = others.filter(a => groupOf(a) < 3)
-    const active = live.filter(a => groupOf(a) < 2)
+    // Working is tokens moving, the session's helpers included, and nothing else.
+    const moves = (a: Session) => groupOf(a) !== 0 && isMoving(l.others[a.id], l.now)
+    const active = live.filter(a => groupOf(a) < 2 || moves(a))
     const quiet = live.length - active.length
     const stopped = others.length - live.length
     const waiting = active.filter(a => groupOf(a) === 0)
     const since = (a: Session) => (a.started ? age(s.now - a.started * 1000) : '-')
     // Claude Code gives the lines under the prompt less than half the window and cuts the rest without a word.
     const room = Math.max(1, Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - Math.min(s.helpers.length, MAX_HELPERS + 1))
-    const all = quietOpen ? live : active
+    const all = quietOpen ? [...active, ...live.filter(a => !active.includes(a))] : active
     const fold = quiet > 0 ? 1 : 0
     const listed = all.length + fold + (stopped ? 1 : 0) <= room ? all : all.slice(0, Math.max(1 - fold, room - 1 - fold))
-    // Both lists share the first columns, wide enough together to clear what Claude Code draws at the left.
-    const stateWidth = Math.min(26, Math.max(9, ...listed.map(a => saysOf(a, s.now).length)))
-
+    const drawnAt = Math.max(l.now, s.now)
     const shown = s.helpers.slice(0, MAX_HELPERS)
-    const lead = (state: string[], time: string[], model: string[]): Column[] => [
-      { cells: state.map(x => cut(x, stateWidth).padEnd(stateWidth)) }, { cells: time.map(x => x.padStart(3)) }, { cells: model.map(x => cut(x, 10).padEnd(10)) }]
+    const liveText = (id: string, isOn: boolean) => {
+      if (!isOn) return ''
+      const n = l.shown[id] ?? 0
+      return n > 0 ? `\u25cf ${tokensText(n)} tok` : '\u25cf'
+    }
+    const helperMoves = (a: Helper) => isMoving(l.helpers[a.id], l.now)
+    const helperWord = (a: Helper) => {
+      const moved = l.helpers[a.id]?.moved
+      return helperMoves(a) ? 'working' : moved ? `no tokens ${ago(drawnAt - moved)}` : 'no tokens'
+    }
+    const percent = (a: Session) => l.cpu[a.id] ?? 0
+    const stateOf = (a: Session) => {
+      if (moves(a)) return 'working'
+      if (groupOf(a) !== 1) return saysOf(a, s.now)
+      if (percent(a) >= RUNNING_CPU) return 'running'
+      const beat = l.others[a.id]
+      if (beat === null) return 'reload for live tokens'
+      return beat?.moved ? `no tokens ${ago(drawnAt - beat.moved)}` : 'no tokens'
+    }
+    const liveCells = [...shown.map(a => liveText(a.id, helperMoves(a))), ...listed.map(a => liveText(a.id, moves(a)))]
+    const liveWidth = Math.max(0, ...liveCells.map(x => x.length))
+    // Both lists share the first columns, wide enough together to clear what Claude Code draws at the left.
+    const stateWidth = Math.min(26, Math.max(9, ...listed.map(a => stateOf(a).length), ...shown.map(a => helperWord(a).length)))
+    const lead = (state: string[], tokens: string[], time: string[], model: string[]): Column[] => [
+      { cells: state.map(x => cut(x, stateWidth).padEnd(stateWidth)) },
+      ...(liveWidth ? [{ cells: tokens.map(x => x.padEnd(liveWidth)) }] : []),
+      { cells: time.map(x => x.padStart(3)) }, { cells: model.map(x => cut(x, 10).padEnd(10)) }]
+    const at = liveWidth ? 1 : 0
     const helperRows = table([
-      ...lead(shown.map(() => 'working'), shown.map(a => age(s.now - a.startTime)), shown.map(a => a.model)),
+      ...lead(shown.map(helperWord), liveCells.slice(0, shown.length), shown.map(a => age(s.now - a.startTime)), shown.map(a => a.model)),
       { name: true, cells: shown.map(a => a.name) },
-      { drop: 2, cells: shown.map(a => a.kind) },
-      { drop: 3, cells: shown.map(a => count(a.tokens)) },
+      { drop: 3, cells: shown.map(a => a.kind) },
     ], width - 3)
     const unlisted = [all.length > listed.length && `${all.length - listed.length} more`, stopped > 0 && `${stopped} stopped`]
       .filter(Boolean).join(', ')
     const otherRows = table([
-      ...lead(listed.map(a => saysOf(a, s.now)), listed.map(since),
+      ...lead(listed.map(stateOf), liveCells.slice(shown.length), listed.map(since),
         listed.map(a => a.model ?? TOOLS[a.tool] ?? '-')),
-      { name: true, cells: listed.map(a => a.name) },
+      // Long names are cut before the columns after them go.
+      { name: true, cells: listed.map(a => cut(a.name, Math.max(24, width - 80))) },
+      // The processor goes before the live number does, which never goes; the day's points go first.
+      { drop: 2, cells: listed.map(a => (percent(a) >= 1 ? `${percent(a)}% cpu` : '')) },
       { drop: 3, cells: listed.map(a => pointsText(s.points?.[a.id])) },
     ], width - 3)
+    const glow = { color: GLOW[l.beat % GLOW.length], bold: true }
 
     const own = s.sessions?.find(a => a.id === s.id)
     // Until this load of the mod has seen the session change, the list says what it does.
@@ -415,8 +586,10 @@ export const register: Register = on => {
     const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, 40)}` : '')
     const first = waiting[0]
     const summary = 'Other sessions'
-    const counts = [active.length > waiting.length && `${active.length - waiting.length} working`, quiet > 0 && `${quiet} quiet`]
-      .filter(Boolean).join(' · ') || (first ? '' : '0')
+    const working = active.filter(moves).length
+    const still = active.length - waiting.length - working
+    const counts = [working > 0 && `${working} working`, still > 0 && `${still} not moving`, quiet > 0 && `${quiet} quiet`]
+      .filter(Boolean).join(' · ') || (first ? '' : '0 working')
     let need = first ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
     if (first && !open) need += `: ${cut(first.name, Math.max(8, width - summary.length - need.length - counts.length - 20))}, ${since(first)}`
     const tail = [need, counts].filter(Boolean).join(' · ')
@@ -431,15 +604,18 @@ export const register: Register = on => {
       await $.prompt.fill({ text: `/rename ${own?.name ?? ''}` })
     }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
-      groupOf(a) > 1 ? { dim: true } : groupOf(a) === 0 ? { color: 'warning', bold: true } : { color: 'success' }
+      groupOf(a) === 0 ? { color: 'warning', bold: true } : moves(a) ? glow : stateOf(a) === 'running' ? {} : { dim: true }
 
     const otherRow = (a: Session, i: number) => {
-      const [word, time, model, name, ...rest] = otherRows[i]!
+      const cells = otherRows[i]!
+      const [word, tokens] = [cells[0]!, at ? cells[1]! : '']
+      const [time, model, name, ...rest] = cells.slice(1 + at)
       const style = wordStyle(a)
       const row = (
         <Text wrap="truncate">
-          <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text><Text dimColor>{time}{model}</Text>
-          {name}<Text dimColor>{rest.join('')}</Text>
+          <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text>
+          <Text color={glow.color} bold>{tokens}</Text><Text dimColor>{time}{model}</Text>
+          {moves(a) ? name : <Text dimColor={groupOf(a) !== 0 && stateOf(a) !== 'running'}>{name}</Text>}<Text dimColor>{rest.join('')}</Text>
         </Text>
       )
       return (
@@ -448,7 +624,7 @@ export const register: Register = on => {
         </Box>
       )
     }
-    const busy = listed.filter(a => groupOf(a) < 2).length
+    const busy = listed.filter(a => active.includes(a)).length
 
     return (
       <Box flexDirection="column" marginLeft={-covered}>
@@ -460,8 +636,10 @@ export const register: Register = on => {
           <Box paddingLeft={2} key={helper.id}>
             <Button key={'helper-' + helper.id} plain label={helper.name} onPress={async () => { await $.ui.view({ agentId: helper.id }) }}>
               <Text wrap="truncate">
-                <Text color="success">{helperRows[i]![0]}</Text><Text dimColor>{helperRows[i]!.slice(1, 3).join('')}</Text>
-                {helperRows[i]![3]}<Text dimColor>{helperRows[i]!.slice(4).join('')}</Text>
+                <Text color={helperMoves(helper) ? glow.color : undefined} bold={helperMoves(helper)} dimColor={!helperMoves(helper)}>{helperRows[i]![0]}</Text>
+                <Text color={glow.color} bold>{at ? helperRows[i]![1] : ''}</Text>
+                <Text dimColor>{helperRows[i]!.slice(1 + at, 3 + at).join('')}</Text>
+                {helperRows[i]![3 + at]}<Text dimColor>{helperRows[i]!.slice(4 + at).join('')}</Text>
               </Text>
             </Button>
           </Box>
