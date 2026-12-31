@@ -18,6 +18,9 @@ export type Session = {
   replied?: number
 }
 
+/** What this session still waits for: done, open, waiting, watching, or checking until that is known. */
+export type Note = { state: string; words: string }
+
 export type Snap = {
   now: number
   id: string
@@ -27,10 +30,11 @@ export type Snap = {
   tasks: number
   /** Null where mtats has written no list. */
   sessions: Session[] | null
+  note: Note | null
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    mtats: { snap: Snap; isOpen: boolean; isQuietOpen: boolean }
+    mtats: { snap: Snap; isOpen: boolean; isQuietOpen: boolean; doing: '' | 'busy' | 'waiting' | 'idle' }
   }
 }

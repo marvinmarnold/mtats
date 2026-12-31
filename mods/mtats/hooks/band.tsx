@@ -5,11 +5,12 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register } from 'claude-code'
 
-import type { Helper, Session, Snap } from '../types'
+import type { Helper, Note, Session, Snap } from '../types'
 
-const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null }
+const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
 const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
+const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy' | 'waiting' | 'idle')
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
 
 const MODES: Record<string, string> = {
@@ -31,6 +32,8 @@ const MAX_HELPERS = 5
 // What the status line and the hint line said: render hooks may not write state.
 let status = ''
 let tasks = 0
+// When this session last stopped, as far as this load of the mod has seen.
+let ended = 0
 
 // One meaning a colour, as in the app: red is bypass or a limit almost gone, orange a limit on its way, yellow
 // somebody waiting for you, green at work. Only yellow and a red limit are bold. The theme has no orange.
@@ -127,7 +130,42 @@ const saysOf = (a: Session, now: number) => {
   return a.replied ? `${says} ${age(now - a.replied * 1000)} ago` : says
 }
 
+// May this tab be closed? Red: something in it would stop. Yellow: nothing would stop, but something is still open and
+// easy to lose sight of. Green: neither, and only a note written after the last reply can say so. Any doubt is not green.
+export type Verdict = { text: string; why: string; color?: string }
+export const canClose = (doing: string, helpers: number, tasks: number, note: Note | null): Verdict => {
+  const keep = (why: string) => ({ text: 'Keep open', why, color: 'error' })
+  if (doing === 'waiting') return keep('waiting for your answer')
+  if (helpers > 0) return keep(`${helpers} helper${helpers === 1 ? '' : 's'} at work`)
+  if (doing === 'busy') return keep('working')
+  if (tasks > 0) return keep(`${tasks} background task${tasks === 1 ? '' : 's'} running`)
+  if (note?.state === 'watching') return keep('timer, ' + note.words)
+  if (note?.state === 'waiting') return keep('waiting for ' + note.words)
+  if (note?.state === 'open') return { text: 'Can be closed', why: 'still open: ' + note.words, color: 'warning' }
+  if (note?.state === 'done') return { text: 'Safe to close', why: '', color: 'success' }
+  if (note?.state === 'checking') return { text: 'Checking if it can be closed', why: '' }
+  return { text: 'Look before closing', why: 'timers and questions not checked', color: 'warning' }
+}
+
+// The note for the reply on screen. One written for an earlier reply says nothing about this one.
+const CHECK_MS = 10 * 60_000
+export const noteFor = (file: any, id: string, replied: number | undefined, ended: number, now: number): Note | null => {
+  if (typeof file?.at !== 'number' || now - file.at * 1000 > 30 * 60_000) return null
+  const n = file.sessions?.[id]
+  const isOurs = n && (replied || ended) && (!replied || n.since === Math.floor(replied)) && n.since * 1000 >= ended - 3000
+  if (isOurs) return { state: String(n.state), words: String(n.words ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 90) }
+  return now - Math.max(ended, (replied ?? 0) * 1000) < CHECK_MS ? { state: 'checking', words: '' } : null
+}
+
 export const register: Register = on => {
+  on('session.state', async ($, e, next) => {
+    if (e.status === 'idle') ended = await $.clock.now()
+    await update($, doing, () => e.status)
+    // What was known belongs to the reply before; the next tick reads the note again.
+    await update($, snap, v => ({ ...v, note: { state: 'checking', words: '' } }))
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     const u = e.usage
     if (u) {
@@ -153,11 +191,15 @@ export const register: Register = on => {
       const home = (await $.env.get('HOME')) ?? ''
       let file: any = null
       let config: any = null
+      let notes: any = null
       try {
         file = JSON.parse(await $.fs.read(`${home}/Library/Application Support/mtats/agents/agents.cache`))
       } catch {}
       try {
         config = JSON.parse(await $.fs.read(`${home}/.config/mtats/agent.json`))
+      } catch {}
+      try {
+        notes = JSON.parse(await $.fs.read(`${home}/Library/Application Support/mtats/agents/notes.json`))
       } catch {}
       const helpers: Helper[] = (await $.agent.list())
         // One that ended its turn can still read as waiting, for as long as something of its own holds it.
@@ -171,13 +213,17 @@ export const register: Register = on => {
           startTime: a.startTime,
           tokens: a.tokenCount,
         }))
+      const now = await $.clock.now()
+      const id = await $.session.id()
+      const sessions: Session[] | null = Array.isArray(file?.agents) ? file.agents : null
       const value: Snap = {
-        now: await $.clock.now(),
-        id: await $.session.id(),
+        now,
+        id,
         top: firstLine(status),
         helpers,
         tasks: Math.max(0, tasks - helpers.length),
-        sessions: Array.isArray(file?.agents) ? file.agents : null,
+        sessions,
+        note: noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
       }
       await update($, snap, () => value)
     }
@@ -262,10 +308,12 @@ export const register: Register = on => {
       { drop: 3, cells: listed.map(a => count(a.tokens ?? 0)) },
     ], width - 3)
 
-    const name = s.sessions?.find(a => a.id === s.id)?.name
-    const helperCount = s.helpers.length
-    const session = ['This session', name && cut(name, 40),
-      helperCount > 0 && `${helperCount} helper${helperCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
+    const own = s.sessions?.find(a => a.id === s.id)
+    // Until this load of the mod has seen the session change, the list says what it does.
+    const now = (await read($, doing)) || (own && groupOf(own) < 2 ? (groupOf(own) ? 'busy' : 'waiting') : 'idle')
+    const close = canClose(now, s.helpers.length, Math.max(0, tasks - s.helpers.length), s.note)
+    const sign = `● ${close.text}`
+    const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, 40)}` : '')
     const first = waiting[0]
     const summary = 'Other sessions'
     const counts = [active.length > waiting.length && `${active.length - waiting.length} working`, quiet > 0 && `${quiet} quiet`]
@@ -300,7 +348,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" marginLeft={-covered}>
-        <Text wrap="truncate">{session.padEnd(covered)}</Text>
+        <Text wrap="truncate">{'This session · '}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - 15 - sign.length))}</Text>
         {shown.map((helper, i) => (
           <Box paddingLeft={2} key={helper.id}>
             <Button key={'helper-' + helper.id} plain label={helper.name} onPress={async () => { await $.ui.view({ agentId: helper.id }) }}>

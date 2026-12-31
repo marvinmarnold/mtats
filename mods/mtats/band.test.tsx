@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import SCENE from './fixtures/agents.cache'
+import { canClose, noteFor } from './hooks/band'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
   plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
@@ -21,7 +22,7 @@ const CACHE = JSON.stringify({ agents: [
   { id: 'd', name: 'old job', tool: 'claude', state: 3, live: false },
 ] })
 
-function engine(on: any, helpers: number, cache: string | null, list?: object[]) {
+function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object) {
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME: '/h' })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -30,8 +31,10 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[])
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     if (cache && e.path.endsWith('agents.cache')) return { value: cache }
+    if (notes && e.path.endsWith('notes.json')) return { value: JSON.stringify(notes) }
     return { value: '' }
   })
+  on('session.state', (_: any, e: any) => ({ status: e.status }))
   on('agent.list', () => ({
     value: list ?? Array.from({ length: helpers }, (_, i) => ({
       id: 'h' + i, description: 'Helper number ' + i, type: 'general-purpose', status: 'running',
@@ -64,7 +67,7 @@ for (const width of [60, 100, 200]) {
     const ui = await $.ui.mount(hint(width))
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
-    expect(seen).toContain('This session · This work · 3 helpers')
+    expect(textOf(await ui.drawn())).toContain('This session · ● Keep open: 3 helpers at work')
     expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you')
     expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
@@ -228,7 +231,50 @@ test('only helpers that work or wait for something now are listed', async ($, on
     { id: 'h' + i, description, type: 'general-purpose', status, taskStatus, startTime: NOW - 60_000, tokenCount: 0 })))
   await start($)
   const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
-  expect(seen).toContain('2 helpers')
+  expect(seen).toContain('Keep open: 2 helpers at work')
   expect(seen).toContain('On a plan')
   expect(seen.includes('Long done')).toBe(false)
+})
+
+test('red while something would stop, yellow while something is open, green only by a note', () => {
+  const note = (state: string, words = '') => ({ state, words })
+  const look = (...a: Parameters<typeof canClose>) => { const v = canClose(...a); return `${v.color} ${v.text}${v.why && ': ' + v.why}` }
+  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: working')
+  expect(look('busy', 1, 0, null)).toBe('error Keep open: 1 helper at work')
+  expect(look('waiting', 0, 0, note('done'))).toBe('error Keep open: waiting for your answer')
+  expect(look('idle', 0, 2, note('done'))).toBe('error Keep open: 2 background tasks running')
+  expect(look('idle', 0, 0, note('watching', 'next 21:07'))).toBe('error Keep open: timer, next 21:07')
+  expect(look('idle', 0, 0, note('waiting', 'a monitor'))).toBe('error Keep open: waiting for a monitor')
+  expect(look('idle', 0, 0, note('open', 'your comments'))).toBe('warning Can be closed: still open: your comments')
+  expect(look('idle', 0, 0, note('done'))).toBe('success Safe to close')
+  expect(look('idle', 0, 0, note('checking'))).toBe('undefined Checking if it can be closed')
+  expect(canClose('idle', 0, 0, null).color).toBe('warning')
+  expect(canClose('idle', 0, 0, note('something new')).color).toBe('warning')
+})
+
+test('a note counts only for the reply it was written for', () => {
+  const at = NOW / 1000
+  const file = (since: number, written = at) => ({ at: written, sessions: { me: { state: 'done', words: '', since } } })
+  expect(noteFor(file(at - 60), 'me', at - 60 + 0.4, 0, NOW)?.state).toBe('done')
+  expect(noteFor(file(at - 60), 'me', at - 20, 0, NOW)?.state).toBe('checking')
+  // The list still shows the reply before this one.
+  expect(noteFor(file(at - 60), 'me', at - 60, NOW - 2000, NOW)?.state).toBe('checking')
+  expect(noteFor(file(at - 60), 'me', undefined, 0, NOW)).toBe(null)
+  expect(noteFor(file(at - 60, at - 3600), 'me', at - 60, 0, NOW)).toBe(null)
+  expect(noteFor({ at, sessions: {} }, 'me', at - 3600, 0, NOW)).toBe(null)
+  expect(noteFor(null, 'me', at - 60, 0, NOW)).toBe(null)
+})
+
+test('the line turns red as a turn starts and green once a note follows it', async ($, on) => {
+  const at = NOW / 1000
+  const cache = { agents: [{ id: 'me', name: 'This work', tool: 'claude', state: 3, group: 2, live: true, replied: at - 60 }] }
+  engine(on, 0, JSON.stringify(cache), undefined, { at, sessions: { me: { state: 'done', words: '', since: at - 60 } } })
+  await start($)
+  const ui = await $.ui.mount(hint(120, ''))
+  expect(textOf(await ui.drawn())).toContain('This session · ● Safe to close · This work')
+  expect(await words(ui)).toContain('"success"')
+  await $.session.state({ status: 'busy' })
+  expect(textOf(await ui.drawn())).toContain('● Keep open: working · This work')
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
 })
