@@ -112,7 +112,8 @@ struct PanelFrame<Content: View>: View {
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
                     // After the first layout: before it there is nothing to scroll to. macOS 15 lays out the first panel later still.
-                    .onAppear { for delay in [0, 0.1] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } } }
+                    .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
+                    .task { try? await Task.sleep(for: .milliseconds(100)); if !Task.isCancelled, selection?.link == nil, let start = selection?.start { proxy.scrollTo(start, anchor: .top) } }
             }
             Divider()
             HStack {
