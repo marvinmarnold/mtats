@@ -77,7 +77,7 @@ final class AgentsTests: XCTestCase {
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         let reading = AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .at(percent: 37, resets: Date()),
                                            now: Date(timeIntervalSince1970: 7300))
-        XCTAssertEqual(reading.lines, [Line("1 agent · Claude week 37%", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(reading.lines, [Line("1 · 37%", icon: "exclamationmark.circle.fill")])
         XCTAssertEqual(reading.severity, .warning)
         XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
         XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
