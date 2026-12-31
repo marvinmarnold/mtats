@@ -15,7 +15,7 @@ export type Moving = {
   notes: Record<string, Note | null>
 }
 
-export type Helper = { id: string; name: string; kind: string; model: string; startTime: number; tokens: number }
+export type Helper = { id: string; name: string; kind: string; model: string; startTime: number; tokens: number; held?: boolean }
 
 export type Session = {
   id: string
