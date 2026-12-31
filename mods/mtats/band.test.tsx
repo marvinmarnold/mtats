@@ -621,13 +621,19 @@ test('each row says whether its tab can be closed, and only a note for the last 
   // A note older than the last reply says nothing, so those two stay folded.
   expect(seen).toContain('2 quiet')
   expect(seen.includes('stale note')).toBe(false)
+  // Without Claude Code's own file on it, a note alone does not make it safe.
+  delete files['1']
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn()).includes('Safe to close')).toBe(false)
+  files['1'] = JSON.stringify({ sessionId: 'done', status: 'idle', statusUpdatedAt: (at - 7200) * 1000 + 400 })
+  await clock.advance(5000)
   await ui.press({ key: 'quiet' })
   const all = textOf(await ui.drawn())
   expect(all).toMatch(/Look before closing [^\n]*?stale note/)
   expect(all.split('Safe to close').length - 1).toBe(1)
 })
 
-test('with nothing moving, ps is asked every ten seconds and nothing is redrawn', async ($, on) => {
+test('with nothing moving, ps is asked every fifteen seconds and nothing is redrawn', async ($, on) => {
   const clock = engine(on, 0, JSON.stringify({ agents: [session('q', 'quiet one', { pid: 10 })] }))
   let asked = 0, writes = 0
   on('process.run', (_: any, e: any) => {
@@ -642,7 +648,7 @@ test('with nothing moving, ps is asked every ten seconds and nothing is redrawn'
   asked = 0
   writes = 0
   await clock.advance(40_000)
-  expect(asked <= 5).toBe(true)
+  expect(asked <= 3).toBe(true)
   // At most the minute turning over.
   expect(writes <= 3).toBe(true)
 })

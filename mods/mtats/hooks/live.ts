@@ -80,7 +80,7 @@ export const processesOf = (text: string): Processes => {
     if (!words.length) continue
     const seconds = secondsOf(time!)
     const age = secondsOf(since!)
-    if (!Number.isFinite(seconds) || !Number.isFinite(age)) continue
+    if (![seconds, age, Number(pid), Number(parent)].every(Number.isFinite)) continue
     const program = words[0]!.slice(words[0]!.lastIndexOf('/') + 1).replace(/^-/, '')
     const isShell = /^(zsh|bash|sh)$/.test(program)
     const name = nameOf(words)
@@ -93,15 +93,24 @@ export const processesOf = (text: string): Processes => {
   return all
 }
 
+// Made once for each reading of `ps`, however many sessions ask. Appending in place: the first process has hundreds.
+const families = new WeakMap<Processes, Map<number, number[]>>()
 const childrenOf = (all: Processes) => {
-  const below = new Map<number, number[]>()
-  for (const [pid, p] of all) below.set(p.parent, [...(below.get(p.parent) ?? []), pid])
+  let below = families.get(all)
+  if (below) return below
+  families.set(all, (below = new Map()))
+  for (const [pid, p] of all) {
+    const list = below.get(p.parent)
+    if (list) list.push(pid)
+    else below.set(p.parent, [pid])
+  }
+  for (const list of below.values()) list.sort((a, b) => a - b)
   return below
 }
 
 const treeOf = (below: Map<number, number[]>, root: number) => {
   const tree = [root]
-  for (let i = 0; i < tree.length && tree.length <= 10_000; i++) tree.push(...(below.get(tree[i]!) ?? []).sort((a, b) => a - b))
+  for (let i = 0; i < tree.length && tree.length <= 10_000; i++) tree.push(...(below.get(tree[i]!) ?? []))
   return tree
 }
 

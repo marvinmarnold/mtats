@@ -59,6 +59,8 @@ let states: Record<string, { status: string; since: number }> = {}
 let commands: Record<string, Command> = {}
 let noteFile: unknown = null
 let drawn = ''
+// When a session was last found to have no live file: asking for a missing one each second costs.
+let missing = new Map<string, number>()
 let processes: { at: number; all: Processes } | undefined
 let listed_: Session[] = []
 let isListOpen = false
@@ -66,9 +68,10 @@ let painted = ''
 let lastBeat = 0
 
 const LIVE_MS = 500
+const MISSING_MS = 30_000
 // Two greens, turn about: the pulse of what moves.
 const GLOW = ['#2fbf4f', '#8dff9f']
-// Written whole beside its place and moved there, so that no reader sees half. Files a week old are of ended sessions.
+// Written whole beside its place and moved there, so that no reader sees half. Files a day old are of ended sessions.
 const PUBLISH = 'umask 077; mkdir -p "$1" && cat > "$1/.$2.$$" && mv -f "$1/.$2.$$" "$1/$2" && { [ -z "$3" ] || find "$1" -type f -mtime +1 -delete; }'
 
 // One meaning a colour, as in the app: red is bypass or a limit almost gone, orange a limit on its way, yellow
@@ -243,26 +246,36 @@ async function publish($: EngineInterface, now: number) {
   } catch {} // the others then see this session without a live count
 }
 
-async function readOthers($: EngineInterface) {
+async function readOthers($: EngineInterface, now: number) {
   const folder = await liveFolder($)
   const id = await $.session.id()
   const found: Record<string, Beat | null> = {}
-  const said: typeof states = {}
-  const home = (await $.env.get('HOME')) ?? ''
   for (const a of listed_) {
     if (a.id === id || !a.live || a.tool !== 'claude' || /[^\w-]/.test(a.id)) continue
+    found[a.id] = null // a session on an older mod writes none
+    if (now - (missing.get(a.id) ?? -MISSING_MS) < MISSING_MS) continue
     try {
       found[a.id] = beatOf(await $.fs.read(`${folder}/${a.id}`))
+      missing.delete(a.id)
     } catch {
-      found[a.id] = null // a session on an older mod writes none
+      missing.set(a.id, now)
     }
-    if (!a.pid) continue
+  }
+  others = found
+}
+
+// Claude Code's own file on each session changes at a turn's start and end: the slow tick is often enough.
+async function readStates($: EngineInterface) {
+  const said: typeof states = {}
+  const home = (await $.env.get('HOME')) ?? ''
+  const id = await $.session.id()
+  for (const a of listed_) {
+    if (a.id === id || !a.live || a.tool !== 'claude' || !a.pid) continue
     try {
       const own = JSON.parse(await $.fs.read(`${home}/.claude/sessions/${a.pid}.json`))
       if (own?.sessionId === a.id) said[a.id] = { status: String(own.status), since: Number(own.statusUpdatedAt) / 1000 || 0 }
     } catch {} // then the list's group says whether its turn has ended
   }
-  others = found
   states = said
 }
 
@@ -272,7 +285,7 @@ async function sample($: EngineInterface, now: number) {
     const { exitCode, stdout } = await $.process.run(['/bin/ps', '-axwwo', 'pid=,ppid=,etime=,time=,command='])
     if (exitCode !== 0) return
     const all = processesOf(stdout)
-    const before = processes && now - processes.at < 15_000 ? processes : undefined
+    const before = processes && now - processes.at < 20_000 ? processes : undefined
     const alive = listed_.filter(a => a.live && a.pid)
     cpu = before
       ? Object.fromEntries(alive.map(a => [a.id, steady(cpu[a.id], percentOf(before.all, all, a.pid!, now - before.at))]))
@@ -299,7 +312,8 @@ async function paint($: EngineInterface, now: number) {
   }))
   // When tokens last moved is printed in minutes; the millisecond alone is no change.
   const seen = Object.fromEntries(Object.entries(others).map(([id, b]) => [id, b && [b.out, Math.floor(b.moved / 60_000)]]))
-  const known = JSON.stringify([seen, Object.keys(helpers).map(id => [id, helpers[id]!.out]), cpu, moved, shown, states, commands, notes, Math.floor(now / 60_000)])
+  const running = Object.entries(commands).map(([id, c]) => [id, c.kind, c.name, Math.floor(c.age / 60)])
+  const known = JSON.stringify([seen, Object.keys(helpers).map(id => [id, helpers[id]!.out]), cpu, moved, shown, states, running, notes, Math.floor(now / 60_000)])
   if (moved.length === 0 && known === painted) return
   painted = known
   await update($, moving, v => ({ now, beat: moved.length ? v.beat + 1 : v.beat, others, helpers, cpu, shown, states, commands, notes }))
@@ -369,6 +383,7 @@ export const register: Register = on => {
     commands = {}
     noteFile = null
     drawn = ''
+    missing = new Map()
     lastBeat = 0
     processes = undefined
     listed_ = []
@@ -475,15 +490,16 @@ export const register: Register = on => {
       drawn = printed
       noteFile = notes
       listed_ = sessions ?? []
+      await readStates($)
       // With the list closed there is no fast clock and no `ps`.
       if (!isListOpen) {
         cpu = {}
         commands = {}
         processes = undefined
         lastBeat = now
-        await readOthers($)
-        await paint($, now)
+        await readOthers($, now)
       }
+      await paint($, now)
     }
     await tick()
     $.clock.every(5000, tick)
@@ -500,9 +516,9 @@ export const register: Register = on => {
         lastBeat = now
         // Something moving is looked at often; with everything still, far less.
         const lively = isLively()
-        const isReading = beats % (lively ? 2 : 4) === 0
-        const isSampling = !processes || now - processes.at >= (lively ? 2500 : 10_000)
-        if (isReading) await readOthers($)
+        const isReading = beats % (lively ? 2 : 8) === 0
+        const isSampling = !processes || now - processes.at >= (lively ? 2500 : 15_000)
+        if (isReading) await readOthers($, now)
         if (isSampling) await sample($, now)
         if (lively || isReading || isSampling) await paint($, now)
       } finally {
@@ -577,7 +593,8 @@ export const register: Register = on => {
       if (command?.kind === 'stuck') return { text: 'Look before closing', why: `${command.name} probably stuck ${ago(command.age * 1000)}`, color: 'warning' }
       if (command) return { text: 'Keep open', why: `waiting: ${command.name}`, color: 'error' }
       if (status === 'shell') return { text: 'Look before closing', why: 'a background command is running', color: 'warning' }
-      if (status !== 'idle') return { text: 'Look before closing', why: '', color: 'warning' }
+      // Without Claude Code's own word, that it is at its prompt is only a guess.
+      if (status !== 'idle' || !l.states[a.id]) return { text: 'Look before closing', why: '', color: 'warning' }
       return canClose('idle', 0, a.subtasks ?? 0, l.notes[a.id] ?? null)
     }
     const isClosable = (a: Session) => /^(Safe to close|Can be closed)$/.test(verdictOf(a)?.text ?? '')
