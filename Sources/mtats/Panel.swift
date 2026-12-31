@@ -6,7 +6,9 @@ import SwiftUI
 enum PanelPress: Equatable {
     case open, close, nothing
     static let samePress: TimeInterval = 0.25
-    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval) -> PanelPress {
+    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval, pressed: String? = nil, openedAt: String? = nil) -> PanelPress {
+        // Another label moves the panel there, also when this same press has just closed it.
+        if pressed != nil && pressed != openedAt { return .open }
         if isOpen { return .close }
         return closedAt.map { now - $0 < samePress } ?? false ? .nothing : .open
     }
@@ -57,9 +59,7 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     @objc func press(_ button: NSStatusBarButton) {
         let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
-        // Another label moves the panel there, also when this same press has just closed it.
-        let moves = pressed != nil && pressed != openedAt
-        switch moves ? .open : PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
+        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, pressed: pressed, openedAt: openedAt) {
         case .open:
             close()
             openedAt = pressed
