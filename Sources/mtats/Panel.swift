@@ -46,8 +46,8 @@ final class Panel: NSObject, NSPopoverDelegate {
     /// Held until it has finished closing.
     private var closing: NSPopover?
     private var closedAt: TimeInterval?
-    private var clickAwayMonitor: Any?
-    private var keyMonitor: Any?
+    /// For keys, and for clicks elsewhere.
+    private var monitors: [Any?] = []
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
     var onPress: (NSStatusBarButton) -> Void = { _ in }
@@ -85,7 +85,7 @@ final class Panel: NSObject, NSPopoverDelegate {
         // An accessory app gets no keys until it is active and the popover is its key window.
         NSApp.activate(ignoringOtherApps: true)
         controller.view.window?.makeKey()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.open?.contentViewController?.view.window else { return event }
             // A key with a modifier is somebody else's shortcut.
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return event }
@@ -94,22 +94,20 @@ final class Panel: NSObject, NSPopoverDelegate {
             // Back to the app that was in front, unless a window of ours is open.
             if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
             return nil
-        }
+        })
         // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window
         // don't reliably close the popover.
-        clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+        monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             // While the app is becoming active, macOS can report a click on the panel itself here too. Another app's names no window.
             guard let self, !Self.isOwn(event.window, panel: self.open?.contentViewController?.view.window) else { return }
             self.close()
-        }
+        })
     }
 
     private func ended() {
         (open, closing, closedAt) = (nil, open, ProcessInfo.processInfo.systemUptime)
-        clickAwayMonitor.map(NSEvent.removeMonitor)
-        clickAwayMonitor = nil
-        keyMonitor.map(NSEvent.removeMonitor)
-        keyMonitor = nil
+        monitors.compactMap { $0 }.forEach(NSEvent.removeMonitor)
+        monitors = []
         onChange(false)
     }
 

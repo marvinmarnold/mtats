@@ -28,7 +28,7 @@ enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloa
 /// The menu bar label of one widget, one line or two smaller ones: measured once, then drawn by AppKit as often as asked.
 struct WidgetLabel {
     private enum Piece {
-        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), glyph(NSImage, NSColor), load(BarLook, [Double], NSColor)
+        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
     }
     private var pieces: [(piece: Piece, frame: CGRect)] = []
     private(set) var size = CGSize.zero
@@ -46,7 +46,7 @@ struct WidgetLabel {
         // An icon as a piece of its own size; a name that cannot be drawn takes no room.
         func image(_ name: String?) -> (Piece, CGSize)? {
             guard let name else { return nil }
-            if name == "mtats.gpu" { return (.glyph(GPUGlyph.image(side: 13), color), CGSize(width: 13, height: 13)) }
+            if name == "mtats.gpu" { return (.symbol(GPUGlyph.image(side: 13), color), CGSize(width: 13, height: 13)) }
             let arrow = name == "mtats.down" || name == "mtats.up"
             guard let symbol = BarSymbols.image(arrow ? (name == "mtats.up" ? "arrow.up" : "arrow.down") : name, points: points) else { return nil }
             let ink: NSColor = name == "mtats.up" ? .systemOrange : name == "mtats.down" ? .systemBlue : color
@@ -95,7 +95,6 @@ struct WidgetLabel {
             case .symbol(let image, let color):
                 // Centred in its frame, which is narrower than the image for an arrow.
                 Self.tint(image, color, in: CGRect(x: snap(rect.midX - image.size.width / 2), y: rect.minY, width: image.size.width, height: image.size.height))
-            case .glyph(let image, let color): Self.tint(image, color, in: rect)
             case .load(let look, let loads, let color):
                 let columns = look == .bar ? 1 : 24
                 color.set()

@@ -1,4 +1,3 @@
-// Sources/mtats/main.swift
 // SPDX-License-Identifier: MIT
 import AppKit
 import Foundation

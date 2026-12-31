@@ -1,4 +1,3 @@
-// Sources/mtats/PluginLoader.swift
 // SPDX-License-Identifier: MIT
 import Combine
 import Foundation
@@ -9,14 +8,12 @@ public final class PluginLoader: ObservableObject {
     /// "with a visible reason in a diagnostics view" — a console print is invisible in a
     /// GUI LSUIElement app with no attached terminal, so the Host needs something it can
     /// actually render. This is that something.
-    @Published public private(set) var diagnosticMessages: [String] = []
+    public var diagnosticMessages: [String] { diagnosticsByBundle.keys.sorted().compactMap { diagnosticsByBundle[$0] } }
 
     /// One current reason per bundle filename. A repeated `loadAll` checks a rejected
     /// bundle again, so appending blindly would pile up duplicate messages; keyed by name,
     /// the newer reason replaces the older one.
-    private var diagnosticsByBundle: [String: String] = [:] {
-        didSet { diagnosticMessages = diagnosticsByBundle.keys.sorted().compactMap { diagnosticsByBundle[$0] } }
-    }
+    @Published private var diagnosticsByBundle: [String: String] = [:]
 
     /// Bundles that passed the signature and version checks in this run, whether they then
     /// loaded, were declined or failed to load. Each is handled once: a second `loadAll`
@@ -36,9 +33,12 @@ public final class PluginLoader: ObservableObject {
     }
 
     public func hasValidSignature(bundlePath: URL) -> Bool {
-        var staticCode: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(bundlePath as CFURL, [], &staticCode) == errSecSuccess, let code = staticCode else { return false }
-        return SecStaticCodeCheckValidity(code, [], nil) == errSecSuccess
+        staticCode(bundlePath).map { SecStaticCodeCheckValidity($0, [], nil) == errSecSuccess } ?? false
+    }
+
+    private func staticCode(_ bundlePath: URL) -> SecStaticCode? {
+        var code: SecStaticCode?
+        return SecStaticCodeCreateWithPath(bundlePath as CFURL, [], &code) == errSecSuccess ? code : nil
     }
 
     /// spec §4.2: third-party plugins get a one-time warning naming the signing identity
@@ -78,30 +78,23 @@ public final class PluginLoader: ObservableObject {
     }
 
     private func signingInformation(bundlePath: URL) -> [String: Any]? {
-        var staticCode: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(bundlePath as CFURL, [], &staticCode) == errSecSuccess, let code = staticCode else {
-            return nil
-        }
         var information: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
-              let info = information as? [String: Any] else {
-            return nil
-        }
-        return info
+        guard let code = staticCode(bundlePath),
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess else { return nil }
+        return information as? [String: Any]
     }
 
     /// Without a user directory only the built-in widgets load.
     public func loadAll(builtInDirectory: URL, userDirectory: URL?, warnBeforeFirstThirdPartyLoad: (String) -> Bool = { _ in true }) -> [MTatsWidget] {
-        var widgets = bundles(in: builtInDirectory)
-            .flatMap { load(bundleAt: $0, isThirdParty: false, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
-        if let userDirectory {
-            // Review Focus: the third-party directory may not exist yet on a fresh install.
-            // Create it, so that a person has a place to put a bundle.
-            try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
-            widgets += bundles(in: userDirectory)
-                .flatMap { load(bundleAt: $0, isThirdParty: true, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
+        func widgets(in directory: URL, isThirdParty: Bool) -> [MTatsWidget] {
+            bundles(in: directory).flatMap { load(bundleAt: $0, isThirdParty: isThirdParty, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
         }
-        return widgets
+        let builtIn = widgets(in: builtInDirectory, isThirdParty: false)
+        guard let userDirectory else { return builtIn }
+        // Review Focus: the third-party directory may not exist yet on a fresh install.
+        // Create it, so that a person has a place to put a bundle.
+        try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
+        return builtIn + widgets(in: userDirectory, isThirdParty: true)
     }
 
     /// Sorted, because contentsOfDirectory's order is unspecified and it becomes menu-bar order.

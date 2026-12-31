@@ -71,16 +71,20 @@ public final class RAMWidget: MTatsWidget {
     }
 
     private static func systemMemory() -> RAMSnapshot? {
-        var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
-        let result = withUnsafeMutablePointer(to: &stats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return nil }
-        var pageSize: vm_size_t = 0
-        host_page_size(mach_host_self(), &pageSize)
-        return snapshot(stats: stats, pageSize: UInt64(pageSize), totalPhysicalBytes: ProcessInfo.processInfo.physicalMemory)
+        guard let (stats, pageSize) = hostMemory() else { return nil }
+        return snapshot(stats: stats, pageSize: pageSize, totalPhysicalBytes: ProcessInfo.processInfo.physicalMemory)
     }
+}
+
+/// The kernel's page counts and the size of a page.
+func hostMemory() -> (stats: vm_statistics64, pageSize: UInt64)? {
+    var stats = vm_statistics64()
+    var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
+    let result = withUnsafeMutablePointer(to: &stats) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
+    }
+    guard result == KERN_SUCCESS else { return nil }
+    var pageSize: vm_size_t = 0
+    host_page_size(mach_host_self(), &pageSize)
+    return (stats, UInt64(pageSize))
 }

@@ -3,6 +3,7 @@
 // session, and nothing from the link reaches a shell or a script. `OpenPolicy` says when the person is asked.
 import AgentOpen
 import AppKit
+import ProcessCore
 
 private struct ListedSession: Decodable {
     var pid: Int32?
@@ -103,27 +104,13 @@ final class AgentOpener {
         }
         if processes[at]?.tty == nil { at = key.pid }
         let line = processes[key.pid]?.words.joined(separator: " ").lowercased() ?? ""
-        return Found(agent: ListedSession(pid: at, cwd: folder(key.pid)), claude: claude, processes: processes, born: born,
+        return Found(agent: ListedSession(pid: at, cwd: SystemProcesses().workingDirectory(key.pid)), claude: claude, processes: processes, born: born,
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
     }
 
     /// The birth time of each of this user's processes, in microseconds since 1970.
     private static func births() -> [Int32: Int64] {
-        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())], size = 0
-        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0 else { return [:] }
-        var table = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 64)
-        size = table.count * MemoryLayout<kinfo_proc>.stride
-        guard sysctl(&mib, 4, &table, &size, nil, 0) == 0 else { return [:] }
-        return Dictionary(table.prefix(size / MemoryLayout<kinfo_proc>.stride).map { entry in
-            let t = entry.kp_proc.p_un.__p_starttime
-            return (entry.kp_proc.p_pid, Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec))
-        }, uniquingKeysWith: { a, _ in a })
-    }
-
-    private static func folder(_ pid: Int32) -> String? {
-        var v = proc_vnodepathinfo()
-        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &v, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 else { return nil }
-        return withUnsafeBytes(of: &v.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// What a command wrote, or nil when it failed or took more than 15 s.
@@ -185,7 +172,7 @@ final class AgentOpener {
                 notice = "mtats found no terminal tab for this agent."
                 raise(app)
             } else if agent.kind == "background" || agent.pid == nil, let job,
-                      let claude = OpenPolicy.binary(running: agent.pid.flatMap(Self.program), found: found.claude) {
+                      let claude = OpenPolicy.binary(running: agent.pid.map(SystemProcesses().path), found: found.claude) {
                 // With no process it is stopped, and attaching starts it again.
                 let decision = OpenPolicy.decide(source, stopped: agent.pid == nil,
                                                  tabPresent: attach != nil || gate.justOpened(job, at: now))
@@ -219,12 +206,6 @@ final class AgentOpener {
         alert.buttons[1].keyEquivalent = ""
         alert.window.initialFirstResponder = alert.buttons[0]
         return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    private static func program(_ pid: Int32) -> String? {
-        var path = [CChar](repeating: 0, count: 4096)
-        let length = proc_pidpath(pid, &path, 4096)
-        return length > 0 ? String(decoding: path.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
     }
 
     /// Selects the agent's window of `mtats-agent term`. The client looking at it, or nil. It waits for tmux.
