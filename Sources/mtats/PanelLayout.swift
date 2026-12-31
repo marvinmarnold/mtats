@@ -90,6 +90,14 @@ enum PanelLayout {
         return severity == .normal ? nil : severity.rawValue
     }
 
+    /// Where a bar gets its tick, 0 to 1: a value that ends in ", on track 3%" says it, so that the kit's `Row`
+    /// and the plugins built against it stay as they are.
+    static func mark(_ value: String) -> Double? {
+        guard value.hasSuffix("%"), let words = value.range(of: ", on track "),
+              let percent = Double(value[words.upperBound...].dropLast()), percent >= 0, percent <= 100 else { return nil }
+        return percent / 100
+    }
+
     /// The links that the arrow keys go through: those on screen.
     static func links(_ sections: [(id: String, rows: [Row])], folded: Set<String>, showsStopped: Bool) -> [String] {
         sections.filter { !folded.contains($0.id) }.flatMap(\.rows).filter { showsStopped || !isStopped($0) }

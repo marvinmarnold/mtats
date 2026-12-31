@@ -45,7 +45,7 @@ struct WidgetLabel: View {
     let icon: String?
     let lines: [Line]
     let severity: Severity
-    var name = ""
+    var name = "", spoken = ""
     var look = BarLook.text
     var loads: [Double] = []
     var body: some View {
@@ -72,7 +72,7 @@ struct WidgetLabel: View {
         .accessibilityLabel(name)
         .accessibilityValue(shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
-        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention"))
+        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken))
     }
 }
 
@@ -249,6 +249,13 @@ private struct RowLine: View {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
                     ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                        .overlay {
+                            if let mark = PanelLayout.mark(row.value) {
+                                GeometryReader { space in
+                                    Rectangle().frame(width: 1.5, height: 10).position(x: space.size.width * mark, y: space.size.height / 2)
+                                }.accessibilityHidden(true)
+                            }
+                        }
                 }
             } else if let held = row.fraction.map({ min(max($0, 0), 1) }) {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(width: Grid.label, alignment: .leading)

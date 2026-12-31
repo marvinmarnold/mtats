@@ -24,12 +24,14 @@ public final class AgentsWidget: MTatsWidget {
         let census = AgentCensus()
         var listed: [ListedAgent]?
         var weekly = WeeklyLimit.Cache()
+        var score = TokenScore.Cache()
         self.init(gather: { ask in
             AgentsWidget.refresh(&listed, ask: ask, binary: ClaudeAgents.find()) { ClaudeAgents.list(binary: $0) }
             let summary = census.count(listed: listed)
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
-                                        notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }))
+                                        notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
+                                        score: TokenScore.read(cache: &score, now: Date()))
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -67,13 +69,16 @@ public final class AgentsWidget: MTatsWidget {
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
-    static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], now: Date = Date()) -> Reading {
+    static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
+                        now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
         if totals.live > 0 {
-            var text = "\(totals.live) agent" + (totals.live == 1 ? "" : "s")
-            if case .at(let percent, _) = weekly { text += String(format: " · Claude week %.0f%%", percent) }
+            // Three bare numbers: agents, the week used, today's token score. The panel has the words.
+            var text = "\(totals.live)"
+            if case .at(let percent, _) = weekly { text += String(format: " · %.0f%%", percent) }
+            if let score { text += " · " + TokenScore.short(score) }
             lines = [Line(text, icon: totals.waiting > 0 ? "exclamationmark.circle.fill" : nil)]
         }
         // With more than one tool the head says how many of each.
@@ -108,10 +113,23 @@ public final class AgentsWidget: MTatsWidget {
         case .notSetUp: rows.append(Row("", "Weekly limit: not set up. It needs the mtats status line helper in Claude Code."))
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
-            rows.append(Row("Claude week", String(format: "%.0f%%", percent), fraction: percent / 100))
+            var used = String(format: "%.0f%%", percent)
+            // The host draws a tick on the bar where these words say (PanelLayout.mark).
+            if let mark = onTrack(resets, now: now) { used += String(format: ", on track %.0f%%", mark * 100) }
+            rows.append(Row("Claude week", used, fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
         }
+        if let score {
+            rows.append(Row("Token score", TokenScore.full(score)))
+            rows.append(Row("", "Today's tokens written by Claude, counting less where re-reading is most of the spend."))
+        }
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
+    }
+
+    /// The share of the week gone by, which is the use at a steady pace; nil once the reset is past.
+    static func onTrack(_ resets: Date, now: Date) -> Double? {
+        let week = 7 * 86400.0, left = resets.timeIntervalSince(now)
+        return left > 0 ? min(max((week - left) / week, 0), 1) : nil
     }
 
     /// Time since the start, in one unit.
