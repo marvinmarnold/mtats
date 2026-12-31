@@ -24,11 +24,11 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
 }
 
 public enum ClaudeAgents {
-    /// `claude` is started when its list may have changed, and after five minutes anyway.
+    /// `claude` is started when its list may have changed, and after a minute anyway.
     struct Gate {
         var seen: [String] = [], at = Date.distantPast
         mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
-            let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 299.5
+            let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 59.5
             if passes { (seen, at) = (stamp, now) }
             return passes
         }
