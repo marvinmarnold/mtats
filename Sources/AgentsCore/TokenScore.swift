@@ -35,7 +35,7 @@ public enum TokenScore {
         // Unchanged and read to the end, or to a line still being written.
         if size != cache.size || changed != cache.changed || cache.more, let handle = try? FileHandle(forReadingFrom: url) {
             cache.opened += 1
-            (cache.size, cache.changed) = (size, changed)
+            (cache.size, cache.changed, cache.more) = (size, changed, false)
             if (try? handle.seek(toOffset: UInt64(cache.offset))) != nil, let data = try? handle.read(upToCount: readCap) {
                 cache.more = data.count == readCap
                 if let end = data.lastIndex(of: UInt8(ascii: "\n")) {
