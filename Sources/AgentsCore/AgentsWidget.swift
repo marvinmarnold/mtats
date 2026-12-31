@@ -113,7 +113,10 @@ public final class AgentsWidget: MTatsWidget {
         case .notSetUp: rows.append(Row("", "Weekly limit: not set up. It needs the mtats status line helper in Claude Code."))
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
-            rows.append(Row("Claude week", String(format: "%.0f%%", percent), fraction: percent / 100))
+            var used = String(format: "%.0f%%", percent)
+            // The host draws a tick on the bar where these words say (PanelLayout.mark).
+            if let mark = onTrack(resets, now: now) { used += String(format: ", on track %.0f%%", mark * 100) }
+            rows.append(Row("Claude week", used, fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
         }
         if let score {
@@ -121,6 +124,12 @@ public final class AgentsWidget: MTatsWidget {
             rows.append(Row("", "Today's tokens written by Claude, counting less where re-reading is most of the spend."))
         }
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
+    }
+
+    /// The share of the week gone by, which is the use at a steady pace; nil once the reset is past.
+    static func onTrack(_ resets: Date, now: Date) -> Double? {
+        let week = 7 * 86400.0, left = resets.timeIntervalSince(now)
+        return left > 0 ? min(max((week - left) / week, 0), 1) : nil
     }
 
     /// Time since the start, in one unit.

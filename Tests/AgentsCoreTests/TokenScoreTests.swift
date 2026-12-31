@@ -74,6 +74,15 @@ final class TokenScoreTests: XCTestCase {
         XCTAssertEqual(TokenScore.full(1_206_469), "1,206,469")
     }
 
+    func testTheOnTrackFigure() {
+        let now = Date(timeIntervalSince1970: 1_000_000), week = 7 * 86400.0
+        XCTAssertEqual(AgentsWidget.onTrack(now.addingTimeInterval(week * 3 / 4), now: now), 0.25)
+        XCTAssertEqual(AgentsWidget.onTrack(now.addingTimeInterval(2 * week), now: now), 0)
+        XCTAssertNil(AgentsWidget.onTrack(now, now: now))
+        let reading = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 9, resets: now.addingTimeInterval(week * 0.97)), now: now)
+        XCTAssertTrue(reading.rows.contains(Row("Claude week", "9%, on track 3%", fraction: 0.09)))
+    }
+
     func testTheBarAndThePanel() {
         let agent = AgentEntry(id: "a", name: "n", state: .working)
         let reading = AgentsWidget.reading(AgentSummary(agents: [agent]), weekly: .at(percent: 9, resets: Date()), score: 1_206_469)

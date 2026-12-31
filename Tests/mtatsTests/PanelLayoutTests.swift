@@ -52,6 +52,11 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertEqual(ids([one, agent]).last, ids([Row("new", "3%"), one, agent]).last)
     }
 
+    func test_theTick_isReadFromTheValue() {
+        XCTAssertEqual(PanelLayout.mark("9%, on track 3%"), 0.03)
+        for value in ["9%", "on track", "9%, on track x%", "9%, on track 300%"] { XCTAssertNil(PanelLayout.mark(value), value) }
+    }
+
     func test_folding_isRemembered() {
         let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), selection = PanelSelection()
         selection.save = { settings.foldedSections = $0 }
