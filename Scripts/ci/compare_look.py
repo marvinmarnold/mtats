@@ -98,7 +98,7 @@ def readings(found):
                 continue
             apps = False
         elif word and "v=" in line:
-            line, word = line[:line.index("v=")] + "v=<word>", False
+            line, word = re.sub(r"\bv=.*?(?= d=| state=\d| disabled$|$)", "v=<word>", line, count=1), False
         out.append(line)
         if any(h in line for h in APP_HEADINGS):
             out.append("<app rows>")
@@ -138,7 +138,7 @@ def announced(path):
     for line in open(path) if path and os.path.exists(path) else []:
         step = line.split("#", 1)[0].strip()
         if step:
-            if "#" not in line:
+            if not line.partition("#")[2].strip():
                 sys.exit("compare_look: no reason after # for %s" % step)
             out.add(line.strip())
     return out

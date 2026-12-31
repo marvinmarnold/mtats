@@ -48,8 +48,7 @@ ready() {
   cp "$T/ax.json" "$OUT/steps/$1.ax"
   failed "$1" "$why"; return 1
 }
-# items_step <id>: the menu bar items by name, left to right, and the number the app lists; where they are goes to
-# $T/items.tsv.
+# items_step <id>: the menu bar items by name, left to right, and the number the app lists; also in $T/items.tsv.
 items_step() {
   ax
   "$T/menubar" windows >"$T/windows.json"
@@ -65,10 +64,12 @@ items_step() {
     fi
   else failed "$1" "no menu bar item is on screen"; fi
 }
-# press_item <line of items.tsv>
+# press_item <name>: a click on the item where it is now; an item may have moved since the last look.
 press_item() {
   local x y w h
-  IFS=$'\t' read -r _ x y w h <<<"$1"
+  "$T/menubar" windows >"$T/windows.json"
+  IFS=$'\t' read -r _ x y w h < <($PY "$HERE/compare_look.py" items "$T/windows.json" | awk -F'\t' -v n="$1" '$1 == n') ||
+    { say "no item $1 to click"; return 0; }
   click "$(bc <<<"$x + $w / 2")" "$(bc <<<"$y + $h / 2")"
 }
 # find_click <text>: a click on the first element of the last snapshot that reads <text>.
@@ -119,13 +120,12 @@ start items
 items_step items
 cp "$T/items.tsv" "$T/first.tsv"
 
-while IFS= read -r -u 3 line; do
-  item=${line%%$'\t'*}
-  press_item "$line"
+while IFS=$'\t' read -r -u 3 item _; do
+  press_item "$item"
   ready "panel-$item" panel || true
   away
   if closed; then echo "nothing open" >"$OUT/steps/away-$item.note"; else failed "away-$item" "a click away left: $(cat "$T/why")"; fi
-  press_item "$line"; sleep 1; ax
+  press_item "$item"; sleep 1; ax
   if $PY "$HERE/compare_look.py" ready panel "$T/ax.json" "$T/ax.json" 2>&1 | grep -q '^no panel'; then
     failed "escape-$item" "no panel to close with Escape"
   else
@@ -137,14 +137,14 @@ while IFS= read -r -u 3 line; do
 done 3<"$T/first.tsv"
 
 # Settings, by the footer of a panel. It is one page: it has no tabs.
-press_item "$(head -1 "$T/first.tsv")"; sleep 1; ax
+press_item "$(head -1 "$T/first.tsv" | cut -f1)"; sleep 1; ax
 find_click "Settings…" || say "no Settings… in a panel"
 if ready settings settings; then
   on disk-on Disk
   on battery-on Battery
   pick graph-on Graph Text
   pick compact-on "One item for all"
-  press_item "$(head -1 "$T/items.tsv")"
+  press_item "$(head -1 "$T/items.tsv" | cut -f1)"
   ready panel-compact panel || true
   away
   pick compact-off "One item for each"
