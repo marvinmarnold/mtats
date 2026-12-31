@@ -64,7 +64,8 @@ export type Process = Facts & {
   short: string
 }
 export type Processes = Map<number, Process>
-export type Known = Map<number, Facts & { short: string }>
+/** `age` is that of the last look: a process younger than that under the same number is another one. */
+export type Known = Map<number, Facts & { short: string; age: number }>
 
 const factsOf = (words: string[], line: string): Facts => {
   const program = words[0]!.slice(words[0]!.lastIndexOf('/') + 1).replace(/^-/, '')
@@ -97,7 +98,9 @@ export const processesOf = (text: string, known?: Known): Processes => {
     if (![seconds, age, Number(pid), Number(parent)].every(Number.isFinite)) continue
     const short = words.join(' ')
     const was = known?.get(Number(pid))
-    let facts: Facts | undefined = was?.short === short ? was : undefined
+    const isSame = was?.short === short && age >= was.age
+    if (was) isSame ? (was.age = age) : known!.delete(Number(pid))
+    let facts: Facts | undefined = isSame ? was : undefined
     // More than one word can be a command line, and then each row is its own.
     facts ??= words.length > 1 ? factsOf(words, row) : named.get(short)
     if (!facts) named.set(short, (facts = factsOf(words, row)))
@@ -142,8 +145,12 @@ export const learn = (text: string, all: Processes, known: Known) => {
   for (const row of text.split('\n')) {
     const [pid, ...words] = row.trim().split(/\s+/)
     const p = all.get(Number(pid))
-    if (p && words.length) known.set(Number(pid), { ...factsOf(words, row), short: p.short })
+    if (p && words.length) known.set(Number(pid), { ...factsOf(words, row), short: p.short, age: p.age })
   }
+}
+
+/** Forgets the processes that are gone. */
+export const forget = (all: Processes, known: Known) => {
   for (const pid of known.keys()) if (!all.has(pid)) known.delete(pid)
 }
 

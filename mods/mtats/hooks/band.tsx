@@ -7,7 +7,7 @@ import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import type { Helper, Moving, Note, Session, Snap } from '../types'
 import { grouped, scoreOf, type Score } from './score'
-import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
+import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
@@ -248,6 +248,13 @@ async function listing($: EngineInterface, folder: string): Promise<Map<string, 
   }
 }
 
+// What was read from files that are gone is let go.
+const prune = (folder: string, files: Map<string, string>) => {
+  for (const path of cache.keys()) {
+    if (path.startsWith(`${folder}/`) && !files.has(path.slice(folder.length + 1))) cache.delete(path)
+  }
+}
+
 // The same mark for one file; '' where there is none, undefined where that could not be told.
 async function mark($: EngineInterface, path: string): Promise<string | undefined> {
   try {
@@ -291,6 +298,7 @@ async function readOthers($: EngineInterface) {
   const folder = `${agentsFolder()}/live`
   const files = await listing($, folder)
   if (!files) return
+  prune(folder, files)
   const id = await $.session.id()
   const found: Record<string, Beat | null> = {}
   for (const a of listed_) {
@@ -304,9 +312,12 @@ async function readOthers($: EngineInterface) {
 // Claude Code's own file on each session changes at a turn's start and end: the slow tick is often enough.
 async function readStates($: EngineInterface) {
   // With the list closed only the header's counts need them: a session can go only where a note says so.
-  const notes: any = isListOpen ? undefined : (noteFile as any)?.sessions ?? {}
+  // Held from here on: the list may open while the files are read.
+  const isFull = isListOpen
+  const notes: any = isFull ? undefined : (noteFile as any)?.sessions ?? {}
   const folder = `${house}/.claude/sessions`
   const files = await listing($, folder)
+  if (files) prune(folder, files)
   const said: typeof states = {}
   const id = await $.session.id()
   for (const a of listed_) {
@@ -317,7 +328,7 @@ async function readStates($: EngineInterface) {
     if (own?.sessionId === a.id) said[a.id] = { status: String(own.status), since: Number(own.statusUpdatedAt) / 1000 || 0 }
   }
   states = said
-  hasAllStates = isListOpen
+  hasAllStates = isFull
 }
 
 // One `ps` for all of them. A percent needs two readings, so the first says nothing.
@@ -327,6 +338,7 @@ async function sample($: EngineInterface, now: number) {
     const { exitCode, stdout } = await $.process.run(['/bin/ps', '-axo', 'pid=,ppid=,etime=,time=,ucomm='])
     if (exitCode !== 0) return
     let all = processesOf(stdout, known)
+    forget(all, known)
     const before = processes && now - processes.at < 20_000 ? processes : undefined
     const alive = listed_.filter(a => a.live && a.pid)
     const wanted = unread(all, alive.map(a => a.pid!), known)
@@ -558,6 +570,7 @@ export const register: Register = on => {
         cpu = {}
         commands = {}
         processes = undefined
+        known = new Map()
         lastBeat = now
         await readOthers($)
       }

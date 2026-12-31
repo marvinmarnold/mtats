@@ -712,3 +712,10 @@ test('command lines are asked for once, only for the commands of sessions, and a
   expect(asked).toEqual(['51,52'])
   expect(textOf(await ui.drawn())).toContain('waiting: gh pr checks')
 })
+
+test('a process number used again is read afresh', () => {
+  const known = new Map([[9, { name: 'gh', isShell: false, isCommand: false, isWaiter: true, short: 'gh', age: 500 }]])
+  expect(processesOf('9 1 10:00 0:00.10 gh', known).get(9)!.isWaiter).toBe(true)
+  expect(processesOf('9 1 00:05 0:00.10 gh', known).get(9)!.name).toBe('gh')
+  expect(known.has(9)).toBe(false)
+})
