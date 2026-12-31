@@ -39,7 +39,7 @@ final class DailySummaryTests: XCTestCase {
                       line("opus", "claude-opus-1", i: 1000), line("unknown", "other", i: 1000)])
         let shares = Dictionary(uniqueKeysWithValues: check(date(10, 8)).map { ($0.name, $0.share) })
         let unit = shares["in"]!
-        for (name, times) in [("out", 5.0), ("write", 1.25), ("hour", 2), ("read", 0.1), ("opus", 2), ("unknown", 1)] {
+        for (name, times) in [("out", 5.0), ("write", 1.25), ("hour", 2), ("read", 0.05), ("opus", 2), ("unknown", 1)] {
             XCTAssertEqual(shares[name]! / unit, times, accuracy: 1e-9, name)
         }
     }

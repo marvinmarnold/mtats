@@ -16,12 +16,12 @@ public struct DailySummary {
     static let sentKey = "agentsDailySummarySent"
     static let hour = 9, keptDays = 8
 
-    /// The weight of one input token by model family, against the others. A model that is none of these counts as
-    /// the middle one.
-    static let models: [(family: String, factor: Double)] = [("haiku", 0.1), ("sonnet", 2), ("opus", 4), ("fable", 8)]
-    static let middleFactor = 2.0
+    /// The weight of one input token by model family, against the others, and of a token read from the cache against
+    /// an input token. A model that is none of these counts as the middle one.
+    static let models: [(family: String, factor: Double, read: Double)] =
+        [("haiku", 0.1, 0.1), ("sonnet", 2, 0.05), ("opus", 4, 0.05), ("fable", 8, 0.025)]
     /// What each kind of token weighs against an input token.
-    static let output = 5.0, write = 1.25, writeHour = 2.0, read = 0.1
+    static let output = 5.0, write = 1.25, writeHour = 2.0
 
     private var day = ""
     private var projects: [Project] = []
@@ -62,11 +62,11 @@ public struct DailySummary {
             guard let t = try? JSONDecoder().decode(Turn.self, from: Data(line)),
                   [t.i, t.o, t.w, t.r, t.h ?? 0].allSatisfy({ (0...1_000_000_000_000).contains($0) }) else { continue }
             let hour = min(t.h ?? 0, t.w)
-            let factor = models.first { t.m.contains($0.family) }?.factor ?? middleFactor
-            var weight = Double(t.i) + Double(t.o) * output + Double(t.r) * read
+            let model = models.first { t.m.contains($0.family) } ?? models[1]
+            var weight = Double(t.i) + Double(t.o) * output + Double(t.r) * model.read
             weight += Double(t.w - hour) * write + Double(hour) * writeHour
             let old = sums[t.p] ?? (0, 0)
-            sums[t.p] = (old.tokens + t.i + t.o + t.w + t.r, old.weight + weight * factor)
+            sums[t.p] = (old.tokens + t.i + t.o + t.w + t.r, old.weight + weight * model.factor)
         }
         let total = sums.values.reduce(0) { $0 + $1.weight }
         guard total > 0 else { return [] }
