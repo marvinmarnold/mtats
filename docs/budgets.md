@@ -6,7 +6,7 @@ CI ceiling: 5 interrupt wakeups a second. It is the ceiling at 1 s.
 
 CI ceiling at 2 s: 3 interrupt wakeups a second
 
-Both are the figures that were in force for the exit reading of phase 2, set on 2026-12-26 after the build that completes it was measured. The plan (`docs/plans/phase-2.md`) had asked for 1.3 times that reading, 4.12 and 2.89. But a pull request is judged by one recording, not by a median, and single recordings of that code, and of the pull request that brought it, read 2.71 to 4.03 at 1 s and 1.45 to 2.45 at 2 s on the two images: a ceiling of 4.12 would fail an unchanged app at random. The price: at 1 s a change that adds one wakeup a second, or nearly two on a quiet run, can pass unseen.
+Both are the figures that were in force for the exit reading of phase 2, set on 2026-12-26 after the build that completes it was measured. The plan (`docs/archive/phase-2.md`) had asked for 1.3 times that reading, 4.12 and 2.89. But a pull request is judged by one recording, not by a median, and single recordings of that code, and of the pull request that brought it, read 2.71 to 4.03 at 1 s and 1.45 to 2.45 at 2 s on the two images: a ceiling of 4.12 would fail an unchanged app at random. The price: at 1 s a change that adds one wakeup a second, or nearly two on a quiet run, can pass unseen.
 
 ## Rows
 
