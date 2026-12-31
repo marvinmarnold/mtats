@@ -10,6 +10,7 @@ import type { Helper, Session, Snap } from '../types'
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
 const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
+const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
 
 const MODES: Record<string, string> = {
   default: 'manual mode', plan: 'plan mode', acceptEdits: 'accept edits',
@@ -22,7 +23,8 @@ const LABELS: Record<string, string> = {
   default: '⏸ manual mode on · ', plan: '⏸ plan mode on · ', acceptEdits: '⏵⏵ accept edits on · ',
   bypassPermissions: '⏵⏵ bypass permissions on · ', auto: '⏵⏵ auto mode on · ', dontAsk: "⏵⏵ don't ask on · ",
 }
-const WORDS = ['needs you', 'working', 'running', 'idle']
+// Only for a list from an older helper, which carries no words.
+const WORDS = ['needs you', 'working', 'running', 'at its prompt']
 const TOOLS: Record<string, string> = { codex: 'Codex', antigravity: 'Antigravity' }
 const MAX_HELPERS = 5
 
@@ -65,7 +67,7 @@ const kindName = (type: string, own: Record<string, string>) => {
 
 const age = (ms: number) => {
   const m = Math.floor(ms / 60000)
-  if (m < 60) return Math.max(m, 0) + 'm'
+  if (m < 60) return Math.max(m, 1) + 'm'
   return m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd'
 }
 const count = (n: number) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n > 0 ? String(n) : '-')
@@ -118,7 +120,12 @@ const APPEND = 'umask 077; mkdir -p "$1" && cat >> "$1/$2"'
 
 const two = (n: number) => String(n).padStart(2, '0')
 
-const order = (s: Session) => (s.live ? s.state : 9)
+// The helper decides the group, the order and the words of each session; here they are only printed.
+const groupOf = (a: Session) => a.group ?? (a.live ? Math.min(a.state, 2) : 3)
+const saysOf = (a: Session, now: number) => {
+  const says = a.says ?? (a.live ? WORDS[a.state] ?? '-' : 'stopped')
+  return a.replied ? `${says} ${age(now - a.replied * 1000)} ago` : says
+}
 
 export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
@@ -153,7 +160,9 @@ export const register: Register = on => {
         config = JSON.parse(await $.fs.read(`${home}/.config/mtats/agent.json`))
       } catch {}
       const helpers: Helper[] = (await $.agent.list())
-        .filter((a: AgentInfo) => ['pending', 'running', 'waiting'].includes(a.status))
+        // One that ended its turn can still read as waiting, for as long as something of its own holds it.
+        .filter((a: AgentInfo) => ['pending', 'running', 'waiting'].includes(a.status)
+          && !['completed', 'failed', 'killed', 'paused'].includes(a.taskStatus))
         .map((a: AgentInfo) => ({
           id: a.id,
           name: (a.description || a.name || a.type).replace(/\s+/g, ' '),
@@ -214,34 +223,40 @@ export const register: Register = on => {
     if (e.surface !== 'terminal') return next(e)
     const s = await read($, snap)
     const open = await read($, isOpen)
+    const quietOpen = await read($, isQuietOpen)
     const { Box, Button, Text } = $.ui.resolve(e)
     const width = (e.viewport?.columns ?? 80) - 4
     const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
     const covered = (LABELS[mode] ?? '').length
 
-    const others = (s.sessions ?? []).filter(a => a.id !== s.id).sort((a, b) => order(a) - order(b))
-    const live = others.filter(a => a.live)
+    const others = (s.sessions ?? []).filter(a => a.id !== s.id)
+    const live = others.filter(a => groupOf(a) < 3)
+    const active = live.filter(a => groupOf(a) < 2)
+    const quiet = live.length - active.length
     const stopped = others.length - live.length
-    const waiting = live.filter(a => a.state === 0)
+    const waiting = active.filter(a => groupOf(a) === 0)
     const since = (a: Session) => (a.started ? age(s.now - a.started * 1000) : '-')
+    // Claude Code gives the lines under the prompt less than half the window and cuts the rest without a word.
+    const room = Math.max(1, Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - Math.min(s.helpers.length, MAX_HELPERS + 1))
+    const all = quietOpen ? live : active
+    const fold = quiet > 0 ? 1 : 0
+    const listed = all.length + fold + (stopped ? 1 : 0) <= room ? all : all.slice(0, Math.max(1 - fold, room - 1 - fold))
+    // Both lists share the first columns, wide enough together to clear what Claude Code draws at the left.
+    const stateWidth = Math.min(26, Math.max(9, ...listed.map(a => saysOf(a, s.now).length)))
 
     const shown = s.helpers.slice(0, MAX_HELPERS)
-    // Both lists share the first columns, wide enough together to clear what Claude Code draws at the left.
     const lead = (state: string[], time: string[], model: string[]): Column[] => [
-      { cells: state.map(x => x.padEnd(9)) }, { cells: time.map(x => x.padStart(3)) }, { cells: model.map(x => cut(x, 10).padEnd(10)) }]
+      { cells: state.map(x => cut(x, stateWidth).padEnd(stateWidth)) }, { cells: time.map(x => x.padStart(3)) }, { cells: model.map(x => cut(x, 10).padEnd(10)) }]
     const helperRows = table([
       ...lead(shown.map(() => 'working'), shown.map(a => age(s.now - a.startTime)), shown.map(a => a.model)),
       { name: true, cells: shown.map(a => a.name) },
       { drop: 2, cells: shown.map(a => a.kind) },
       { drop: 3, cells: shown.map(a => count(a.tokens)) },
     ], width - 3)
-    // Claude Code gives the lines under the prompt less than half the window and cuts the rest without a word.
-    const room = Math.max(1, Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - Math.min(s.helpers.length, MAX_HELPERS + 1))
-    const listed = live.length + (stopped ? 1 : 0) <= room ? live : live.slice(0, Math.max(1, room - 1))
-    const unlisted = [live.length > listed.length && `${live.length - listed.length} more`, stopped > 0 && `${stopped} stopped`]
+    const unlisted = [all.length > listed.length && `${all.length - listed.length} more`, stopped > 0 && `${stopped} stopped`]
       .filter(Boolean).join(', ')
     const otherRows = table([
-      ...lead(listed.map(a => WORDS[a.state] ?? '-'), listed.map(since),
+      ...lead(listed.map(a => saysOf(a, s.now)), listed.map(since),
         listed.map(a => a.model ?? TOOLS[a.tool] ?? '-')),
       { name: true, cells: listed.map(a => a.name) },
       { drop: 3, cells: listed.map(a => count(a.tokens ?? 0)) },
@@ -252,16 +267,36 @@ export const register: Register = on => {
     const session = ['This session', name && cut(name, 40),
       helperCount > 0 && `${helperCount} helper${helperCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
     const first = waiting[0]
-    const summary = `Other sessions · ${live.length}`
+    const summary = 'Other sessions'
+    const counts = [active.length > waiting.length && `${active.length - waiting.length} working`, quiet > 0 && `${quiet} quiet`]
+      .filter(Boolean).join(' · ') || (first ? '' : '0')
     let need = first ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
-    if (first && !open) need += `: ${cut(first.name, Math.max(8, width - summary.length - need.length - 20))}, ${since(first)}`
+    if (first && !open) need += `: ${cut(first.name, Math.max(8, width - summary.length - need.length - counts.length - 20))}, ${since(first)}`
+    const tail = [need, counts].filter(Boolean).join(' · ')
     // The app brings the terminal tab of that session to the front.
     const jump = async (a: Session) => {
       const { exitCode } = await $.process.run(['/usr/bin/open', a.link ?? 'mtats://agent/' + a.id])
       if (exitCode !== 0) await $.ui.toast('mtats is not running, so it cannot open that session.')
     }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
-      a.state > 1 ? { dim: true } : a.state === 0 ? { color: 'warning', bold: true } : { color: 'success' }
+      groupOf(a) > 1 ? { dim: true } : groupOf(a) === 0 ? { color: 'warning', bold: true } : { color: 'success' }
+
+    const otherRow = (a: Session, i: number) => {
+      const [word, time, model, name, ...rest] = otherRows[i]!
+      const style = wordStyle(a)
+      const row = (
+        <Text wrap="truncate">
+          <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text><Text dimColor>{time}{model}</Text>
+          {name}<Text dimColor>{rest.join('')}</Text>
+        </Text>
+      )
+      return (
+        <Box paddingLeft={2} key={a.id}>
+          <Button key={'open-' + a.id} plain label={a.name} onPress={() => jump(a)}>{row}</Button>
+        </Box>
+      )
+    }
+    const busy = listed.filter(a => groupOf(a) < 2).length
 
     return (
       <Box flexDirection="column" marginLeft={-covered}>
@@ -279,25 +314,17 @@ export const register: Register = on => {
         {s.helpers.length > MAX_HELPERS && <Text dimColor>{`  and ${s.helpers.length - MAX_HELPERS} more`}</Text>}
         {others.length > 0 && (
           <Box gap={2}>
-            <Text wrap="truncate">{summary}{need ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{' '.repeat(Math.max(0, covered - summary.length - (need ? need.length + 3 : 0)))}</Text>
+            <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}{' '.repeat(Math.max(0, covered - summary.length - (tail ? tail.length + 3 : 0)))}</Text>
             <Button key="others" label={open ? 'Hide' : 'Show'} onPress={() => update($, isOpen, v => !v)} />
           </Box>
         )}
-        {open && listed.map((a, i) => {
-          const [word, time, model, name, ...rest] = otherRows[i]!
-          const style = wordStyle(a)
-          const row = (
-            <Text wrap="truncate">
-              <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text><Text dimColor>{time}{model}</Text>
-              {name}<Text dimColor>{rest.join('')}</Text>
-            </Text>
-          )
-          return (
-            <Box paddingLeft={2} key={a.id}>
-              <Button key={'open-' + a.id} plain label={a.name} onPress={() => jump(a)}>{row}</Button>
-            </Box>
-          )
-        })}
+        {open && listed.slice(0, busy).map(otherRow)}
+        {open && quiet > 0 && (
+          <Box paddingLeft={2}>
+            <Button key="quiet" plain label={`${quiet} quiet`} onPress={() => update($, isQuietOpen, v => !v)} />
+          </Box>
+        )}
+        {open && listed.slice(busy).map((a, i) => otherRow(a, busy + i))}
         {open && unlisted !== '' && <Text dimColor>{'  and ' + unlisted}</Text>}
       </Box>
     )

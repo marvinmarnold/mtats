@@ -1,5 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import SCENE from './fixtures/agents.cache'
+
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
   plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
   viewport: { columns, rows: 40, isFullscreen: true },
@@ -19,7 +21,7 @@ const CACHE = JSON.stringify({ agents: [
   { id: 'd', name: 'old job', tool: 'claude', state: 3, live: false },
 ] })
 
-function engine(on: any, helpers: number, cache: string | null) {
+function engine(on: any, helpers: number, cache: string | null, list?: object[]) {
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, { HOME: '/h' })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -31,7 +33,7 @@ function engine(on: any, helpers: number, cache: string | null) {
     return { value: '' }
   })
   on('agent.list', () => ({
-    value: Array.from({ length: helpers }, (_, i) => ({
+    value: list ?? Array.from({ length: helpers }, (_, i) => ({
       id: 'h' + i, description: 'Helper number ' + i, type: 'general-purpose', status: 'running',
       model: 'claude-haiku-5-5', startTime: NOW - 120_000, tokenCount: 61_000,
     })),
@@ -49,6 +51,11 @@ function engine(on: any, helpers: number, cache: string | null) {
 
 const start = ($: any) => $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 const words = async (ui: any) => JSON.stringify(await ui.drawn())
+// What stands on screen, without the colours.
+const textOf = (node: any): string =>
+  typeof node === 'string' || typeof node === 'number' ? String(node)
+    : Array.isArray(node) ? node.map(textOf).join('')
+      : node ? textOf(node.children ?? node.props?.children ?? '') + (node.props?.label ?? '') : ''
 
 for (const width of [60, 100, 200]) {
   test(`draws at ${width} columns`, async ($, on) => {
@@ -58,10 +65,11 @@ for (const width of [60, 100, 200]) {
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
     expect(seen).toContain('This session · This work · 3 helpers')
-    expect(seen).toContain('Other sessions · 2')
-    expect(seen).toContain('1 needs you')
+    expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you')
+    expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
+    await ui.press({ key: 'quiet' })
     const open = await words(ui)
     expect(open).toContain('and 1 stopped')
     expect(open).toContain('Codex')
@@ -130,6 +138,8 @@ test('background shells are counted, and /mtats opens and closes the list', asyn
   expect(await words(await $.ui.mount(line(STATUS)))).toContain('2 background tasks')
   expect((await words(ui)).includes('shop-api')).toBe(false)
   await $.command.run({ command: 'mtats', args: '' })
+  expect((await words(ui)).includes('shop-api')).toBe(false)
+  await ui.press({ key: 'quiet' })
   expect(await words(ui)).toContain('shop-api')
   await $.command.run({ command: 'mtats', args: '' })
   expect((await words(ui)).includes('shop-api')).toBe(false)
@@ -189,4 +199,36 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   expect(sent).toContain('cat >>')
   const line = JSON.parse(runs[1].init.stdin)
   expect(line).toEqual({ t: NOW / 1000, s: 'me', p: 'website', m: 'claude-sonnet-5-6', i: 1, o: 2, w: 3, h: 2, r: 4 })
+})
+
+test('the same cache as the panel: its groups, order and words, and the counts agree', async ($, on) => {
+  engine(on, 0, JSON.stringify(SCENE))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you: tide, 6m · 1 working · 2 quiet')
+  // With this session, which is at work, these are the panel's 1 needs you, 2 working and 2 quiet.
+  const others = SCENE.agents.filter(a => a.id !== 'me')
+  expect([0, 1, 2, 3].map(g => others.filter(a => a.group === g).length)).toEqual([1, 1, 2, 1])
+  await ui.press({ key: 'others' })
+  const shut = textOf(await ui.drawn())
+  expect(shut).toContain('needs you: input needed')
+  expect(shut.indexOf('tide') < shut.indexOf('moth')).toBe(true)
+  expect(shut.includes('fern')).toBe(false)
+  await ui.press({ key: 'quiet' })
+  const all = textOf(await ui.drawn())
+  expect(all).toContain('replied 12m ago')
+  expect(all.indexOf('moth') < all.indexOf('fern') && all.indexOf('fern') < all.indexOf('kite')).toBe(true)
+  expect(all).toContain('and 1 stopped')
+  expect(all.includes('idle')).toBe(false)
+})
+
+test('only helpers that work or wait for something now are listed', async ($, on) => {
+  engine(on, 0, null, [['running', 'running', 'At work'], ['waiting', 'running', 'On a plan'], ['waiting', 'completed', 'Long done'],
+    ['idle', 'running', 'Between turns'], ['completed', 'completed', 'Ended']].map(([status, taskStatus, description], i) => (
+    { id: 'h' + i, description, type: 'general-purpose', status, taskStatus, startTime: NOW - 60_000, tokenCount: 0 })))
+  await start($)
+  const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
+  expect(seen).toContain('2 helpers')
+  expect(seen).toContain('On a plan')
+  expect(seen.includes('Long done')).toBe(false)
 })

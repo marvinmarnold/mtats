@@ -6,4 +6,8 @@ cd "$(dirname "$0")/../.."
 if grep -rnE 'session\.(messages|append)|transcript|\$\.http' mods --exclude-dir=types; then
   echo "  mods must not read a transcript or make a request" >&2; exit 1
 fi
+# The mod's test draws the very cache the app's tests encode.
+if [[ -f Tests/Fixtures/agents.cache.json ]]; then
+  sed '1s/^export default //' mods/mtats/fixtures/agents.cache.ts | cmp - Tests/Fixtures/agents.cache.json >&2 || { echo "  copy Tests/Fixtures/agents.cache.json into the mod" >&2; exit 1; }
+fi
 grep -q 'register' mods/mtats/hooks/band.tsx || { echo "  mods/mtats/hooks/band.tsx is missing" >&2; exit 1; }

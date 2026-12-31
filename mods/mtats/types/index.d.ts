@@ -11,6 +11,11 @@ export type Session = {
   tokens?: number
   /** Signed, so that the app opens it without asking. */
   link?: string
+  /** What both lists print, from the helper: needs you, working, quiet or stopped (0 to 3) and the words. */
+  group?: number
+  says?: string
+  /** When a session at its prompt last replied, in seconds since 1970. */
+  replied?: number
 }
 
 export type Snap = {
@@ -26,6 +31,6 @@ export type Snap = {
 
 declare module 'claude-code' {
   interface PluginState {
-    mtats: { snap: Snap; isOpen: boolean }
+    mtats: { snap: Snap; isOpen: boolean; isQuietOpen: boolean }
   }
 }
