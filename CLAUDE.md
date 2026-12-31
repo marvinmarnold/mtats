@@ -30,13 +30,14 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 **Public repo**
 - Nothing private in a commit, pull request, issue or CI log: no install counts, ad plans, spend or contact details. They live in the private marketing hub (see its `rules/MARKETING.md`).
 - Handoff files `docs/HANDOFF-*.md` are git-ignored; never commit one.
+- Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits stay as they are.
 - A Dependabot pull request is a notice, never merged: `git cherry-pick -n` its commit onto your own branch, commit, open your own pull request and close the bot's.
 
 **Not building**
 Sensor widgets or fan control. Alerts. Analytics or any identifier in the app. Reading tokens, cookies, the Keychain or transcripts. Detecting whether macOS hides the menu bar items (ADR-0007: the app asks the person). `MenuBarExtra`. An Xcode project. Swift 6 language mode before 1.0.
 
 ## Secrets
-1Password Agent vault:
+1Password Agent vault. Never print or commit a value.
 - "mtats Sparkle EdDSA private key" (document): signs the update feed.
 - "mtats notary key (App Store Connect .p8)" (document): notarisation. Its key id and issuer id are variables of the GitHub `release` environment.
 - Other release credentials, and where copies are kept: the project memory, not this repo.
