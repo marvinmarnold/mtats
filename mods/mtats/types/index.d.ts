@@ -9,6 +9,10 @@ export type Moving = {
   /** Percent of one core, the processes of a session together. */
   cpu: Record<string, number>
   shown: Record<string, number>
+  /** Claude Code's own word on each session, and since when in seconds. */
+  states: Record<string, { status: string; since: number }>
+  commands: Record<string, { kind: 'waiting' | 'stuck'; name: string; age: number }>
+  notes: Record<string, Note | null>
 }
 
 export type Helper = { id: string; name: string; kind: string; model: string; startTime: number; tokens: number }
@@ -23,6 +27,8 @@ export type Session = {
   model?: string
   tokens?: number
   pid?: number
+  /** Background work of its own still under way, as the list counts it. */
+  subtasks?: number
   /** Signed, so that the app opens it without asking. */
   link?: string
   /** What both lists print, from the helper: needs you, working, quiet or stopped (0 to 3) and the words. */

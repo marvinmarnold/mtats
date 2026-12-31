@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import { canClose, noteFor, topLine } from './hooks/band'
 import { pointsOf, scoreOf } from './hooks/score'
-import { beatOf, isMoving, percentOf, processesOf, toward } from './hooks/live'
+import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
   plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
@@ -30,6 +30,8 @@ type Days = Record<string, string>
 let own = ''
 // The live files of sessions, by id; a session on the old mod has none.
 let lives: Record<string, string> = {}
+// Claude Code's own file on each session, by pid.
+let files: Record<string, string> = {}
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
@@ -47,6 +49,8 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('session.id', () => ({ value: 'me' }))
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
+    const pid = /\.claude\/sessions\/(\d+)\.json$/.exec(e.path)?.[1]
+    if (pid) return { value: files[pid] ?? '' }
     const live = /agents\/live\/([\w-]+)$/.exec(e.path)?.[1]
     if (live) return lives[live] === undefined ? { deny: 'ENOENT' } : { value: lives[live] }
     if (cache && e.path.endsWith('agents.cache')) return { value: cache }
@@ -434,12 +438,20 @@ test('the live numbers: broken files count nothing, old movement is none, and th
 })
 
 test('the processor of a session is its process and all below it, between two readings', () => {
-  const before = processesOf('  10 1 0:01.00\n  11 10 0:02.00\n  99 1 0:50.00\nbad line\n')
-  const after = processesOf('  10 1 0:01.50\n  11 10 0:02.50\n  12 11 0:01.00\n  99 1 1:50.00\n')
+  const before = processesOf(ps([10, 1, 9, '0:01.00'], [11, 10, 9, '0:02.00'], [99, 1, 9, '0:50.00']) + 'bad line\n')
+  const after = processesOf(ps([10, 1, 9, '0:01.50'], [11, 10, 9, '0:02.50'], [12, 11, 1, '0:01.00'], [99, 1, 9, '1:50.00']))
   expect(percentOf(before, after, 10, 4000)).toBe(50)
   expect(percentOf(before, after, 77, 4000)).toBe(0)
-  expect(processesOf('5 1 1:02:03.00').get(5)!.seconds).toBe(3723)
+  const long = processesOf('5 1 2-01:00:00 1:02:03.00 x').get(5)!
+  expect([long.seconds, long.age]).toEqual([3723, 176_400])
 })
+
+// Rows as `ps -axwwo pid=,ppid=,etime=,time=,command=` prints them; age in seconds.
+const ps = (...rows: [number, number, number, string, string?][]) =>
+  rows.map(([pid, parent, age, time, command = 'claude']) =>
+    `${pid} ${parent} ${Math.floor(age / 3600)}:${two(Math.floor(age / 60) % 60)}:${two(age % 60)} ${time} ${command}`).join('\n') + '\n'
+// The shell Claude Code starts for a command.
+const SHELL = '/bin/zsh -c source /h/.claude/shell-snapshots/snapshot.sh && eval x'
 
 const session = (id: string, name: string, more: object = {}) =>
   ({ id, name, tool: 'claude', state: 1, group: 1, live: true, started: NOW / 1000 - 600, pid: 0, ...more })
@@ -453,7 +465,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   on('process.run', (_: any, e: any) => {
     const isPs = e.argv[0] === '/bin/ps'
     if (isPs) ticks += 1
-    return { value: { exitCode: 0, stderr: '', stdout: isPs ? `10 1 0:0${ticks}.00\n` : '' } }
+    return { value: { exitCode: 0, stderr: '', stdout: isPs ? ps([10, 1, 60, `0:0${ticks}.00`]) : '' } }
   })
   lives = {
     w: JSON.stringify({ out: 12_400, moved: NOW }),
@@ -468,10 +480,10 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   await ui.press({ key: 'others' })
   await clock.advance(5000)
   const seen = textOf(await ui.drawn())
-  expect(seen).toMatch(/working +● 12\.4k tok +10m +- +writer/)
-  expect(seen).toMatch(/working +● 300 tok +10m +- +helped/)
-  expect(seen).toMatch(/running +10m +- +runner +40% cpu/)
-  expect(seen).toMatch(/no tokens 2m +10m +- +quiet one/)
+  expect(seen).toMatch(/working +● 12\.4k tok +Keep open +10m +- +writer/)
+  expect(seen).toMatch(/working +● 300 tok +Keep open +10m +- +helped/)
+  expect(seen).toMatch(/running +Keep open +10m +- +runner +40% cpu/)
+  expect(seen).toMatch(/no tokens 2m +Keep open +10m +- +quiet one/)
   expect(seen).toContain('reload for live tokens')
   expect(seen).toContain('needs you: input needed')
   // The two greens take turns while something moves.
@@ -487,7 +499,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   let last = 12_400
   for (let i = 0; i < 16; i++) {
     await clock.advance(500)
-    const found = Number(/([\d.]+)k tok +10m +- +writer/.exec(textOf(await ui.drawn()))![1]) * 1000
+    const found = Number(/([\d.]+)k tok +Keep open +10m +- +writer/.exec(textOf(await ui.drawn()))![1]) * 1000
     expect(found >= last && found <= 20_000).toBe(true)
     last = found
   }
@@ -497,14 +509,14 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   const after = textOf(await ui.drawn())
   expect(after.includes('working')).toBe(false)
   expect(after.includes('●  ')).toBe(false)
-  expect(/tok +10m/.test(after)).toBe(false)
+  expect(/tok +Keep open/.test(after)).toBe(false)
 })
 
 test('narrow widths drop the points, then the processor, never the live number', async ($, on) => {
   const clock = engine(on, 0, JSON.stringify({ agents: [session('w', 'a session with a rather long name indeed', { pid: 10 })] }),
     undefined, undefined, { [dayName(NOW)]: turnLine('w', 48_200) })
   let ticks = 0
-  on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? `10 1 0:0${++ticks}.00\n` : '' } }))
+  on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? ps([10, 1, 60, `0:0${++ticks}.00`]) : '' } }))
   lives = { w: JSON.stringify({ out: 900, moved: NOW + 5000 }) }
   await start($)
   const seen = async (width: number) => {
@@ -518,7 +530,7 @@ test('narrow widths drop the points, then the processor, never the live number',
   await seen(160)
   expect(await seen(160)).toEqual([true, true, true])
   lives = { w: JSON.stringify({ out: 900, moved: NOW + 10_000 }) }
-  expect(await seen(84)).toEqual([true, true, false])
+  expect(await seen(94)).toEqual([true, true, false])
   lives = { w: JSON.stringify({ out: 900, moved: NOW + 12_000 }) }
   expect(await seen(70)).toEqual([true, false, false])
 })
@@ -556,4 +568,81 @@ test('a turn counts the tokens written in it and its helpers, and writes them fo
   await step('t2')
   await clock.advance(1000)
   expect(last().file.out).toBe(500)
+})
+
+test('a command is something to wait for, or probably stuck, and is named by its first words only', () => {
+  const one = (...rows: Parameters<typeof ps>) => commandOf(processesOf(ps([10, 1, 9000, '1:00.00'], ...rows)), 10)
+  // Ten minutes on, nothing used, nothing known to wait: stuck.
+  expect(one([11, 10, 82_800, '0:00.01', SHELL], [12, 11, 82_800, '0:00.01', '/bin/eza --token=hunter2'])).toEqual({ kind: 'stuck', name: 'eza', age: 82_800 })
+  expect(one([11, 10, 599, '0:00.01', SHELL], [12, 11, 599, '0:00.01', 'ls'])).toEqual({ kind: 'waiting', name: 'ls', age: 599 })
+  // A live waiter is never stuck, however long.
+  expect(one([11, 10, 7200, '0:00.01', SHELL], [12, 11, 7200, '0:00.60', '/bin/gh pr checks 85 --watch'], [13, 11, 7200, '0:00.00', 'tail -15']))
+    .toEqual({ kind: 'waiting', name: 'gh pr checks', age: 7200 })
+  for (const waiter of ['sleep 900', 'ssh host', 'curl -H Authorization:secret x', 'tail -f log', 'caffeinate -i -t 300'])
+    expect(one([11, 10, 7200, '0:00.01', SHELL], [12, 11, 7200, '0:00.00', waiter])!.kind).toBe('waiting')
+  expect(one([11, 10, 7200, '0:00.01', SHELL], [12, 11, 7200, '0:00.00', 'tail -15'])!.kind).toBe('stuck')
+  // One that used the processor is at work or was: not called stuck.
+  expect(one([11, 10, 7200, '0:00.01', SHELL], [12, 11, 7200, '0:09.00', 'node x'])!.kind).toBe('waiting')
+  // A newer command that lives outweighs an old one that does not.
+  expect(one([11, 10, 7200, '0:00.01', SHELL], [12, 11, 7200, '0:00.00', 'ls'], [13, 10, 30, '0:00.01', SHELL], [14, 13, 30, '0:00.00', 'npm run gate'])!.kind).toBe('waiting')
+  // A helper program Claude Code keeps is no command of the session's.
+  expect(one([11, 10, 7200, '0:00.01', 'caffeinate -i -t 300'], [12, 10, 7200, '0:00.01', 'node server.js'], [13, 10, 7200, '0:00.01', '/bin/sh -c npx something'])).toBe(undefined)
+  expect(one([11, 10, 7200, '0:00.01', SHELL], [12, 11, 7200, '0:00.00', '/x/python3 /x/y/heavy run job -- echo key=abc'])!.name).toBe('heavy run job')
+  expect(steady(3, 4)).toBe(3)
+  expect(steady(8, 11)).toBe(11)
+  expect(steady(1, 0)).toBe(0)
+})
+
+test('each row says whether its tab can be closed, and only a note for the last reply says safe', async ($, on) => {
+  const at = NOW / 1000
+  const idle = (id: string, name: string, pid: number, more: object = {}) =>
+    session(id, name, { group: 2, state: 3, says: 'replied', replied: at - 7200, pid, ...more })
+  const agents = [idle('done', 'finished', 1), idle('asks', 'open ask', 2), idle('old', 'stale note', 3),
+    session('hung', 'hung ls', { pid: 4 }), session('wait', 'waits on github', { pid: 5 }), session('cold', 'never judged', { group: 2, pid: 6, says: 'replied', replied: at - 7200 })]
+  const note = (state: string, words: string, since: number) => ({ state, words, since })
+  const clock = engine(on, 0, JSON.stringify({ agents }), undefined, { at, sessions: {
+    done: note('done', '', at - 7200), asks: note('open', 'your comments', at - 7200), old: note('done', '', at - 9000) } })
+  const status: Record<string, string> = { done: 'idle', asks: 'idle', old: 'idle', hung: 'shell', wait: 'shell', cold: 'idle' }
+  files = Object.fromEntries(agents.map(a => [String(a.pid), JSON.stringify({ sessionId: a.id, status: status[a.id], statusUpdatedAt: (at - 7200) * 1000 + 400 })]))
+  on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps'
+    ? ps([4, 1, 90_000, '0:01.00'], [41, 4, 82_800, '0:00.01', SHELL], [42, 41, 82_800, '0:00.00', 'ls'],
+      [5, 1, 9000, '0:01.00'], [51, 5, 1200, '0:00.01', SHELL], [52, 51, 1200, '0:00.40', 'gh pr checks 85 --watch']) : '' } }))
+  await start($)
+  const ui = await $.ui.mount(hint(200))
+  expect(textOf(await ui.drawn())).toContain('1 safe to close')
+  await ui.press({ key: 'others' })
+  await clock.advance(5000)
+  const seen = textOf(await ui.drawn())
+  expect(seen).toMatch(/replied 2h ago +Safe to close [^\n]*?finished/)
+  expect(seen).toMatch(/Can be closed +10m +- +open ask +still open: your comments/)
+  expect(seen).toMatch(/ls probably stuck 23h +Look before closing/)
+  expect(seen).toMatch(/waiting: gh pr checks +Keep open/)
+  expect(seen).toContain('1 safe to close')
+  // A note older than the last reply says nothing, so those two stay folded.
+  expect(seen).toContain('2 quiet')
+  expect(seen.includes('stale note')).toBe(false)
+  await ui.press({ key: 'quiet' })
+  const all = textOf(await ui.drawn())
+  expect(all).toMatch(/Look before closing [^\n]*?stale note/)
+  expect(all.split('Safe to close').length - 1).toBe(1)
+})
+
+test('with nothing moving, ps is asked every ten seconds and nothing is redrawn', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify({ agents: [session('q', 'quiet one', { pid: 10 })] }))
+  let asked = 0, writes = 0
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/ps') asked += 1
+    return { value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? ps([10, 1, 60, '0:01.00']) : '' } }
+  })
+  on('state.set', (_: any, e: any, next: any) => { writes += 1; return next(e) })
+  await start($)
+  const ui = await $.ui.mount(hint(200))
+  await ui.press({ key: 'others' })
+  await clock.advance(15_000)
+  asked = 0
+  writes = 0
+  await clock.advance(40_000)
+  expect(asked <= 5).toBe(true)
+  // At most the minute turning over.
+  expect(writes <= 3).toBe(true)
 })
