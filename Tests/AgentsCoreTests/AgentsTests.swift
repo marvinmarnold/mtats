@@ -114,8 +114,8 @@ final class AgentsTests: XCTestCase {
         XCTAssertFalse(passes("a", 30))
         XCTAssertTrue(passes("b", 60))
         XCTAssertTrue(passes("b", 90, anyway: true))
-        XCTAssertFalse(passes("b", 120))
-        XCTAssertTrue(passes("b", 150))
+        XCTAssertFalse(passes("b", 380))
+        XCTAssertTrue(passes("b", 390))
     }
 
     func testTheStampChangesWithASessionsFileAndAJobsState() throws {
