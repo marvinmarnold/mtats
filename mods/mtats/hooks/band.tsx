@@ -111,9 +111,36 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0): P
   })
 }
 
+// What each turn cost, for the app's daily summary: one line of JSON for each turn, helpers included, appended
+// to the day's file. Only counts, the model and the project's folder name; nothing of what was said.
+// One `>>` of one short line: sessions that write at the same moment do not overwrite each other.
+const APPEND = 'umask 077; mkdir -p "$1" && cat >> "$1/$2"'
+
+const two = (n: number) => String(n).padStart(2, '0')
+
 const order = (s: Session) => (s.live ? s.state : 9)
 
 export const register: Register = on => {
+  on('turn.complete', async ($, e, next) => {
+    const u = e.usage
+    if (u) {
+      try {
+        const at = await $.clock.now()
+        const d = new Date(at)
+        const folder = (await $.session.repo())?.root ?? (await $.session.root())
+        const line = JSON.stringify({
+          t: Math.floor(at / 1000), s: await $.session.id(), p: folder.replace(/\/+$/, '').split('/').pop(), m: u.model,
+          i: u.input_tokens, o: u.output_tokens, w: u.cache_creation_input_tokens, h: u.ephemeral_1h_input_tokens ?? 0,
+          r: u.cache_read_input_tokens,
+        })
+        const home = (await $.env.get('HOME')) ?? ''
+        await $.process.run(['/bin/sh', '-c', APPEND, 'sh', `${home}/Library/Application Support/mtats/agents`,
+          `usage-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.jsonl`], { stdin: line + '\n' })
+      } catch {} // a turn is never held up or lost over its count
+    }
+    return next(e)
+  })
+
   on('session.start', async ($, e, next) => {
     const tick = async () => {
       const home = (await $.env.get('HOME')) ?? ''

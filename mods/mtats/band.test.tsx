@@ -164,3 +164,29 @@ test('a short window lists what fits and counts the rest', async ($, on) => {
   expect(seen.includes('Session 4')).toBe(false)
   expect(seen).toContain('and 8 more')
 })
+
+test('each turn that reports its use adds one line, a helper\'s too, under the repository of a worktree', async ($, on) => {
+  engine(on, 0, null)
+  const runs: any[] = []
+  on('process.run', (_: any, e: any) => {
+    runs.push(e)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('session.repo', () => ({ value: { root: '/h/code/website', remote: null, isKnown: false } }))
+  on('session.root', () => ({ value: '/h/code/website/.claude/worktrees/fix' }))
+  on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
+  const usage = {
+    model: 'claude-sonnet-5-6', input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3,
+    cache_read_input_tokens: 4, ephemeral_5m_input_tokens: 1, ephemeral_1h_input_tokens: 2,
+  }
+  const turn = { answer: '', durationMs: 1, isAborted: false, reason: 'answer' as const }
+  await $.turn.complete({ ...turn, turnId: 'a', usage })
+  await $.turn.complete({ ...turn, turnId: 'b', agentId: 'h0', usage })
+  await $.turn.complete({ ...turn, turnId: 'c' })
+  expect(runs.length).toBe(2)
+  const sent = JSON.stringify(runs[1])
+  expect(sent).toContain('usage-1970-01-12.jsonl')
+  expect(sent).toContain('cat >>')
+  const line = JSON.parse(runs[1].init.stdin)
+  expect(line).toEqual({ t: NOW / 1000, s: 'me', p: 'website', m: 'claude-sonnet-5-6', i: 1, o: 2, w: 3, h: 2, r: 4 })
+})
