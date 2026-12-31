@@ -137,9 +137,12 @@ func claudeAnswer() -> Data {
 
 func refresh() {
     let now = Date()
-    cache.refresh(now: now) {
+    var unrun: Int?
+    cache.refresh(now: now, unrun: { unrun }) {
         let source = SystemProcesses()
-        return AgentList.make(listed: ClaudeAgents.parse(claudeAnswer()), table: source.table(), source: source,
+        let listed = ClaudeAgents.parse(claudeAnswer()), table = source.table()
+        unrun = AgentList.unrun(listed: listed, table: table)
+        return AgentList.make(listed: listed, table: table, source: source,
                               agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) })
     }
 }

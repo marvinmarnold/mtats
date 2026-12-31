@@ -86,7 +86,9 @@ public enum AgentList {
         for agent in listed ?? [] {
             let pid = agent.pid.flatMap { current[$0]?.uid == uid ? $0 : nil }
             let live = pid != nil
-            // Ids become path and command words. One with no process stays only while it waits for an answer.
+            // Ids become path and command words. One with no process stays only while it waits for an answer: `state`
+            // can say "working" long after the process is gone, so such a one is left out on purpose and only counted
+            // (`unrun`).
             guard let id = agent.sessionId ?? agent.id ?? pid.flatMap({ current[$0]?.key }), isPlainID(id),
                   live || agent.agentState == .needsYou else { continue }
             let given = String(cleanText(agent.name ?? "").prefix(80))
@@ -111,6 +113,13 @@ public enum AgentList {
             out[i].name += " (\(out[i].pid.map { "\($0)" } ?? String(out[i].id.prefix(4))))"
         }
         return sorted(out)
+    }
+
+    /// The background sessions `make` leaves out: no process of this user, and not waiting for an answer.
+    public static func unrun(listed: [ListedAgent]?, table: [ProcessRecord], uid: UInt32 = getuid()) -> Int {
+        let own = Set(table.filter { $0.uid == uid }.map(\.pid))
+        return (listed ?? []).filter { $0.kind == "background" && $0.agentState != .needsYou
+            && !($0.pid.map(own.contains) ?? false) }.count
     }
 }
 
