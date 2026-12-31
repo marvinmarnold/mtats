@@ -31,7 +31,7 @@ public final class StatusBarController {
             store.panel(isOpen: $0)
         })
         panel.onKey = { [unowned self] in key($0) }
-        panel.onPress = { [unowned self] in openAt($0) }
+        panel.onPress = { [unowned self] in openAt($0, $1) }
         selection.save = { [settings] in settings.foldedSections = $0 }
         return panel
     }()
@@ -127,9 +127,9 @@ public final class StatusBarController {
     // MARK: - What the panel and Settings show
 
     /// Before the panel of a pressed item is made: what is folded, and where it starts.
-    private func openAt(_ button: NSStatusBarButton) {
+    private func openAt(_ button: NSStatusBarButton, _ pressed: String?) {
         let name = items.first { $0.value.item.button === button }?.key
-        let opening = PanelLayout.opening(item: asked.first { $0.name == name }?.ids ?? [], all: shown.map(\.widget.id))
+        let opening = PanelLayout.opening(item: pressed.map { [$0] } ?? asked.first { $0.name == name }?.ids ?? [], all: shown.map(\.widget.id))
         selection.folded = settings.foldedSections
         selection.start = opening.at
         if let unfold = opening.unfold, selection.folded.contains(unfold) { selection.toggle(unfold) }

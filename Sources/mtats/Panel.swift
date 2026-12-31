@@ -2,8 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// What a press on an item does, apart from AppKit for a test. Items act at the press, so a panel that the same
-/// press closed first (transient behaviour or click-away monitor) closed milliseconds ago, however long it is held.
+/// What a press on an item does, apart from AppKit for a test. Items act at the press, so a panel that the same press closed first (transient behaviour or click-away monitor) closed milliseconds ago, however long it is held.
 enum PanelPress: Equatable {
     case open, close, nothing
     static let samePress: TimeInterval = 0.25
@@ -38,27 +37,33 @@ enum PanelPress: Equatable {
     }
 }
 
-/// The one panel, which every item opens, and everything that closes it. Each opening makes a popover of its own, so
-/// that one whose closing animation still runs is never asked to show again, and nothing is kept while it is closed.
+/// The one panel, which every item opens, and everything that closes it. Each opening makes a popover of its own, so that one whose closing animation still runs is never asked to show again, and nothing is kept while it is closed.
 final class Panel: NSObject, NSPopoverDelegate {
     private(set) var open: NSPopover?
     /// Held until it has finished closing.
     private var closing: NSPopover?
     private var closedAt: TimeInterval?
+    /// The label of the one item for all that was pressed for the latest opening.
+    private var openedAt: String?
     /// For keys, and for clicks elsewhere.
     private var monitors: [Any?] = []
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
-    var onPress: (NSStatusBarButton) -> Void = { _ in }
+    var onPress: (NSStatusBarButton, String?) -> Void = { _, _ in }
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
     init(content: @escaping () -> AnyView, onChange: @escaping (Bool) -> Void) { (self.content, self.onChange) = (content, onChange) }
 
     @objc func press(_ button: NSStatusBarButton) {
-        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
+        let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
+        // Another label moves the panel there, also when this same press has just closed it.
+        let moves = pressed != nil && pressed != openedAt
+        switch moves ? .open : PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
         case .open:
-            onPress(button)
+            close()
+            openedAt = pressed
+            onPress(button, pressed)
             show(below: button)
         case .close: close()
         case .nothing: break
@@ -94,8 +99,7 @@ final class Panel: NSObject, NSPopoverDelegate {
             if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
             return nil
         })
-        // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window
-        // don't reliably close the popover.
+        // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window don't reliably close the popover.
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             // While the app is becoming active, macOS can report a click on the panel itself here too. Another app's names no window.
             guard let self, !Self.isOwn(event.window, panel: self.open?.contentViewController?.view.window) else { return }

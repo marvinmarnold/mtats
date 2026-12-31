@@ -27,6 +27,15 @@ final class BarLayoutTests: XCTestCase {
         XCTAssertEqual(BarLayout.groups(["cpu", "ram"], compact: false).map(\.ids), [["cpu"], ["ram"]])
     }
 
+    // Labels begin at 2, 45 and 88, with 3 between neighbours.
+    func test_indexAtAPress_isTheLabelUnderIt() {
+        let lefts: [CGFloat] = [2, 45, 88]
+        for (x, index) in [(2, 0), (20, 0), (46, 1), (60, 1), (100, 2), (43, 0), (44, 1), (-5, 0), (500, 2)] as [(CGFloat, Int)] {
+            XCTAssertEqual(BarLayout.index(at: x, lefts: lefts), index, "\(x)")
+        }
+        for x: CGFloat in [-5, 2, 500] { XCTAssertEqual(BarLayout.index(at: x, lefts: [2]), 0) }
+    }
+
     func test_groups_ofNoWidgets_areNone() {
         for compact in [false, true] { XCTAssertTrue(BarLayout.groups([], compact: compact).isEmpty) }
     }
