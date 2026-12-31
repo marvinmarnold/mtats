@@ -12,6 +12,8 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHumanReadableCopyright</key><string>© __COPYRIGHT_YEAR__ The mtats contributors, MIT License</string>
   <key>LSUIElement</key><true/>
+  <!-- A smaller malloc: about 6 MB less at rest. main.swift takes it out of the environment of what the app starts. -->
+  <key>LSEnvironment</key><dict><key>MallocSpaceEfficient</key><string>1</string></dict>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>com.mtats.app.agent</string>
     <key>CFBundleURLSchemes</key><array><string>mtats</string></array>

@@ -12,22 +12,7 @@ struct WidgetIcon: View {
     var side: CGFloat = 13 // of a drawn glyph; a system symbol takes its size from the font
     var body: some View {
         if name == "mtats.gpu" {
-            // SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws
-            // one: a card with a fan and a mounting bracket. Strokes use the foreground style, so it tints and
-            // scales with the surrounding text like a symbol would.
-            Canvas { ctx, size in
-                let u = min(size.width, size.height) / 16
-                let stroke = StrokeStyle(lineWidth: 1.15 * u, lineCap: .round, lineJoin: .round)
-                let ink = GraphicsContext.Shading.foreground
-                ctx.stroke(Path(roundedRect: CGRect(x: 1 * u, y: 3.5 * u, width: 14 * u, height: 8 * u), cornerRadius: 1.5 * u), with: ink, style: stroke)
-                ctx.stroke(Path(ellipseIn: CGRect(x: 6.2 * u, y: 5.2 * u, width: 4.6 * u, height: 4.6 * u)), with: ink, style: stroke)
-                ctx.fill(Path(ellipseIn: CGRect(x: 7.7 * u, y: 6.7 * u, width: 1.6 * u, height: 1.6 * u)), with: ink)
-                ctx.stroke(Path { $0.move(to: CGPoint(x: 3 * u, y: 11.5 * u)); $0.addLine(to: CGPoint(x: 3 * u, y: 14 * u)) }, with: ink, style: stroke)
-                ctx.stroke(Path { $0.move(to: CGPoint(x: 5 * u, y: 13.5 * u)); $0.addLine(to: CGPoint(x: 13 * u, y: 13.5 * u)) }, with: ink,
-                           style: StrokeStyle(lineWidth: 1.1 * u, lineCap: .round, dash: [1.2 * u, 1.4 * u]))
-            }
-            .frame(width: side, height: side)
-            .accessibilityHidden(true)
+            Image(nsImage: GPUGlyph.image(side: side)).accessibilityHidden(true)
         } else if name == "mtats.down" || name == "mtats.up" {
             Image(systemName: name == "mtats.up" ? "arrow.up" : "arrow.down").foregroundStyle(name == "mtats.up" ? .orange : .blue)
                 .frame(width: 8)
@@ -40,58 +25,149 @@ struct WidgetIcon: View {
 /// The panel's one grid: its width, its margin, and where the labels of the bars and the values end.
 enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloat = 72, name: CGFloat = 96, value: CGFloat = 40 }
 
-/// The menu bar label: one line, or two smaller ones.
-struct WidgetLabel: View {
-    let icon: String?
-    let lines: [Line]
-    let severity: Severity
-    var name = ""
-    var look = BarLook.text
-    var loads: [Double] = []
-    var body: some View {
+/// The menu bar label of one widget, one line or two smaller ones: measured once, then drawn by AppKit as often as asked.
+struct WidgetLabel {
+    private enum Piece {
+        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), glyph(NSImage, NSColor), load(BarLook, [Double], NSColor)
+    }
+    private var pieces: [(piece: Piece, frame: CGRect)] = []
+    private(set) var size = CGSize.zero
+    /// What VoiceOver says after the widget's name.
+    let spokenValue: String
+
+    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = []) {
         let shown = Array(lines.prefix(2))
-        HStack(spacing: shown.isEmpty ? 0 : 3) {
-            if look != .text || !shown.contains(where: { $0.icon != nil }) { WidgetIcon(name: icon) }
-            if look != .text {
-                LoadDrawing(look: look, loads: loads)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(shown.indices, id: \.self) { index in
-                        HStack(spacing: 2) {
-                            WidgetIcon(name: shown[index].icon)
-                            Text(shown[index].text).frame(minWidth: shown.count == 1 ? 34 : nil, alignment: .trailing)
-                        }
-                    }
+        spokenValue = shown.map { line in
+            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
+        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken)
+        let color: NSColor = severity == .critical ? .systemRed : severity == .warning ? .systemOrange : .labelColor
+        let points: CGFloat = shown.count > 1 ? 9 : 11
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: points, weight: .medium), .foregroundColor: color]
+        // An icon as a piece of its own size; a name that cannot be drawn takes no room.
+        func image(_ name: String?) -> (Piece, CGSize)? {
+            guard let name else { return nil }
+            if name == "mtats.gpu" { return (.glyph(GPUGlyph.image(side: 13), color), CGSize(width: 13, height: 13)) }
+            let arrow = name == "mtats.down" || name == "mtats.up"
+            guard let symbol = BarSymbols.image(arrow ? (name == "mtats.up" ? "arrow.up" : "arrow.down") : name, points: points) else { return nil }
+            let ink: NSColor = name == "mtats.up" ? .systemOrange : name == "mtats.down" ? .systemBlue : color
+            return (.symbol(symbol, ink), CGSize(width: arrow ? 8 : symbol.size.width, height: symbol.size.height))
+        }
+        // The column of lines, or the drawing of the load, as pieces with their places inside it.
+        var content: [(Piece, CGRect)] = [], inner = CGSize.zero
+        if look != .text {
+            inner = CGSize(width: look == .bar ? 7 : 28, height: 15)
+            content = [(.load(look, loads, color), CGRect(origin: .zero, size: inner))]
+        } else {
+            for line in shown {
+                let text = line.text as NSString, measured = text.size(withAttributes: attributes)
+                let lineSize = CGSize(width: max(measured.width, shown.count == 1 ? 34 : 0), height: measured.height)
+                let sign = image(line.icon)
+                let row = max(lineSize.height, sign?.1.height ?? 0)
+                var x: CGFloat = 0
+                if let (piece, side) = sign {
+                    content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
+                    x = side.width + 2
+                }
+                content.append((.text(text, attributes), CGRect(x: x + lineSize.width - measured.width, y: inner.height + (row - measured.height) / 2,
+                                                               width: measured.width, height: measured.height)))
+                inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
+            }
+        }
+        let lead = look != .text || !shown.contains(where: { $0.icon != nil }) ? image(icon) : nil
+        var x: CGFloat = 0
+        size.height = max(inner.height, lead?.1.height ?? 0)
+        if let (piece, side) = lead {
+            pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
+            x = side.width + (content.isEmpty ? 0 : 3)
+        }
+        pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
+        size.width = x + inner.width
+    }
+
+    /// Into a view whose y grows downwards, with the label's top left corner at `origin`.
+    func draw(at origin: CGPoint, scale: CGFloat) {
+        func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+        for (piece, frame) in pieces {
+            var rect = frame.offsetBy(dx: origin.x, dy: origin.y)
+            rect.origin = CGPoint(x: snap(rect.minX), y: snap(rect.minY))
+            switch piece {
+            case .text(let text, let attributes): text.draw(at: rect.origin, withAttributes: attributes)
+            case .symbol(let image, let color):
+                // Centred in its frame, which is narrower than the image for an arrow.
+                Self.tint(image, color, in: CGRect(x: snap(rect.midX - image.size.width / 2), y: rect.minY, width: image.size.width, height: image.size.height))
+            case .glyph(let image, let color): Self.tint(image, color, in: rect)
+            case .load(let look, let loads, let color):
+                let columns = look == .bar ? 1 : 24
+                color.set()
+                let outline = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 2, yRadius: 2)
+                outline.lineWidth = 0.5
+                outline.stroke()
+                let width = rect.width / CGFloat(columns)
+                for (index, load) in loads.suffix(columns).enumerated() {
+                    let height = rect.height * CGFloat(load)
+                    let x = rect.maxX - CGFloat(min(loads.count, columns) - index) * width
+                    NSBezierPath(rect: CGRect(x: x, y: rect.maxY - height, width: width, height: height)).fill()
                 }
             }
         }
-        .monospacedDigit()
-        .font(.system(size: shown.count > 1 ? 9 : 11, weight: .medium))
-        .foregroundStyle(severity.color)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(shown.map { line in
-            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
-        }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention"))
+    }
+
+    /// A template image in one colour, resolved for the appearance that is drawing.
+    private static func tint(_ image: NSImage, _ color: NSColor, in rect: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        color.set()
+        rect.fill(using: .sourceIn)
+        context.endTransparencyLayer()
     }
 }
 
-/// A load as an upright bar, or the last ones as a small graph. Each look has one width, whatever the values.
-private struct LoadDrawing: View {
-    let look: BarLook
-    let loads: [Double]
-    var body: some View {
-        let columns = look == .bar ? 1 : 24
-        Canvas { context, size in
-            context.stroke(Path(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2), with: .foreground, lineWidth: 0.5)
-            let width = size.width / CGFloat(columns)
-            for (index, load) in loads.suffix(columns).enumerated() {
-                let height = size.height * CGFloat(load)
-                let x = size.width - CGFloat(min(loads.count, columns) - index) * width
-                context.fill(Path(CGRect(x: x, y: size.height - height, width: width, height: height)), with: .foreground)
+/// System symbols at the menu bar's sizes, each made once.
+private enum BarSymbols {
+    private static var made: [String: NSImage?] = [:]
+    static func image(_ name: String, points: CGFloat) -> NSImage? {
+        let key = "\(name) \(points)"
+        if let image = made[key] { return image }
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: points, weight: .medium, scale: .medium))
+        made[key] = image
+        return image
+    }
+}
+
+/// SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws one: a card with
+/// a fan and a mounting bracket, as a template image that takes the colour of the text around it.
+private enum GPUGlyph {
+    private static var made: [CGFloat: NSImage] = [:]
+    static func image(side: CGFloat) -> NSImage {
+        if let image = made[side] { return image }
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            let u = min(rect.width, rect.height) / 16
+            func stroke(_ path: NSBezierPath, width: CGFloat = 1.15, dash: [CGFloat] = []) {
+                path.lineWidth = width * u
+                path.lineCapStyle = .round
+                path.lineJoinStyle = .round
+                if !dash.isEmpty { path.setLineDash(dash.map { $0 * u }, count: dash.count, phase: 0) }
+                path.stroke()
             }
+            func line(_ x: CGFloat, _ y: CGFloat, _ endX: CGFloat, _ endY: CGFloat) -> NSBezierPath {
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: x * u, y: y * u))
+                path.line(to: NSPoint(x: endX * u, y: endY * u))
+                return path
+            }
+            NSColor.black.set()
+            stroke(NSBezierPath(roundedRect: NSRect(x: 1 * u, y: 3.5 * u, width: 14 * u, height: 8 * u), xRadius: 1.5 * u, yRadius: 1.5 * u))
+            stroke(NSBezierPath(ovalIn: NSRect(x: 6.2 * u, y: 5.2 * u, width: 4.6 * u, height: 4.6 * u)))
+            NSBezierPath(ovalIn: NSRect(x: 7.7 * u, y: 6.7 * u, width: 1.6 * u, height: 1.6 * u)).fill()
+            stroke(line(3, 11.5, 3, 14))
+            stroke(line(5, 13.5, 13, 13.5), width: 1.1, dash: [1.2, 1.4])
+            return true
         }
-        .frame(width: look == .bar ? 7 : 28, height: 15)
+        image.isTemplate = true
+        made[side] = image
+        return image
     }
 }
 
@@ -250,6 +326,13 @@ private struct RowLine: View {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
                     ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                        .overlay {
+                            if let mark = PanelLayout.mark(row.value) {
+                                GeometryReader { space in
+                                    Rectangle().frame(width: 1.5, height: 10).position(x: space.size.width * mark, y: space.size.height / 2)
+                                }.accessibilityHidden(true)
+                            }
+                        }
                 }
             } else if let held = row.fraction.map({ min(max($0, 0), 1) }) {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(width: Grid.label, alignment: .leading)
