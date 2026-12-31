@@ -73,6 +73,14 @@ jobs:
           fetch-depth: 0 # the merge base, and the build number
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Untouched scripts are the base's own. A pull request that changes them is judged by its own copy: say so.
+      - name: Does this pull request change its own check
+        if: needs.compare-look-build.outputs.run
+        env:
+          BASE: ${{ needs.compare-look-build.outputs.base }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD -- .github/workflows/compare-look.yml Scripts/smoke-copy.sh Scripts/ci/{compare-look.sh,compare_look.py,menubar.swift,look.py,app.sh})
+          [[ -z "$changed" ]] || echo "::warning title=compare-look judged by its own copy::This pull request changes the scripts of this check. Read these before trusting a green result: ${changed//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.compare-look-build.outputs.run
         with:
