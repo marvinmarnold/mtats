@@ -34,6 +34,7 @@ let package = Package(
     ] + widgets.flatMap { name, needs -> [Target] in [
         .target(name: name + "Core", dependencies: needs + [kit]),
         .testTarget(name: name + "CoreTests", dependencies: [.target(name: name + "Core")]),
-        .target(name: name + "Widget", dependencies: [.target(name: name + "Core"), kit], path: "Plugins/\(name)Widget", exclude: ["Info.plist"]),
+        .target(name: name + "Widget", dependencies: [.target(name: name + "Core"), kit],
+                path: "Plugins/\(name)Widget", exclude: ["Info.plist"]),
     ] }
 )

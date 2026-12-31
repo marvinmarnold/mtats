@@ -104,7 +104,8 @@ final class AgentOpener {
         }
         if processes[at]?.tty == nil { at = key.pid }
         let line = processes[key.pid]?.words.joined(separator: " ").lowercased() ?? ""
-        return Found(agent: ListedSession(pid: at, cwd: SystemProcesses().workingDirectory(key.pid)), claude: claude, processes: processes, born: born,
+        let started = ListedSession(pid: at, cwd: SystemProcesses().workingDirectory(key.pid))
+        return Found(agent: started, claude: claude, processes: processes, born: born,
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
     }
 

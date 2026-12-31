@@ -87,7 +87,9 @@ public final class PluginLoader: ObservableObject {
     /// Without a user directory only the built-in widgets load.
     public func loadAll(builtInDirectory: URL, userDirectory: URL?, warnBeforeFirstThirdPartyLoad: (String) -> Bool = { _ in true }) -> [MTatsWidget] {
         func widgets(in directory: URL, isThirdParty: Bool) -> [MTatsWidget] {
-            bundles(in: directory).flatMap { load(bundleAt: $0, isThirdParty: isThirdParty, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad) }
+            bundles(in: directory).flatMap {
+                load(bundleAt: $0, isThirdParty: isThirdParty, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
+            }
         }
         let builtIn = widgets(in: builtInDirectory, isThirdParty: false)
         guard let userDirectory else { return builtIn }

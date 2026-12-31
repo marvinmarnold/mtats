@@ -53,7 +53,9 @@ struct MemoryDetails {
         let memory = hostMemory()
         // Activity Monitor's two figures.
         return MemoryDetails(pressure: pressure, swapUsed: swapUsed,
-                             appMemory: memory.map { (UInt64($0.stats.internal_page_count) - min(UInt64($0.stats.purgeable_count), UInt64($0.stats.internal_page_count))) * $0.pageSize },
+                             appMemory: memory.map {
+                                 (UInt64($0.stats.internal_page_count) - min(UInt64($0.stats.purgeable_count), UInt64($0.stats.internal_page_count))) * $0.pageSize
+                             },
                              cachedFiles: memory.map { (UInt64($0.stats.external_page_count) + UInt64($0.stats.purgeable_count)) * $0.pageSize })
     }
 }

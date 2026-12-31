@@ -48,7 +48,8 @@ final class WidgetStore {
         (self.settings, self.printsTicks, self.lowPower, self.now) = (settings, printsTicks, lowPower, now)
         let workspace = NSWorkspace.shared.notificationCenter
         // nil leaves the display's state as it is. The system posts the power state on a global queue.
-        for (center, name, asleep) in [(workspace, NSWorkspace.screensDidSleepNotification, true), (workspace, NSWorkspace.screensDidWakeNotification, false),
+        for (center, name, asleep) in [(workspace, NSWorkspace.screensDidSleepNotification, true),
+                                       (workspace, NSWorkspace.screensDidWakeNotification, false),
                                        (.default, .NSProcessInfoPowerStateDidChange, Bool?.none)] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 if let asleep { self?.displayAsleep = asleep }
