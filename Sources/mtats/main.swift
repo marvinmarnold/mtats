@@ -4,6 +4,9 @@ import AppKit
 import Foundation
 import Sparkle
 
+/// Info.plist's `LSEnvironment` asks malloc to save memory; it has read this by now, and no helper is to inherit it.
+unsetenv("MallocSpaceEfficient")
+
 /// Scripts/smoke-test.sh runs a copy of the app that has an identifier, and so preferences, of its own.
 /// The flag must never run on the preferences of the real app, whoever passes it.
 let isSmokeTest = CommandLine.arguments.contains { $0.hasPrefix("--smoke-test-exit-after=") }
