@@ -124,16 +124,6 @@ public final class StatusBarController {
         takeDown("NSStatusItem ", then: done)
     }
 
-    private func makeSettingsWindow() -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "mtats Settings"
-        window.isReleasedWhenClosed = false
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
-            DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil } }
-        }
-        return window
-    }
-
     // MARK: - What the panel and Settings show
 
     /// Before the panel of a pressed item is made: what is folded, and where it starts.
@@ -181,7 +171,7 @@ public final class StatusBarController {
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where
     /// the person put it, but its view tree goes when it is closed and is made again at the next opening.
     func openSettings() {
-        let window = settingsWindow ?? makeSettingsWindow()
+        let window = settingsWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         if !(window.contentView is NSHostingView<SettingsView>) {
             window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, widgets: store.states.map(\.widget),
                                                                       updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() },
@@ -189,6 +179,11 @@ public final class StatusBarController {
             window.setContentSize(window.contentView?.fittingSize ?? window.frame.size) // every row, before it is centred
         }
         if settingsWindow == nil {
+            window.title = "mtats Settings"
+            window.isReleasedWhenClosed = false
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
+                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil } }
+            }
             window.center()
             settingsWindow = window
         }
