@@ -7,7 +7,7 @@ import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import type { Helper, Moving, Note, Session, Snap } from '../types'
 import { grouped, scoreOf, type Score } from './score'
-import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, type Beat, type Command, type Processes } from './live'
+import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
@@ -59,16 +59,25 @@ let states: Record<string, { status: string; since: number }> = {}
 let commands: Record<string, Command> = {}
 let noteFile: unknown = null
 let drawn = ''
-// When a session was last found to have no live file: asking for a missing one each second costs.
-let missing = new Map<string, number>()
+// Each file as last read, by its path: one look at a folder says which of them changed.
+let cache = new Map<string, { sig: string; value: unknown }>()
+let house = ''
+// What `ps` has said of the command lines in the sessions' commands.
+let known: Known = new Map()
+let kinds: { at: number; names: Record<string, string> } = { at: 0, names: {} }
 let processes: { at: number; all: Processes } | undefined
 let listed_: Session[] = []
 let isListOpen = false
+let hasAllStates = false
+// The numbers as last drawn, on their way up.
+let climbed: Record<string, number> = {}
+// Starts the fast clock, which runs only while there is something to write or the list is open.
+let wake = () => {}
+let fast: { cancel: () => void } | undefined
 let painted = ''
 let lastBeat = 0
 
 const LIVE_MS = 500
-const MISSING_MS = 30_000
 // Two greens, turn about: the pulse of what moves.
 const GLOW = ['#2fbf4f', '#8dff9f']
 // Written whole beside its place and moved there, so that no reader sees half. Files a day old are of ended sessions.
@@ -227,8 +236,40 @@ export const noteFor = (file: any, id: string, replied: number | undefined, ende
 
 const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
 
-async function liveFolder($: EngineInterface) {
-  return `${(await $.env.get('HOME')) ?? ''}/Library/Application Support/mtats/agents/live`
+const agentsFolder = () => `${house}/Library/Application Support/mtats/agents`
+
+// The files of a folder with a mark that changes when one does. One call, where reading each would be many.
+async function listing($: EngineInterface, folder: string): Promise<Map<string, string> | undefined> {
+  try {
+    return new Map((await $.fs.list(folder)).map(f => [f.name, `${f.mtimeMs}:${f.size}`]))
+  } catch (e) {
+    // No folder is an empty one; any other failure says nothing.
+    return String((e as Error)?.message).includes('ENOENT') ? new Map() : undefined
+  }
+}
+
+// The same mark for one file; '' where there is none, undefined where that could not be told.
+async function mark($: EngineInterface, path: string): Promise<string | undefined> {
+  try {
+    const { mtimeMs, size } = await $.fs.stat(path)
+    return `${mtimeMs}:${size}`
+  } catch (e) {
+    return String((e as Error)?.message).includes('ENOENT') ? '' : undefined
+  }
+}
+
+// Read and made sense of again only when its mark changed.
+async function load<T>($: EngineInterface, path: string, sig: string | undefined, parse: (text: string) => T): Promise<T | undefined> {
+  if (!sig) return
+  const was = cache.get(path)
+  if (was?.sig === sig) return was.value as T
+  try {
+    const value = parse(await $.fs.read(path))
+    cache.set(path, { sig, value })
+    return value
+  } catch {
+    return // the next look tries again
+  }
 }
 
 // At most once a second, and only after something changed.
@@ -241,52 +282,60 @@ async function publish($: EngineInterface, now: number) {
   mine.isFirst = false
   try {
     const id = await $.session.id()
-    await $.process.run(['/bin/sh', '-c', PUBLISH, 'sh', await liveFolder($), id, sweep],
+    await $.process.run(['/bin/sh', '-c', PUBLISH, 'sh', `${agentsFolder()}/live`, id, sweep],
       { stdin: JSON.stringify({ id, at: now, moved: mine.moved, out: mine.out }) + '\n' })
   } catch {} // the others then see this session without a live count
 }
 
-async function readOthers($: EngineInterface, now: number) {
-  const folder = await liveFolder($)
+async function readOthers($: EngineInterface) {
+  const folder = `${agentsFolder()}/live`
+  const files = await listing($, folder)
+  if (!files) return
   const id = await $.session.id()
   const found: Record<string, Beat | null> = {}
   for (const a of listed_) {
     if (a.id === id || !a.live || a.tool !== 'claude' || /[^\w-]/.test(a.id)) continue
-    found[a.id] = null // a session on an older mod writes none
-    if (now - (missing.get(a.id) ?? -MISSING_MS) < MISSING_MS) continue
-    try {
-      found[a.id] = beatOf(await $.fs.read(`${folder}/${a.id}`))
-      missing.delete(a.id)
-    } catch {
-      missing.set(a.id, now)
-    }
+    // A session on an older mod writes none.
+    found[a.id] = (await load($, `${folder}/${a.id}`, files.get(a.id), beatOf)) ?? null
   }
   others = found
 }
 
 // Claude Code's own file on each session changes at a turn's start and end: the slow tick is often enough.
 async function readStates($: EngineInterface) {
+  // With the list closed only the header's counts need them: a session can go only where a note says so.
+  const notes: any = isListOpen ? undefined : (noteFile as any)?.sessions ?? {}
+  const folder = `${house}/.claude/sessions`
+  const files = await listing($, folder)
   const said: typeof states = {}
-  const home = (await $.env.get('HOME')) ?? ''
   const id = await $.session.id()
   for (const a of listed_) {
     if (a.id === id || !a.live || a.tool !== 'claude' || !a.pid) continue
-    try {
-      const own = JSON.parse(await $.fs.read(`${home}/.claude/sessions/${a.pid}.json`))
-      if (own?.sessionId === a.id) said[a.id] = { status: String(own.status), since: Number(own.statusUpdatedAt) / 1000 || 0 }
-    } catch {} // then the list's group says whether its turn has ended
+    if (notes && !/^(done|open)$/.test(notes[a.id]?.state)) continue
+    // Without it the list's group says whether its turn has ended.
+    const own: any = await load($, `${folder}/${a.pid}.json`, files?.get(`${a.pid}.json`), JSON.parse)
+    if (own?.sessionId === a.id) said[a.id] = { status: String(own.status), since: Number(own.statusUpdatedAt) / 1000 || 0 }
   }
   states = said
+  hasAllStates = isListOpen
 }
 
 // One `ps` for all of them. A percent needs two readings, so the first says nothing.
 async function sample($: EngineInterface, now: number) {
   try {
-    const { exitCode, stdout } = await $.process.run(['/bin/ps', '-axwwo', 'pid=,ppid=,etime=,time=,command='])
+    // Without command lines, which cost three times as much; those are asked for only where commands run.
+    const { exitCode, stdout } = await $.process.run(['/bin/ps', '-axo', 'pid=,ppid=,etime=,time=,ucomm='])
     if (exitCode !== 0) return
-    const all = processesOf(stdout)
+    let all = processesOf(stdout, known)
     const before = processes && now - processes.at < 20_000 ? processes : undefined
     const alive = listed_.filter(a => a.live && a.pid)
+    const wanted = unread(all, alive.map(a => a.pid!), known)
+    if (wanted.some(pid => all.get(pid)!.age >= WORTH_ASKING)) {
+      // One that has ended meanwhile makes `ps` answer 1; the rest it still prints.
+      const lines = await $.process.run(['/bin/ps', '-ww', '-o', 'pid=,command=', '-p', wanted.join(',')])
+      learn(lines.stdout, all, known)
+      all = processesOf(stdout, known)
+    }
     cpu = before
       ? Object.fromEntries(alive.map(a => [a.id, steady(cpu[a.id], percentOf(before.all, all, a.pid!, now - before.at))]))
       : {}
@@ -304,8 +353,9 @@ async function paint($: EngineInterface, now: number) {
   const all: Record<string, Beat> = { ...helpers }
   for (const [id, beat] of Object.entries(others)) if (beat) all[id] = beat
   const moved = Object.keys(all).filter(id => isMoving(all[id], now))
-  const was = await read($, moving)
-  const shown = Object.fromEntries(moved.map(id => [id, isListOpen ? toward(was.shown[id], all[id]!.out) : all[id]!.out]))
+  // With the list closed nothing climbs.
+  const was = isListOpen ? { shown: climbed } : undefined
+  const shown = Object.fromEntries(moved.map(id => [id, was ? toward(was.shown[id], all[id]!.out) : all[id]!.out]))
   const notes = Object.fromEntries(listed_.map(a => {
     const state = states[a.id]
     return [a.id, noteFor(noteFile, a.id, state?.status === 'idle' ? state.since : a.replied, 0, now)]
@@ -316,11 +366,19 @@ async function paint($: EngineInterface, now: number) {
   const known = JSON.stringify([seen, Object.keys(helpers).map(id => [id, helpers[id]!.out]), cpu, moved, shown, states, running, notes, Math.floor(now / 60_000)])
   if (moved.length === 0 && known === painted) return
   painted = known
+  climbed = shown
   await update($, moving, v => ({ now, beat: moved.length ? v.beat + 1 : v.beat, others, helpers, cpu, shown, states, commands, notes }))
 }
 
 const isLively = () => Object.values(cpu).some(p => p >= RUNNING_CPU)
   || Object.values(others).some(b => isMoving(b, lastBeat)) || [...agents.values()].some(b => isMoving(b, lastBeat))
+
+// The list opened or closed: look at once, and at everything.
+const switched = (isNowOpen: boolean) => {
+  isListOpen = isNowOpen
+  hasAllStates = false
+  wake()
+}
 
 export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
@@ -330,6 +388,7 @@ export const register: Register = on => {
     const heard = (tokens = 0) => {
       mine.out += tokens
       mine.isHeard = true
+      wake()
       if (!agent) return
       const beat = agents.get(agent) ?? { out: 0, moved: 0, isHeard: false }
       agents.set(agent, { out: beat.out + tokens, moved: beat.moved, isHeard: true })
@@ -383,25 +442,27 @@ export const register: Register = on => {
     commands = {}
     noteFile = null
     drawn = ''
-    missing = new Map()
+    cache = new Map()
+    house = ''
+    known = new Map()
+    kinds = { at: 0, names: {} }
     lastBeat = 0
     processes = undefined
     listed_ = []
     isListOpen = false
+    hasAllStates = false
+    climbed = {}
+    fast?.cancel()
+    fast = undefined
     painted = ''
     // The day's score from its file, then the number on the line: it rolls up and never passes it.
-    const tally = async (home: string) => {
+    const tally = async () => {
       const d = new Date(await $.clock.now())
       const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
-      const path = `${home}/Library/Application Support/mtats/agents/usage-${day}.jsonl`
-      let sig = 'none'
-      try {
-        const stat = await $.fs.stat(path)
-        sig = `${stat.size} ${stat.mtimeMs}`
-      } catch (e) {
-        // No file: no turn yet today. Any other failure leaves the score as it was.
-        if (!String((e as Error)?.message).includes('ENOENT')) return
-      }
+      const path = `${agentsFolder()}/usage-${day}.jsonl`
+      const marked = await mark($, path)
+      if (marked === undefined) return // the score stays as it was
+      const sig = marked || 'none' // no turn yet today
       if (day === counted.day && sig === counted.sig) return
       let found: Score = { total: 0, sessions: {} }
       if (sig !== 'none') {
@@ -438,41 +499,40 @@ export const register: Register = on => {
     }
 
     const tick = async () => {
-      const home = (await $.env.get('HOME')) ?? ''
-      await tally(home)
-      let file: any = null
-      let config: any = null
-      let notes: any = null
-      try {
-        file = JSON.parse(await $.fs.read(`${home}/Library/Application Support/mtats/agents/agents.cache`))
-      } catch {}
-      try {
-        config = JSON.parse(await $.fs.read(`${home}/.config/mtats/agent.json`))
-      } catch {}
-      try {
-        notes = JSON.parse(await $.fs.read(`${home}/Library/Application Support/mtats/agents/notes.json`))
-      } catch {}
-      const helpers: Helper[] = (await $.agent.list())
+      house ||= (await $.env.get('HOME')) ?? ''
+      const folder = agentsFolder()
+      await tally()
+      const id = await $.session.id()
+      const read_ = async (name: string): Promise<any> => load($, `${folder}/${name}`, await mark($, `${folder}/${name}`), JSON.parse)
+      const file = await read_('agents.cache')
+      const notes = await read_('notes.json')
+      const agentsNow: AgentInfo[] = await $.agent.list()
+      // The names of one's own kinds, asked for only when there is a helper to name, once a minute.
+      const at = await $.clock.now()
+      if (agentsNow.length && at - kinds.at > 60_000) {
+        kinds = { at, names: {} }
+        try {
+          kinds.names = JSON.parse(await $.fs.read(`${house}/.config/mtats/agent.json`)).kinds ?? {}
+        } catch {}
+      }
+      const helpers: Helper[] = agentsNow
         // One that ended its turn can still read as waiting, for as long as something of its own holds it.
         .filter((a: AgentInfo) => ['pending', 'running', 'waiting'].includes(a.status)
           && !['completed', 'failed', 'killed', 'paused'].includes(a.taskStatus))
         .map((a: AgentInfo) => ({
           id: a.id,
           name: (a.description || a.name || a.type).replace(/\s+/g, ' '),
-          kind: kindName(a.type, config?.kinds ?? {}),
+          kind: kindName(a.type, kinds.names),
           model: modelName(a.model),
           startTime: a.startTime,
-          tokens: a.tokenCount,
+          tokens: 0, // printed nowhere
         }))
       const now = await $.clock.now()
-      const id = await $.session.id()
-      const sessions: Session[] | null = Array.isArray(file?.agents) ? file.agents : null
+      // Its context size is printed nowhere and changes all the time: kept, it would redraw the lines for nothing.
+      const sessions: Session[] | null = Array.isArray(file?.agents) ? file.agents.map(({ tokens, ...a }: Session) => a) : null
       // To the second, where the helper has it for this session; the status line says it to the hour.
-      let resetsAt: number | undefined
-      try {
-        const own = JSON.parse(await $.fs.read(`${home}/Library/Application Support/mtats/agents/claude-${id}.json`))
-        if (typeof own?.reading?.resetsAt === 'number') resetsAt = own.reading.resetsAt
-      } catch {}
+      const own = await read_(`claude-${id}.json`)
+      const resetsAt: number | undefined = typeof own?.reading?.resetsAt === 'number' ? own.reading.resetsAt : undefined
       const value: Snap = {
         now,
         id,
@@ -491,40 +551,54 @@ export const register: Register = on => {
       noteFile = notes
       listed_ = sessions ?? []
       await readStates($)
+      // A list left open by the load before has no clock yet.
+      if (isListOpen) wake()
       // With the list closed there is no fast clock and no `ps`.
-      if (!isListOpen) {
+      else {
         cpu = {}
         commands = {}
         processes = undefined
         lastBeat = now
-        await readOthers($, now)
+        await readOthers($)
       }
       await paint($, now)
     }
-    await tick()
-    $.clock.every(5000, tick)
     let beats = 0
     let isBusy = false
-    $.clock.every(LIVE_MS, async () => {
+    const hasNews = () => mine.isHeard || mine.isDirty || [...agents.values()].some(b => b.isHeard)
+    const isGlowing = () => [...Object.values(others), ...agents.values()].some(b => isMoving(b, lastBeat))
+    const beat = async () => {
       beats += 1
       if (isBusy) return
+      if (!isListOpen && !hasNews()) {
+        fast?.cancel()
+        fast = undefined
+        return
+      }
+      const isWriting = beats % 2 === 0 && hasNews()
+      if (!isWriting && (!isListOpen || (beats % 2 === 1 && !isGlowing()))) return
       isBusy = true
       try {
         const now = await $.clock.now()
-        if (beats % 2 === 0) await publish($, now)
+        if (isWriting) await publish($, now)
         if (!isListOpen) return
         lastBeat = now
         // Something moving is looked at often; with everything still, far less.
         const lively = isLively()
-        const isReading = beats % (lively ? 2 : 8) === 0
+        const isReading = !hasAllStates || beats % (lively ? 2 : 8) === 0
         const isSampling = !processes || now - processes.at >= (lively ? 2500 : 15_000)
-        if (isReading) await readOthers($, now)
+        if (isReading) await readOthers($)
+        if (!hasAllStates) await readStates($)
         if (isSampling) await sample($, now)
-        if (lively || isReading || isSampling) await paint($, now)
+        if (isReading || isSampling || isGlowing()) await paint($, now)
       } finally {
         isBusy = false
       }
-    })
+    }
+    wake = () => { fast ??= $.clock.every(LIVE_MS, beat) }
+    await tick()
+    $.clock.every(5000, tick)
+    wake()
     try {
       await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', immediate: true })
     } catch {} // the name is taken: Show and Hide still take a click
@@ -534,6 +608,7 @@ export const register: Register = on => {
   // The keyboard's way to what a click on Show or Hide does.
   on('command.run', { command: 'mtats' }, async $ => {
     await update($, isOpen, v => !v)
+    switched(await read($, isOpen))
     return { text: (await read($, isOpen)) ? 'Other sessions are shown.' : 'Other sessions are hidden.' }
   })
 
@@ -750,7 +825,7 @@ export const register: Register = on => {
         {others.length > 0 && (
           <Box gap={2}>
             <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}{' '.repeat(Math.max(0, covered - summary.length - (tail ? tail.length + 3 : 0)))}</Text>
-            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={() => update($, isOpen, v => !v)} />
+            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, isOpen, v => !v); switched(!open) }} />
           </Box>
         )}
         {open && listed.slice(0, busy).map(otherRow)}

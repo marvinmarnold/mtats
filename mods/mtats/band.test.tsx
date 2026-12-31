@@ -30,18 +30,39 @@ type Days = Record<string, string>
 let own = ''
 // The live files of sessions, by id; a session on the old mod has none.
 let lives: Record<string, string> = {}
+// Every file and folder asked for.
+let reads: string[] = []
 // Claude Code's own file on each session, by pid.
 let files: Record<string, string> = {}
+
+const markOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e9, 0)
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
   lives = {}
+  reads = []
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
-    const text = dayOf(e.path)
+    const name = e.path.slice(e.path.lastIndexOf('/') + 1)
+    const day = /^usage-(.*)\.jsonl$/.exec(name)?.[1]
+    const text = day ? days[day] : name === 'agents.cache' ? cache ?? undefined
+      : name === 'notes.json' ? notes && JSON.stringify(notes) : name === 'claude-me.json' ? own || undefined : undefined
+    reads.push(e.path)
     if (text === undefined) return { deny: 'ENOENT' }
-    return { value: { kind: 'file', size: text.length, mtimeMs: 0, isLink: false } }
+    return { value: { kind: 'file', size: text.length, mtimeMs: markOf(text), isLink: false } }
+  })
+  // A folder's files, each with a mark that changes with its words.
+  const entries = (all: Record<string, string>) => ({ value: Object.entries(all).map(([name, text]) =>
+    ({ name, kind: 'file' as const, size: text.length, mtimeMs: markOf(text), isLink: false })) })
+  on('fs.list', (_: any, e: any) => {
+    reads.push(e.path)
+    if (e.path.endsWith('/agents/live')) return entries(lives)
+    if (e.path.endsWith('/.claude/sessions')) return entries(Object.fromEntries(Object.entries(files).map(([pid, text]) => [`${pid}.json`, text])))
+    return entries({
+      ...(cache ? { 'agents.cache': cache } : {}), ...(notes ? { 'notes.json': JSON.stringify(notes) } : {}),
+      ...(own ? { 'claude-me.json': own } : {}), ...Object.fromEntries(Object.entries(days).map(([day, text]) => [`usage-${day}.jsonl`, text])),
+    })
   })
   mock.env(on, { HOME: '/h' })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -49,6 +70,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('session.id', () => ({ value: 'me' }))
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
+    reads.push(e.path)
     const pid = /\.claude\/sessions\/(\d+)\.json$/.exec(e.path)?.[1]
     if (pid) return { value: files[pid] ?? '' }
     const live = /agents\/live\/([\w-]+)$/.exec(e.path)?.[1]
@@ -450,6 +472,13 @@ test('the processor of a session is its process and all below it, between two re
 const ps = (...rows: [number, number, number, string, string?][]) =>
   rows.map(([pid, parent, age, time, command = 'claude']) =>
     `${pid} ${parent} ${Math.floor(age / 3600)}:${two(Math.floor(age / 60) % 60)}:${two(age % 60)} ${time} ${command}`).join('\n') + '\n'
+// What `ps` answers either way it is asked: the table with short names, or the command lines of some pids.
+const psReply = (argv: string[], table: string) => {
+  const rows = table.trim().split('\n').map(r => r.split(/\s+/))
+  if (!argv.includes('-p')) return rows.map(([p, pp, age, time, ...c]) => [p, pp, age, time, c[0]!.slice(c[0]!.lastIndexOf('/') + 1)].join(' ')).join('\n') + '\n'
+  const wanted = argv[argv.length - 1]!.split(',')
+  return rows.filter(r => wanted.includes(r[0]!)).map(([p, , , , ...c]) => [p, ...c].join(' ')).join('\n') + '\n'
+}
 // The shell Claude Code starts for a command.
 const SHELL = '/bin/zsh -c source /h/.claude/shell-snapshots/snapshot.sh && eval x'
 
@@ -465,7 +494,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   on('process.run', (_: any, e: any) => {
     const isPs = e.argv[0] === '/bin/ps'
     if (isPs) ticks += 1
-    return { value: { exitCode: 0, stderr: '', stdout: isPs ? ps([10, 1, 60, `0:0${ticks}.00`]) : '' } }
+    return { value: { exitCode: 0, stderr: '', stdout: isPs ? psReply(e.argv, ps([10, 1, 60, `0:0${ticks}.00`])) : '' } }
   })
   lives = {
     w: JSON.stringify({ out: 12_400, moved: NOW }),
@@ -516,7 +545,7 @@ test('narrow widths drop the points, then the processor, never the live number',
   const clock = engine(on, 0, JSON.stringify({ agents: [session('w', 'a session with a rather long name indeed', { pid: 10 })] }),
     undefined, undefined, { [dayName(NOW)]: turnLine('w', 48_200) })
   let ticks = 0
-  on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? ps([10, 1, 60, `0:0${++ticks}.00`]) : '' } }))
+  on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? psReply(e.argv, ps([10, 1, 60, `0:0${++ticks}.00`])) : '' } }))
   lives = { w: JSON.stringify({ out: 900, moved: NOW + 5000 }) }
   await start($)
   const seen = async (width: number) => {
@@ -605,8 +634,8 @@ test('each row says whether its tab can be closed, and only a note for the last 
   const status: Record<string, string> = { done: 'idle', asks: 'idle', old: 'idle', hung: 'shell', wait: 'shell', cold: 'idle' }
   files = Object.fromEntries(agents.map(a => [String(a.pid), JSON.stringify({ sessionId: a.id, status: status[a.id], statusUpdatedAt: (at - 7200) * 1000 + 400 })]))
   on('process.run', (_: any, e: any) => ({ value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps'
-    ? ps([4, 1, 90_000, '0:01.00'], [41, 4, 82_800, '0:00.01', SHELL], [42, 41, 82_800, '0:00.00', 'ls'],
-      [5, 1, 9000, '0:01.00'], [51, 5, 1200, '0:00.01', SHELL], [52, 51, 1200, '0:00.40', 'gh pr checks 85 --watch']) : '' } }))
+    ? psReply(e.argv, ps([4, 1, 90_000, '0:01.00'], [41, 4, 82_800, '0:00.01', SHELL], [42, 41, 82_800, '0:00.00', 'ls'],
+      [5, 1, 9000, '0:01.00'], [51, 5, 1200, '0:00.01', SHELL], [52, 51, 1200, '0:00.40', 'gh pr checks 85 --watch'])) : '' } }))
   await start($)
   const ui = await $.ui.mount(hint(200))
   expect(textOf(await ui.drawn())).toContain('1 safe to close')
@@ -638,7 +667,7 @@ test('with nothing moving, ps is asked every fifteen seconds and nothing is redr
   let asked = 0, writes = 0
   on('process.run', (_: any, e: any) => {
     if (e.argv[0] === '/bin/ps') asked += 1
-    return { value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? ps([10, 1, 60, '0:01.00']) : '' } }
+    return { value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? psReply(e.argv, ps([10, 1, 60, '0:01.00'])) : '' } }
   })
   on('state.set', (_: any, e: any, next: any) => { writes += 1; return next(e) })
   await start($)
@@ -651,4 +680,35 @@ test('with nothing moving, ps is asked every fifteen seconds and nothing is redr
   expect(asked <= 3).toBe(true)
   // At most the minute turning over.
   expect(writes <= 3).toBe(true)
+})
+
+test('a file is read again only when it changes, and the own kinds are not asked for without a helper', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify({ agents: [session('w', 'writer')] }))
+  lives = { w: JSON.stringify({ out: 5, moved: 1 }) }
+  await start($)
+  reads = []
+  await clock.advance(20_000)
+  // Looks alone, at folders and marks: no file is read again.
+  const looks = reads.length
+  expect(looks > 0 && looks <= 4 * 8).toBe(true)
+  lives = { w: JSON.stringify({ out: 9000, moved: NOW + 21_000 }) }
+  await clock.advance(5000)
+  expect(reads.filter(p => p.endsWith('/live/w')).length).toBe(1)
+  expect(textOf(await (await $.ui.mount(hint(160))).drawn())).toContain('1 working')
+})
+
+test('command lines are asked for once, only for the commands of sessions, and are not kept', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify({ agents: [session('w', 'waits', { pid: 5 })] }))
+  const asked: string[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv.includes('-p')) asked.push(e.argv[e.argv.length - 1])
+    const table = ps([5, 1, 9000, '0:01.00'], [51, 5, 1200, '0:00.01', SHELL], [52, 51, 1200, '0:00.40', 'gh pr checks 85'], [99, 1, 50, '0:00.01', '/bin/zsh -c x'])
+    return { value: { exitCode: 0, stderr: '', stdout: e.argv[0] === '/bin/ps' ? psReply(e.argv, table) : '' } }
+  })
+  await start($)
+  const ui = await $.ui.mount(hint(200))
+  await ui.press({ key: 'others' })
+  await clock.advance(70_000)
+  expect(asked).toEqual(['51,52'])
+  expect(textOf(await ui.drawn())).toContain('waiting: gh pr checks')
 })

@@ -53,18 +53,30 @@ const nameOf = (words: string[]) => {
 // These wait for something without using the processor, and are not stuck for it.
 const WAITERS = /^(gh|sleep|caffeinate|ssh|scp|rsync|curl|wget|watch|fswatch|inotifywait|nc|notarytool|heavy)$/
 
-export type Process = {
+/** What a command line says about a process. `ps` is asked for it only where a session's commands are. */
+export type Facts = { name: string; isShell: boolean; isCommand: boolean; isWaiter: boolean }
+export type Process = Facts & {
   parent: number
   /** Processor seconds used so far, and seconds since it started. */
   seconds: number
   age: number
-  name: string
-  isShell: boolean
-  /** A shell that Claude Code started for a command. */
-  isCommand: boolean
-  isWaiter: boolean
+  /** The kernel's own short name, which changes when a process becomes another program. */
+  short: string
 }
 export type Processes = Map<number, Process>
+export type Known = Map<number, Facts & { short: string }>
+
+const factsOf = (words: string[], line: string): Facts => {
+  const program = words[0]!.slice(words[0]!.lastIndexOf('/') + 1).replace(/^-/, '')
+  const isShell = /^(zsh|bash|sh)$/.test(program)
+  const name = nameOf(words)
+  return {
+    name, isShell,
+    // A shell that Claude Code started for a command.
+    isCommand: isShell && words[1] === '-c' && /shell-snapshots|BASH_VERSINFO/.test(line),
+    isWaiter: WAITERS.test(name.split(' ')[0]!) || (name === 'tail' && words.some(w => /^-[a-zA-Z]*[fF]/.test(w))),
+  }
+}
 
 // `[[days-]hours:]minutes:seconds`, as `ps` writes both the time used and the time since the start.
 const secondsOf = (time: string) => {
@@ -72,23 +84,24 @@ const secondsOf = (time: string) => {
   return Number(days) * 86_400 + clock!.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
 }
 
-/** Every process, from `ps -axwwo pid=,ppid=,etime=,time=,command=`. The command lines are not kept. */
-export const processesOf = (text: string): Processes => {
+/** Every process, from `ps -axo pid=,ppid=,etime=,time=,ucomm=`, with what is already known of its command line. */
+export const processesOf = (text: string, known?: Known): Processes => {
   const all: Processes = new Map()
+  // Without its command line all there is to say of a process follows from its short name: worked out once for each.
+  const named = new Map<string, Facts>()
   for (const row of text.split('\n')) {
     const [pid, parent, since, time, ...words] = row.trim().split(/\s+/)
     if (!words.length) continue
     const seconds = secondsOf(time!)
     const age = secondsOf(since!)
     if (![seconds, age, Number(pid), Number(parent)].every(Number.isFinite)) continue
-    const program = words[0]!.slice(words[0]!.lastIndexOf('/') + 1).replace(/^-/, '')
-    const isShell = /^(zsh|bash|sh)$/.test(program)
-    const name = nameOf(words)
-    all.set(Number(pid), {
-      parent: Number(parent), seconds, age, name, isShell,
-      isCommand: isShell && words[1] === '-c' && /shell-snapshots|BASH_VERSINFO/.test(row),
-      isWaiter: WAITERS.test(name.split(' ')[0]!) || (name === 'tail' && words.some(w => /^-[a-zA-Z]*[fF]/.test(w))),
-    })
+    const short = words.join(' ')
+    const was = known?.get(Number(pid))
+    let facts: Facts | undefined = was?.short === short ? was : undefined
+    // More than one word can be a command line, and then each row is its own.
+    facts ??= words.length > 1 ? factsOf(words, row) : named.get(short)
+    if (!facts) named.set(short, (facts = factsOf(words, row)))
+    all.set(Number(pid), { ...facts, parent: Number(parent), seconds, age, short })
   }
   return all
 }
@@ -112,6 +125,26 @@ const treeOf = (below: Map<number, number[]>, root: number) => {
   const tree = [root]
   for (let i = 0; i < tree.length && tree.length <= 10_000; i++) tree.push(...(below.get(tree[i]!) ?? []))
   return tree
+}
+
+/** The processes in the commands under these sessions whose command line has not been read yet. */
+export const unread = (all: Processes, roots: number[], known: Known) => {
+  const below = childrenOf(all)
+  return roots.flatMap(root => (below.get(root) ?? []).filter(pid => all.get(pid)!.isShell).flatMap(pid => treeOf(below, pid)))
+    .filter(pid => known.get(pid)?.short !== all.get(pid)!.short)
+}
+
+// A command line is worth a second `ps` once its process has lived this long; most are gone before.
+export const WORTH_ASKING = 3
+
+/** Keeps what `ps -ww -o pid=,command= -p …` says, as facts alone: a command line can hold secrets. */
+export const learn = (text: string, all: Processes, known: Known) => {
+  for (const row of text.split('\n')) {
+    const [pid, ...words] = row.trim().split(/\s+/)
+    const p = all.get(Number(pid))
+    if (p && words.length) known.set(Number(pid), { ...factsOf(words, row), short: p.short })
+  }
+  for (const pid of known.keys()) if (!all.has(pid)) known.delete(pid)
 }
 
 /** What a session's background commands are doing: something to wait for, or probably nothing any more. */
