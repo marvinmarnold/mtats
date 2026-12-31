@@ -820,6 +820,9 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" marginLeft={-covered}>
+        {/* The band starts left of the place the engine gave it, and clicks are taken only over that place unless
+            the tree holds an absolute Box. This empty one makes every column react. */}
+        <Box position="absolute" top={0} left={0} width={1} height={1} />
         <Box gap={1}>
           <Text wrap="truncate">{'This session · '}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - 15 - sign.length))}</Text>
           <Button key="rename" plain label="Rename this session and its tab" onPress={rename}><Text dimColor>✎</Text></Button>
@@ -845,7 +848,6 @@ export const register: Register = on => {
         )}
         {open && listed.slice(0, busy).map(otherRow)}
         {open && quiet > 0 && (
-          // The band starts `covered` columns left of where clicks are taken, so the button stands past them.
           <Box gap={2}>
             <Text dimColor>{`  ${quiet} quiet`.padEnd(covered)}</Text>
             <Button key="quiet" label={quietOpen ? 'Hide quiet' : 'Show quiet'} onPress={() => update($, isQuietOpen, v => !v)} />

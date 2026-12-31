@@ -726,7 +726,6 @@ test('the quiet sessions open and close by a button that stands where clicks are
   const ui = await $.ui.mount(hint(160))
   await ui.press({ key: 'others' })
   const folded = textOf(await ui.drawn())
-  // Padded past the columns the band is moved left by, which take no clicks.
   expect(folded).toMatch(/2 quiet {10,}Show quiet/)
   await ui.press({ key: 'quiet' })
   expect(textOf(await ui.drawn())).toContain('Hide quiet')
@@ -740,4 +739,22 @@ test('background sessions with no process are counted under the list', async ($,
   const ui = await $.ui.mount(hint(160))
   await ui.press({ key: 'others' })
   expect(textOf(await ui.drawn())).toContain('6 background with no process')
+})
+
+test('clicks are taken in the columns the band is moved left over', async ($, on) => {
+  engine(on, 0, JSON.stringify(SCENE))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  await ui.press({ key: 'others' })
+  const boxes: any[] = []
+  const walk = (node: any): void => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!node || typeof node !== 'object') return
+    boxes.push(node.props ?? {})
+    walk(node.children ?? node.props?.children)
+  }
+  walk(await ui.drawn())
+  // The band reaches left of its place, and an absolute Box at its left edge is what lets those columns be clicked.
+  expect(boxes.some(p => p.marginLeft < 0)).toBe(true)
+  expect(boxes.some(p => p.position === 'absolute' && p.left === 0 && p.width >= 1)).toBe(true)
 })
