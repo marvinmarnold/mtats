@@ -18,7 +18,7 @@
 - Build it with `cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build`. Without the variable the build stops unless `Scripts/site-data.sh site` has fetched the published data, and that script overwrites the two committed feeds under `site/public/`.
 
 ## Signing
-CI signs from the secrets of the GitHub `release` environment, so no release depends on one machine. Their names are in `CLAUDE.md`, "Secrets".
+CI signs from the secrets of the GitHub `release` environment, so no release depends on one machine. The vault items behind the Sparkle and notary keys are in `CLAUDE.md`, "Secrets".
 
 ## The house install
 The copy in `/Applications` on the build machine is the proof copy for updates.

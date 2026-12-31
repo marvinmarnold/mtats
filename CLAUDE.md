@@ -13,14 +13,17 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 ## Hard rules
 **Tests**
 - On the maintainer's shared build Mac, while working: no full build, test suite, gate, look or timing check. At most one incremental `swift build` of the changed target, at the end of a piece of work. The gate and required checks run on GitHub: start or re-run none by hand.
-- One test on a real Mac per pull request, on the final commit, after review, just before the merge (job `mtats-merge-<PR>`). If it fails, fix and re-run what failed, or all of it if the fix touched other parts.
+- One test on a real Mac per pull request, on the final commit, after review, just before the merge (job `mtats-merge-<PR>`). If it fails, fix and re-run what failed, or all of it if the fix touched other parts. The build Mac is shared: this test, the release preflight (it runs the gate) and any other heavy job wait their turn in its job queue.
 - Timing measurements that need the Mac to itself (`mtats-measure-<job>`): only for a release that claims a number.
-- Elsewhere: `make gate` is green before a pull request; for a docs-only change `Scripts/tests/run.sh` is enough.
+- Elsewhere: `make gate` is green before a pull request. For a docs-only change `Scripts/tests/run.sh` is enough, on any machine.
 
 **Running the app**
 - Start it with `open` or from Finder, never by running `Contents/MacOS/mtats` from a shell: macOS can then hide its menu bar items. No script runs the binary of a bundle with the production identifier (the smoke test uses a `.smoke` copy from `Scripts/smoke-copy.sh`; the app refuses the smoke flag under any other identifier).
-- Start a release build with update checks off: `open -n .build/mtats.app --args -SUEnableAutomaticChecks '<false/>'`. The one exception is the house install (`/Applications` on the build Mac): see `docs/releasing.md`.
+- Start a release build with update checks off: `open -n .build/mtats.app --args -SUEnableAutomaticChecks '<false/>'`. The one exception is the house install (`/Applications/mtats.app` on the build Mac). It is the proof copy for updates: never replace, reinstall or copy a build over it by hand (`docs/releasing.md`).
 - Quit only the copy you started, by its pid. On the build Mac never `pkill mtats`, `killall mtats` or `Scripts/dev.sh`: they hit the house install or share its preferences.
+
+**Releases**
+- Never move or delete a `v*` tag. Never re-run a `release` run older than the newest release. Before any tag or re-run read `docs/releasing.md`.
 
 **Line ceiling**
 - Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and `Plugins/*/Info.plist` (2,069 lines when the revival began). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`.
@@ -30,7 +33,7 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 **Public repo**
 - Nothing private in a commit, pull request, issue or CI log: no install counts, ad plans, spend or contact details. They live in the private marketing hub (see its `rules/MARKETING.md`).
 - Handoff files `docs/HANDOFF-*.md` are git-ignored; never commit one.
-- Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits stay as they are.
+- Commits are authored by the repository owner alone: no `Co-Authored-By` and no line crediting an agent or a tool. Old commits stay as they are; history is not rewritten.
 - A Dependabot pull request is a notice, never merged: `git cherry-pick -n` its commit onto your own branch, commit, open your own pull request and close the bot's.
 
 **Not building**
