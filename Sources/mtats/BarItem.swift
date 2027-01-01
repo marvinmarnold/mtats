@@ -88,7 +88,7 @@ final class BarItem: NSView {
 
     /// Written only when it differs, so that a label that keeps its width costs the window server nothing more.
     private func fit() {
-        let size = NSSize(width: left(widest.count) - 3, height: NSStatusBar.system.thickness)
+        let size = NSSize(width: max(0, left(widest.count) - 3), height: NSStatusBar.system.thickness)
         if frame.size != size { frame = NSRect(origin: .zero, size: size) }
         if item.length != size.width { item.length = size.width }
     }

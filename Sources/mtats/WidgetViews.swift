@@ -70,8 +70,8 @@ struct WidgetLabel {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
                     x = side.width + 1
                 }
-                let styled = NSMutableAttributedString(string: text as String, attributes: attributes), number = text.range(of: "[0-9]+%", options: .regularExpression)
-                if runsOut, number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
+                let styled = NSMutableAttributedString(string: text as String, attributes: attributes)
+                if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
                 content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
                 inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
