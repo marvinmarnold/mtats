@@ -738,14 +738,13 @@ export const register: Register = on => {
       }
       // A list left open by the load before has no clock yet.
       if (isListOpen) wake()
-      // With the list closed there is no fast clock and no `ps`.
+      // With the list closed there is no fast clock. The counts still need to know who uses the processor, so
+      // `ps` is asked from here, no more often than with the list open.
       else {
-        cpu = {}
-        commands = {}
-        processes = undefined
-        known = new Map()
         lastBeat = now
         await readOthers($)
+        const isAny = listed_.some(a => a.live && a.pid && a.id !== id)
+        if (isAny && (!processes || now - processes.at >= (isLively() ? 5000 : 15_000))) await sample($, now)
       }
       await paint($, now)
       if (isScoreOpen) {
@@ -870,8 +869,10 @@ export const register: Register = on => {
 
     const others = (s.sessions ?? []).filter(a => a.id !== s.id)
     const live = others.filter(a => groupOf(a) < 3)
-    // Working is tokens moving, the session's helpers included, and nothing else.
-    const moves = (a: Session) => groupOf(a) !== 0 && isMoving(l.others[a.id], l.now)
+    const percent = (a: Session) => l.cpu[a.id] ?? 0
+    // The one definition of moving, for counts, rows and words: tokens arrived (its helpers' included), or its
+    // processes used the processor in the last look.
+    const moves = (a: Session) => groupOf(a) !== 0 && (isMoving(l.others[a.id], l.now) || percent(a) >= RUNNING_CPU)
     // Claude Code's own word on the session, or else what the list's group means.
     const statusOf = (a: Session) => l.states[a.id]?.status ?? (groupOf(a) >= 2 ? 'idle' : 'busy')
     const verdictOf = (a: Session): Verdict | null => {
@@ -924,16 +925,15 @@ export const register: Register = on => {
       const moved = l.helpers[a.id]?.moved
       return helperMoves(a) ? 'working' : moved ? `no tokens ${ago(drawnAt - moved)}` : 'no tokens'
     }
-    const percent = (a: Session) => l.cpu[a.id] ?? 0
     const stateOf = (a: Session) => {
       if (moves(a)) return 'working'
       if (groupOf(a) === 0 || groupOf(a) === 3) return saysOf(a, s.now)
-      if (percent(a) >= RUNNING_CPU) return 'running'
       const command = l.commands[a.id]
       const isEnded = /^(idle|shell)$/.test(statusOf(a))
       if (command?.kind === 'waiting') return `waiting: ${command.name}`
       if (command && isEnded) return `${command.name} probably stuck ${ago(command.age * 1000)}`
-      if (isEnded) return groupOf(a) === 2 ? saysOf(a, s.now) : 'at its prompt'
+      // The list's own word may be "running", which would say it moves: only the time of a reply is taken from it.
+      if (isEnded) return news.has(a.id) ? 'new' : a.replied ? saysOf(a, s.now) : a.tool === 'claude' ? 'at its prompt' : 'not moving'
       const beat = l.others[a.id]
       if (!beat) return 'in a turn'
       return beat.moved ? `no tokens ${ago(drawnAt - beat.moved)}` : 'no tokens'
@@ -1009,7 +1009,7 @@ export const register: Register = on => {
     }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
       groupOf(a) === 0 ? { color: 'warning', bold: true } : moves(a) ? glow
-        : stateOf(a).includes('probably stuck') ? { color: 'warning' } : /^(running|waiting:)/.test(stateOf(a)) ? {} : { dim: true }
+        : stateOf(a).includes('probably stuck') ? { color: 'warning' } : stateOf(a).startsWith('waiting:') ? {} : { dim: true }
 
     const otherRow = (a: Session, i: number) => {
       const cells = otherRows[i]!
@@ -1023,7 +1023,7 @@ export const register: Register = on => {
         <Text wrap="truncate">
           <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text>
           <Text color={glow.color} bold>{tokens}</Text><Text color={closeColor} dimColor={!closeColor}>{verdict}</Text><Text dimColor>{time}{model}</Text>
-          {moves(a) ? name : <Text dimColor={groupOf(a) !== 0 && stateOf(a) !== 'running'}>{name}</Text>}<Text dimColor>{rest.join('')}</Text>
+          {moves(a) ? name : <Text dimColor={groupOf(a) !== 0}>{name}</Text>}<Text dimColor>{rest.join('')}</Text>
         </Text>
       )
       return (
@@ -1071,10 +1071,13 @@ export const register: Register = on => {
           </Box>
         ))}
         {s.helpers.length > MAX_HELPERS && <Text dimColor>{`  and ${s.helpers.length - MAX_HELPERS} more`}</Text>}
+        {/* The button comes first, and both its words are as wide: nothing on the line can move it from under a click. */}
         {others.length > 0 && (
-          <Box gap={2}>
-            <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}{' '.repeat(Math.max(0, covered - summary.length - (tail ? tail.length + 3 : 0)))}</Text>
-            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
+          <Box key="others-line" gap={2}>
+            <Box key="others-button" flexShrink={0}>
+              <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
+            </Box>
+            <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}</Text>
           </Box>
         )}
         {open && listed.slice(0, busy).map(otherRow)}
