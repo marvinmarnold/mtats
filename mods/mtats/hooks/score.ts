@@ -125,7 +125,8 @@ export const cut = (s: string, n: number) => {
   return s.slice(0, head) + '…' + s.slice(s.length - (n - 1 - head))
 }
 
-const clean = (s: string) => s.replace(/[\x00-\x1f\x7f-\x9f]/g, '')
+// Without control or direction characters, as the app drops them.
+const clean = (s: string) => s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
 
 type Entry = { id: string; name: string; points: number; written: number }
 const rowOf = (e: Entry): Row => ({ ...e, percent: percentOfWritten(e.points, e.written), points: Math.round(e.points) })
@@ -190,7 +191,7 @@ export const boardOf = (days: Record<string, Tally>, today: string, names: Recor
 
   // Ties between two of one name are settled before a time is added to it.
   const base = new Map(named.map((e, i) => [e.id, labels[i]!]))
-  const bySession = ranked(named, (a, b) => base.get(a.id)!.localeCompare(base.get(b.id)!))
+  const bySession = ranked(named, (a, b) => base.get(a.id)!.localeCompare(base.get(b.id)!) || (a.id < b.id ? -1 : 1))
 
   const projects = bare<Entry>()
   for (const d of window) {

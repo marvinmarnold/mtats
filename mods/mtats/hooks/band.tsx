@@ -1039,7 +1039,7 @@ export const register: Register = on => {
           {!isNarrow && (
             <Button key="score" plain label="How your score works" onPress={async () => {
               const said = await toggleScore($)
-              if (said.includes('newer')) await $.ui.toast(said)
+              if (!/is (open|closed)\.$/.test(said)) await $.ui.toast(said)
             }}><Text dimColor>score?</Text></Button>
           )}
         </Box>
