@@ -1,0 +1,36 @@
+{
+  "input": {
+    "volumes": [
+      {
+        "name": "Macintosh HD",
+        "free": 250000000000,
+        "total": 1000000000000
+      }
+    ],
+    "rates": {
+      "read": 1500000,
+      "written": 12000
+    }
+  },
+  "menu_bar": [
+    "250 GB"
+  ],
+  "dropdown": [
+    [
+      "Macintosh HD",
+      "250 GB free"
+    ],
+    [
+      "",
+      "750 GB used of 1.00 TB"
+    ],
+    [
+      "Read",
+      "1.5 MB/s"
+    ],
+    [
+      "Write",
+      "12 KB/s"
+    ]
+  ]
+}

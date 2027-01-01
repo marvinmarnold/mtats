@@ -1,0 +1,41 @@
+{
+  "input": {
+    "percent": 62,
+    "charging": true,
+    "charged": false,
+    "on_adapter": true,
+    "minutes": 75,
+    "health": "Good",
+    "cycles": 12,
+    "adapter_watts": 96
+  },
+  "menu_bar": [
+    "62%"
+  ],
+  "dropdown": [
+    [
+      "Charge",
+      "62%"
+    ],
+    [
+      "State",
+      "Charging"
+    ],
+    [
+      "Time to full",
+      "1 h 15 min"
+    ],
+    [
+      "Health",
+      "Good"
+    ],
+    [
+      "Cycles",
+      "12"
+    ],
+    [
+      "Power adapter",
+      "96 W"
+    ]
+  ]
+}

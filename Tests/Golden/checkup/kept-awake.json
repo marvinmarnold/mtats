@@ -1,0 +1,35 @@
+{
+  "input": {
+    "holds": [
+      {
+        "program": "Music",
+        "seconds": 90
+      },
+      {
+        "program": "caffeinate",
+        "seconds": 10800
+      },
+      {
+        "program": "zoom.us",
+        "seconds": 600
+      },
+      {
+        "program": "Music",
+        "seconds": 7200
+      }
+    ],
+    "background": [],
+    "processes": []
+  },
+  "menu_bar": [],
+  "dropdown": [
+    [
+      "Kept awake by",
+      "caffeinate · 3 h, Music · 2 h and 1 more"
+    ],
+    [
+      "Ports",
+      "none of your programs listens"
+    ]
+  ]
+}

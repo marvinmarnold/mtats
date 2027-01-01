@@ -57,6 +57,8 @@ let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
 let isOld = false
 let isUnplaced = false
 
+// The environment of a Linux machine, or undefined on a Mac.
+let linux: Record<string, string> | undefined
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
@@ -65,6 +67,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   lives = {}
   reads = []
   rows = {}
+  const isLinux = !!linux
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
@@ -89,7 +92,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     })
     return { value: [...listed.value, ...others.map(o => ({ ...o, size: 0, mtimeMs: 0 }))] }
   })
-  mock.env(on, { HOME: '/h' })
+  mock.env(on, { HOME: '/h', ...(linux ?? {}) })
   panes = []
   copies = []
   clipboard = 'takes'
@@ -117,6 +120,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
+    if (isLinux && e.path === '/proc/sys/kernel/ostype') return { value: 'Linux\n' }
     if (e.path.endsWith('/.claude-plugin/plugin.json')) return manifest ? { value: manifest } : { deny: 'ENOENT' }
     const pid = /\.claude\/sessions\/(\d+)\.json$/.exec(e.path)?.[1]
     if (pid) return { value: files[pid] ?? '' }
@@ -511,6 +515,54 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   expect(sent).toContain('cat >>')
   const line = JSON.parse(runs[1].init.stdin)
   expect(line).toEqual({ t: NOW / 1000, s: 'me', p: 'website', m: 'claude-sonnet-5-6', i: 1, o: 2, w: 3, h: 2, r: 4 })
+})
+
+test('a line names the helper\'s type and says whether its turn committed, and nothing of the command', async ($, on) => {
+  engine(on, 1, null)
+  const lines: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.init?.stdin) lines.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('session.repo', () => ({ value: { root: '/h/code/website', remote: null, isKnown: false } }))
+  on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
+  let said = ''
+  on('tool.call', () => ({ result: {}, text: said }))
+  const usage = {
+    model: 'claude-sonnet-5-6', input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3,
+    cache_read_input_tokens: 4, ephemeral_5m_input_tokens: 1, ephemeral_1h_input_tokens: 2,
+  }
+  const turn = { answer: '', durationMs: 1, isAborted: false, reason: 'answer' as const, usage }
+  const bash = async (command: string, output: string, agentId?: string) => {
+    said = output
+    await $.tool.call({ tool: 'Bash', command, agentId } as any)
+  }
+  const done = async (turnId: string, agentId?: string) => {
+    await $.turn.complete({ ...turn, turnId, agentId })
+    return lines[lines.length - 1]
+  }
+
+  // Neither a failed commit, another command with such output, nor a look-alike command counts.
+  await bash('git commit -m secret', 'nothing to commit, working tree clean')
+  await bash('git log', '[main 1a2b3c4] secret')
+  await bash('git commit-graph write', '[main 1a2b3c4] secret')
+  expect('ok' in await done('a')).toBe(false)
+
+  await bash('git add a && git -C /h/x commit -m secret | tail -2', '[main 1a2b3c4] secret\n 1 file changed', 'h0')
+  // The helper's commit is not the main loop's, and it is said once.
+  const main = await done('b')
+  expect('ok' in main).toBe(false)
+  expect('a' in main).toBe(false)
+  const helper = await done('c', 'h0')
+  expect(helper.a).toBe('general-purpose')
+  expect(helper.ok).toBe(1)
+  expect(JSON.stringify(helper)).not.toContain('secret')
+  expect('ok' in await done('d', 'h0')).toBe(false)
+  // A helper the list does not have gets no type.
+  expect('a' in await done('e', 'gone')).toBe(false)
+
+  await bash('git commit -m x', '[detached HEAD 1a2b3c4] x')
+  expect((await done('f')).ok).toBe(1)
 })
 
 test('the same cache as the panel: its groups, order and words, and the counts agree', async ($, on) => {
@@ -1382,3 +1434,14 @@ test('day files older than 31 days are removed once a day, and nothing else is',
   expect(removed[1]).toContain(`${folder}/${name(31)}`)
   expect(removed[1]).not.toContain(`${folder}/${name(30)}`)
 })
+
+for (const [set, folder] of [[undefined, '/h/.local/share'], ['/d', '/d'], ['relative', '/h/.local/share']] as const) {
+  test(`Linux keeps the files under ${folder} with XDG_DATA_HOME ${set}`, async ($, on) => {
+    linux = set === undefined ? {} : { XDG_DATA_HOME: set }
+    engine(on, 0, CACHE)
+    linux = undefined
+    await start($)
+    expect(reads).toContain(`${folder}/mtats/agents`)
+    expect(reads.some(p => p.includes('/Library/'))).toBe(false)
+  })
+}
