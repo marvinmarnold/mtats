@@ -135,6 +135,8 @@ panel_of "$T/panel.json" CPU Total Used "${FOOT[@]}"
 is "$(check open "$T/panel.json" CPU Memory)" ok
 # The second click of 0.1.3: the panel is still there.
 is "$(check closed "$T/panel.json" | cut -c1-11)" "MISS: open:"
+panel_of "$T/panel.json" CPU Total Checkup Awake "${FOOT[@]}" # Checkup stands below CPU
+is "$(check open "$T/panel.json" CPU Checkup Memory)" ok
 panel_of "$T/panel.json" CPU Total Memory Used "${FOOT[@]}" # more than the pressed widget
 is "$(check open "$T/panel.json" CPU Memory)" "MISS: not one widget alone: CPU, Memory"
 panel_of "$T/panel.json" Memory "${FOOT[@]}" # the widget without its rows

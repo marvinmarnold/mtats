@@ -32,9 +32,13 @@ public final class AgentsWidget: MTatsWidget {
         var listed: [ListedAgent]?
         var weekly = WeeklyLimit.Cache()
         var score = TokenScore.Cache()
+        var files = OtherLimit.Cache()
+        var others: [OtherLimit] = []
         var gate = ClaudeAgents.Gate()
         var daily = DailySummary()
         self.init(gather: { ask, context in
+            // Other tools' limits show in the panel alone, so their files are read only then.
+            if context.panelOpen || context.reason == .panelOpened { others = OtherLimit.read(cache: &files) }
             if context.panelOpen || context.now.timeIntervalSince(counted) >= 29.5 { (counts, counted) = ([:], context.now) }
             // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who
             // waits, which is looked for at every count, except in Low Power Mode.
@@ -48,7 +52,7 @@ public final class AgentsWidget: MTatsWidget {
             let today = TokenScore.count(cache: &score, context: context, names: listed == nil ? nil : names, now: Date())
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
-                                        score: today.score, board: today.board, waiting: waiting ?? [:],
+                                        score: today.score, board: today.board, waiting: waiting ?? [:], others: others,
                                         yesterday: daily.check(now: Date(), notify: AgentsWidget.post))
         }, start: { job in queue.async(execute: job) })
     }
@@ -88,8 +92,8 @@ public final class AgentsWidget: MTatsWidget {
     }
 
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
-                        board: ScoreBoard? = nil, waiting: [String: Double?] = [:], yesterday: [DailySummary.Project] = [],
-                        now: Date = Date()) -> Reading {
+                        board: ScoreBoard? = nil, waiting: [String: Double?] = [:], others: [OtherLimit] = [],
+                        yesterday: [DailySummary.Project] = [], now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -146,7 +150,7 @@ public final class AgentsWidget: MTatsWidget {
             rows.append(Row("Claude week", used, fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
         }
-        rows += board?.rows ?? []
+        rows += OtherLimit.rows(others, now: now) + (board?.rows ?? [])
         // A headed list: its note ends it, and needs the full stop to be read as a note.
         if !yesterday.isEmpty {
             rows.append(Row("", "Yesterday by project"))
