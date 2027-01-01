@@ -272,6 +272,26 @@ test('the live file says whether this session can be closed, and since when, wit
   expect(Object.keys(written.at(-1)).sort()).toEqual(['at', 'close', 'id', 'moved', 'out'])
 })
 
+test('a quiet session writes its live file again once a minute, and no more often', async ($, on) => {
+  const clock = engine(on, 0, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await clock.advance(2000)
+  expect(written.length).toBe(1)
+  await clock.advance(55_000)
+  expect(written.length).toBe(1)
+  await clock.advance(10_000)
+  expect(written.length).toBe(2)
+  expect(written[1].at - written[0].at).toBeGreaterThanOrEqual(60_000)
+  expect(written[1].close).toEqual(written[0].close)
+  await clock.advance(120_000)
+  expect(written.length).toBeLessThanOrEqual(4)
+})
+
 test('the closed line drops words before it cuts the name', async ($, on) => {
   const name = 'Orchard inventory sharing'
   const list = JSON.parse(CACHE).agents

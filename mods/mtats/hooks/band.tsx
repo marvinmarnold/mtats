@@ -109,6 +109,9 @@ let painted = ''
 let lastBeat = 0
 // Whether this session can be closed, as its own line says it, and since when: the app reads it from the live file.
 let closing: { verdict: string; at: number } | undefined
+// The file is written again this often while nothing changes: an old top-level `at` is a dead session's.
+const FRESH_MS = 60_000
+let wroteAt = 0
 
 const LIVE_MS = 500
 // Two greens, turn about: the pulse of what moves.
@@ -473,6 +476,7 @@ async function publish($: EngineInterface, now: number) {
   if (mine.isHeard) Object.assign(mine, { moved: now, isHeard: false, isDirty: true })
   if (!mine.isDirty) return
   mine.isDirty = false
+  wroteAt = now
   const sweep = mine.isFirst ? 'sweep' : ''
   mine.isFirst = false
   try {
@@ -658,6 +662,7 @@ export const register: Register = on => {
     kinds = { at: 0, names: {} }
     lastBeat = 0
     closing = undefined
+    wroteAt = 0
     processes = undefined
     listed_ = []
     isListOpen = false
@@ -771,8 +776,9 @@ export const register: Register = on => {
       }
       // The words alone: the why can quote a note.
       const verdict = ownVerdict(await read($, doing), sessions?.find(a => a.id === id), helpers, value.note).text
-      if (verdict !== closing?.verdict) {
-        closing = { verdict, at: now }
+      const isNewVerdict = verdict !== closing?.verdict
+      if (isNewVerdict) closing = { verdict, at: now }
+      if (isNewVerdict || now - wroteAt >= FRESH_MS) {
         mine.isDirty = true
         wake()
       }
