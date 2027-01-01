@@ -84,11 +84,14 @@ final class TokenScoreTests: XCTestCase {
         XCTAssertTrue(reading.rows.contains(Row("Claude week", "9%, on track 3%", fraction: 0.09)))
     }
 
-    func testTheBarAndThePanel() {
+    func testTheBarAndThePanel() throws {
+        try write("{\"o\":1206469}\n")
+        let board = TokenScore.count(folder: folder, cache: &cache, context: SampleContext(reason: .tick, now: Date(), lowPower: false, lookupAllowed: false),
+                                     names: [:], now: calendar.date(from: DateComponents(year: 2031, month: 3, day: 10, hour: 12))!, calendar: calendar).board
         let agent = AgentEntry(id: "a", name: "n", state: .working)
-        let reading = AgentsWidget.reading(AgentSummary(agents: [agent]), weekly: .at(percent: 9, resets: Date()), score: 1_206_469)
+        let reading = AgentsWidget.reading(AgentSummary(agents: [agent]), weekly: .at(percent: 9, resets: Date()), score: 1_206_469, board: board)
         XCTAssertEqual(reading.lines, [Line("1 · 9% · 1.206M")])
-        XCTAssertTrue(reading.rows.contains(Row("Token score", "1,206,469")))
+        XCTAssertTrue(reading.rows.contains(Row("Token score", "1,206,469 · 100% counted")))
         XCTAssertEqual(AgentsWidget.reading(AgentSummary(agents: [agent]), weekly: .notSetUp).lines, [Line("1")])
         XCTAssertEqual(AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp, score: 5).lines, [])
     }

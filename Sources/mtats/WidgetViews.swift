@@ -5,6 +5,9 @@ import SwiftUI
 
 // Everything the host draws, from plain values, so that a test draws it with no store.
 extension Severity { var color: Color { self == .critical ? .red : self == .warning ? .orange : .primary } }
+/// Somebody waits for the person: yellow, which a busy load's orange is not. The system's own yellow is too
+/// pale to read on a light background.
+extension NSColor { static let needsYou = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) } }
 
 /// A widget's icon by name: one of the host's own glyphs, or a system symbol's. A name that cannot be drawn takes no room.
 struct WidgetIcon: View {
@@ -37,7 +40,7 @@ struct WidgetLabel {
         spokenValue = shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
         }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken)
-        let color: NSColor = severity == .critical ? .systemRed : severity == .warning ? .systemOrange : .labelColor
+        let color: NSColor = severity == .critical ? .systemRed : shown.first?.icon == "exclamationmark.circle.fill" ? .needsYou : severity == .warning ? .systemOrange : .labelColor
         let points: CGFloat = shown.count > 1 ? 9 : 11
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: points, weight: .medium), .foregroundColor: color]
         // An icon as a piece of its own size; a name that cannot be drawn takes no room.
@@ -141,9 +144,7 @@ private enum GPUGlyph {
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             let u = min(rect.width, rect.height) / 16
             func stroke(_ path: NSBezierPath, width: CGFloat = 1.15, dash: [CGFloat] = []) {
-                path.lineWidth = width * u
-                path.lineCapStyle = .round
-                path.lineJoinStyle = .round
+                (path.lineWidth, path.lineCapStyle, path.lineJoinStyle) = (width * u, .round, .round)
                 if !dash.isEmpty { path.setLineDash(dash.map { $0 * u }, count: dash.count, phase: 0) }
                 path.stroke()
             }
@@ -161,8 +162,7 @@ private enum GPUGlyph {
             stroke(line(5, 13.5, 13, 13.5), width: 1.1, dash: [1.2, 1.4])
             return true
         }
-        image.isTemplate = true
-        made[side] = image
+        (image.isTemplate, made[side]) = (true, image)
         return image
     }
 }
@@ -222,7 +222,7 @@ struct PanelSection: View {
                     Spacer()
                     if let attention {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
-                            .foregroundStyle(attention == "critical" ? Color.red : .orange).accessibilityHidden(true)
+                            .foregroundStyle(attention == "critical" ? Color.red : attention == "needs you" ? Color(nsColor: .needsYou) : .orange).accessibilityHidden(true)
                     }
                     Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityHidden(true)
                 }.font(.headline).contentShape(Rectangle())
@@ -350,7 +350,7 @@ private struct RowLine: View {
 private struct StateMark: View {
     let value: String
     var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", .orange)
+        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
             : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
             : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
         Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
@@ -371,13 +371,13 @@ private struct LinkedRow: View {
                 StateMark(value: row.value)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.label).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                    Text(row.value).font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text(row.value).font(.system(size: 10)).foregroundStyle(row.value.hasPrefix("needs you") ? Color.primary : Color.secondary)
                         .lineLimit(row.value.hasPrefix("needs you") || PanelLayout.isStopped(row) ? 2 : 1).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 4).padding(.vertical, 2).contentShape(Rectangle())
-            .background(chosen ? Color.accentColor.opacity(0.3) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
+            .background(chosen ? Color.accentColor.opacity(0.3) : row.value.hasPrefix("needs you") ? Color(nsColor: .needsYou).opacity(hovering ? 0.25 : 0.15) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, -4).padding(.vertical, -2)

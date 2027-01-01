@@ -90,6 +90,8 @@ export type Snap = {
   top: string
   /** The folder this session runs in, with ~ for the home folder. */
   cwd?: string
+  /** A version of the mod on disk that is newer than the running one. */
+  newer?: string
   helpers: Helper[]
   /** Background tasks that are not helpers. */
   tasks: number

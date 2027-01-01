@@ -61,6 +61,11 @@ final class PanelPressTests: XCTestCase {
         XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.3), .open, "the fading may still run")
     }
 
+    func test_answer_toAPressOnAnotherItem() {
+        XCTAssertEqual(PanelPress.answer(isOpen: true, closedAt: nil, now: 1000, otherItem: true), .open, "it moves the panel")
+        XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.005, otherItem: true), .open, "also when this press closed it")
+    }
+
     func test_answer_toAPressOnALabel() {
         func answer(_ pressed: String?, isOpen: Bool) -> PanelPress {
             PanelPress.answer(isOpen: isOpen, closedAt: 1000, now: 1000.005, pressed: pressed, openedAt: "cpu")

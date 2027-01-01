@@ -26,7 +26,16 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
 public enum ClaudeAgents {
     /// `claude` is started when its list may have changed, and after five minutes anyway: an opened panel always asks.
     public struct Gate {
-        var seen: [String] = [], at = Date.distantPast; public init() {}
+        var seen: [String] = [], at = Date.distantPast, waiting: Set<String> = [], hurried = Date.distantPast; public init() {}
+        /// `due` is the widget's own pace. A change in who waits does not wait for it, once in 10 s. Nil: not read.
+        public mutating func asks(due: Bool, waiting now: Set<String>?, stamp: @autoclosure () -> [String], at: Date, anyway: Bool) -> Bool {
+            let turned = now.map { $0 != waiting } ?? false
+            let early = !due && turned && at.timeIntervalSince(hurried) >= 9.5
+            guard due || early, passes(stamp(), now: at, anyway: anyway || early) else { return false }
+            waiting = now ?? waiting // a change held back is still one at the next count
+            if early { hurried = at }
+            return true
+        }
         public mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
             let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 299.5
             if passes { (seen, at) = (stamp, now) }
@@ -36,6 +45,35 @@ public enum ClaudeAgents {
 
     public static func parse(_ data: Data) -> [ListedAgent]? { try? JSONDecoder().decode([ListedAgent].self, from: data) }
 
+    private struct SessionFile: Decodable {
+        var sessionId, status: String?
+        var statusUpdatedAt: Double?
+    }
+
+    /// The sessions whose own file says "waiting", with the second since 1970 from which it has, if it says. Three
+    /// fields of each running `<pid>.json` are read. Claude Code does not document the file: a missing, broken or
+    /// unlike one counts as not waiting.
+    public static func waiting(claude: URL = Subtasks.claudeFolder(),
+                        read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> [String: Double?] {
+        var found: [String: Double?] = [:]
+        func parsed(_ data: Data?) -> SessionFile? { data.flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) } }
+        let folder = claude.path + "/sessions"
+        scan(folder) { at, name in
+            guard let pid = sessionPID(name), runs(pid), let s = status(at, name), s.mode & S_IFMT == S_IFREG, s.size < 65536,
+                  // Once more where it does not parse: it may be in the middle of being written.
+                  let file = parsed(read(folder + "/" + name)) ?? parsed(read(folder + "/" + name)),
+                  file.status == "waiting", let id = file.sessionId else { return }
+            found.updateValue(file.statusUpdatedAt.map { $0 / 1000 }, forKey: id)
+        }
+        return found
+    }
+
+    private static func sessionPID(_ name: String) -> Int32? {
+        name.hasSuffix(".json") ? Int32(name.dropLast(5)).flatMap { $0 > 0 ? $0 : nil } : nil
+    }
+
+    private static func runs(_ pid: Int32) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
+
     /// What may change the list: the session files and whether their processes run, the background jobs' states
     /// and the daemon's roster. Names, sizes and times only: no file is opened.
     public static func stamp(claude: URL = Subtasks.claudeFolder()) -> [String] {
@@ -44,8 +82,8 @@ public enum ClaudeAgents {
             if let s = status(at, name) { seen.append("\(name) \(s.size) \(s.modified.timeIntervalSince1970) \(more)") }
         }
         scan(claude.path + "/sessions") { at, name in
-            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), pid > 0 else { return }
-            add(at, name, kill(pid, 0) == 0 || errno == EPERM ? "runs" : "gone")
+            guard let pid = sessionPID(name) else { return }
+            add(at, name, runs(pid) ? "runs" : "gone")
         }
         scan(claude.path + "/jobs") { at, name in add(at, name + "/state.json") }
         add(AT_FDCWD, claude.path + "/daemon/roster.json")
