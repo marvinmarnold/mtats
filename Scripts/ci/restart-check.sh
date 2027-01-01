@@ -30,6 +30,14 @@ s = json.load(sys.stdin)
 assert s["items"] and not s["panels"], "no items, or a window is open: %d items, %d windows" % (len(s["items"]), len(s["panels"]))
 print(" ".join("%d,%d" % (i["frame"]["x"], i["frame"]["w"]) for i in sorted(s["items"], key=lambda i: i["frame"]["x"])))'
 }
+# same <before> <after>: as many items, each with its right edge where it was. 12 points are allowed: an item is as wide as the
+# number it shows at that moment (seen: 61 and 64), which moves those to its left. Two items that changed places differ by more.
+same() {
+  /usr/bin/python3 -I -c '
+import sys
+a, b = ([sum(map(int, i.split(","))) for i in s.split()] for s in sys.argv[1:])
+sys.exit(not (len(a) == len(b) and all(abs(x - y) <= 12 for x, y in zip(a, b))))' "$1" "$2"
+}
 open "$APP" --args -SUEnableAutomaticChecks '<false/>' -publicIPLookupEnabled '<false/>' -restartAfterQuiet 5
 sleep 10
 [[ "$(running | wc -l | tr -d ' ')" == 1 ]] || fail "the app did not start once"
@@ -45,7 +53,7 @@ for round in 1 2 3; do
   NEW=$(running)
   [[ "$(wc -w <<<"$NEW" | tr -d ' ')" == 1 && "$NEW" != "$OLD" ]] || fail "round $round: 10 s after, running: $NEW"
   AFTER=$(places "$round-10s") || fail "round $round: 10 s after"
-  [[ "$AFTER" == "$BEFORE" ]] || fail "round $round: places before $BEFORE, after $AFTER"
+  same "$BEFORE" "$AFTER" || fail "round $round: places before $BEFORE, after $AFTER"
   MB=$(footprint "$NEW" | awk '$1 == "phys_footprint:" { print ($3 == "KB" ? $2 / 1024 : $3 == "GB" ? $2 * 1024 : $2) }')
   [[ -n "$MB" ]] || fail "no footprint was read"
   FOOTPRINTS+=("$MB")
