@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Which projects used the most tokens yesterday, from the lines the Claude Code mod appends, one for each turn
-// (ADR-0011). No transcript is read and nothing leaves the Mac.
+// (ADR-0012). No transcript is read and nothing leaves the Mac.
 import Foundation
 
 public struct DailySummary {

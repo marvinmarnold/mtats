@@ -93,4 +93,12 @@ mkdir -p Sources/AgentsCore Plugins/AgentsWidget; seq 700 >Sources/AgentsCore/A.
 echo 750 >Scripts/line-ceiling-agents.txt
 passes "agents plugin: 750 lines, ceiling 750, room 0"
 echo more >>Sources/AgentsCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-agents.txt"
+echo 751 >Scripts/line-ceiling-agents.txt
+
+# And so has Checkup.
+mkdir -p Sources/CheckupCore Plugins/CheckupWidget; seq 300 >Sources/CheckupCore/A.swift; seq 9 >Plugins/CheckupWidget/Info.plist
+echo 309 >Scripts/line-ceiling-checkup.txt
+passes "checkup plugin: 309 lines, ceiling 309, room 0"
+passes "product code: 1900 lines, ceiling 1900, room 0"
+echo more >>Sources/CheckupCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-checkup.txt"
 exit 0

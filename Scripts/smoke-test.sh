@@ -62,7 +62,7 @@ NETWORK=$(awk '$5 ~ /^(IPv4|IPv6|NPOLICY|CHAN)$/' <<<"$FILES" | sort -u)
 LOADED_IDS=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_IDS: //p' "$LOG")
 echo "Loaded widget IDs: ${LOADED_IDS}"
 # Battery makes a widget only on a Mac that has one.
-[[ "${LOADED_IDS/battery,/}" == agents,cpu,disk,gpu,network,ram ]] || fail "expected exactly the built-in widgets"
+[[ "${LOADED_IDS/battery,/}" == agents,checkup,cpu,disk,gpu,network,ram ]] || fail "expected exactly the built-in widgets"
 NAMES=$(sed -n 's/^SMOKE_TEST_LOADED_WIDGET_NAMES: //p' "$LOG")
 echo "Loaded widget names: ${NAMES}"
 [[ ",$NAMES," == *,ram=Memory,* ]] || fail "the widget 'ram' is not named Memory"

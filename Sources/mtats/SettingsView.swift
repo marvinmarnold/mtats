@@ -44,7 +44,8 @@ public struct SettingsView: View {
 
     /// The person's own items, as wide as they are in the bar.
     private var preview: some View {
-        let on = ordered.filter { settings.isEnabled(widgetID: $0.widget.id) }
+        let enabled = ordered.filter { settings.isEnabled(widgetID: $0.widget.id) }
+        let inBar = BarLayout.groups(enabled.map(\.widget.id), compact: true).flatMap(\.ids), on = enabled.filter { inBar.contains($0.widget.id) }
         let compact = BarLayout.isCompact(asked: settings.compactMenuBar, notches: NSScreen.screens.map { $0.safeAreaInsets.top > 0 })
         return HStack {
             Text("Preview").font(.subheadline).foregroundStyle(.secondary)
