@@ -67,11 +67,14 @@ final class AgentOpener {
 
     private static func look(for id: String) -> Found? {
         let home = NSHomeDirectory()
-        let claude = tool("claude", in: ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin",
-                                         "\(home)/.npm-global/bin", "\(home)/.bun/bin"])
+        // The first install of Claude Code: in the usual folders, then where Nix puts one.
+        let claude = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin",
+                      "\(home)/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
+            .map { $0 + "/claude" }.first(where: FileManager.default.isExecutableFile)
         let list = claude.flatMap { run($0, ["agents", "--json"]) }
             .flatMap { try? JSONDecoder().decode([ListedSession].self, from: $0) } ?? []
-        let born = births()
+        // The birth time of each of this user's processes, in microseconds since 1970.
+        let born = Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
         // A listed pid that is not a process of this user is a stopped session.
         let live = list.map { session in
             var session = session
@@ -107,20 +110,9 @@ final class AgentOpener {
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
     }
 
-    /// The first install of a program: in `folders`, then where Nix puts one.
-    private static func tool(_ name: String, in folders: [String]) -> String? {
-        let nix = [NSHomeDirectory() + "/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
-        return (folders + nix).map { $0 + "/" + name }.first(where: FileManager.default.isExecutableFile)
-    }
-
     /// A process and those above it, nearest first.
     private static func ancestors(_ pid: Int32, _ processes: [Int32: Proc]) -> [Int32] {
         sequence(first: pid) { processes[$0]?.ppid }.prefix(24).prefix { $0 > 1 }
-    }
-
-    /// The birth time of each of this user's processes, in microseconds since 1970.
-    private static func births() -> [Int32: Int64] {
-        Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// What a command wrote, or nil when it failed or took more than `limit` seconds.
