@@ -6,8 +6,6 @@
 name: compare-helper
 on:
   pull_request:
-  push:
-    branches: [compare-helper]
 concurrency:
   group: compare-helper-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -40,7 +38,7 @@ jobs:
         env:
           BASE: ${{ steps.changes.outputs.base }}
         run: |
-          changed=$(git diff --name-only "$BASE" HEAD -- .github/workflows/compare-helper.yml Scripts/ci/{compare-helper.sh,compare_helper.py,compare_look.py})
+          changed=$(git diff --name-only "$BASE" HEAD -- .github/workflows/compare-helper.yml Scripts/ci/{compare-helper.sh,compare-mod.sh,compare_helper.py,compare_look.py})
           [[ -z "$changed" ]] || echo "::warning title=compare-helper judged by its own copy::This pull request changes the scripts of this check. Read these before trusting a green result: ${changed//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build both helpers
         if: steps.changes.outputs.run
@@ -73,38 +71,14 @@ jobs:
       # cannot turn a pull request red by itself.
       - name: The mod's tests
         if: steps.changes.outputs.run
-        shell: bash
-        env:
-          BASE: ${{ steps.changes.outputs.base }}
         run: |
           npm install -g @anthropic-ai/claude-code@2.1.358
-          # try <side whose hooks> <output file>: the mod as it stands in $RUNNER_TEMP/mod, with an empty HOME.
-          try() {
-            rm -rf "$RUNNER_TEMP/mod-home"; mkdir -p "$RUNNER_TEMP/mod-home"
-            local code=0
-            env -i HOME="$RUNNER_TEMP/mod-home" PATH="$PATH" TZ=UTC LANG=en_US.UTF-8 DISABLE_AUTOUPDATER=1 \
-              claude plugin test "$RUNNER_TEMP/mod" </dev/null >"$2" 2>&1 || code=$?
-            echo "exit $code" >>"$2"
-            cat "$2"
-            return "$code"
-          }
+          # The base's tests and their fixtures, on the hooks of each side.
           for side in base head; do
-            rm -rf "$RUNNER_TEMP/mod"
-            cp -R "$RUNNER_TEMP/$side/mods/mtats" "$RUNNER_TEMP/mod"
-            # The base's tests and their fixtures, on the hooks of each side.
-            rm -rf "$RUNNER_TEMP/mod"/*.test.ts* "$RUNNER_TEMP/mod/fixtures"
-            cp -R "$RUNNER_TEMP/base/mods/mtats"/*.test.ts* "$RUNNER_TEMP/base/mods/mtats/fixtures" "$RUNNER_TEMP/mod/"
-            out="$RUNNER_TEMP/compare/$side/steps/mod-old-tests.note"
-            try "$side" "$RUNNER_TEMP/mod.txt" || true
-            # How long each test took differs from run to run.
-            sed -E 's/\[[0-9]+(\.[0-9]+)? ?(ms|s)\]/[<duration>]/g' "$RUNNER_TEMP/mod.txt" >"$out"
-            # A run that names no passed test has run none.
-            grep -qiE 'pass' "$out" || mv "$out" "${out%.note}.fail"
+            Scripts/ci/compare-mod.sh "$RUNNER_TEMP/$side/mods/mtats" "$RUNNER_TEMP/base/mods/mtats" "$RUNNER_TEMP/compare/$side"
           done
-          rm -rf "$RUNNER_TEMP/mod"
-          cp -R "$RUNNER_TEMP/head/mods/mtats" "$RUNNER_TEMP/mod"
-          try head "$RUNNER_TEMP/mod-head.txt"
-          grep -qiE 'pass' "$RUNNER_TEMP/mod-head.txt"
+          # And the head's own, which must pass.
+          claude plugin test mods/mtats </dev/null
       - name: Compare
         if: always() && steps.changes.outputs.run
         shell: bash

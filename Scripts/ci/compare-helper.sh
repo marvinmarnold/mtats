@@ -40,11 +40,9 @@ rm "$H/inside"
 # A `claude` that lists invented sessions; the live one is whoever asks. A `tmux` that writes down what it is told.
 cat >"$W/fake/claude" <<'S'
 #!/bin/sh
-cat <<J
-[{"pid":$PPID,"sessionId":"sess-live","name":"invented work","cwd":"/work/shop-api","status":"busy","kind":"interactive","startedAt":1600000000000},
- {"sessionId":"sess-wait","id":"job-1","name":"waits for an answer","cwd":"/work/site","state":"blocked","waitingFor":"a choice","kind":"background","startedAt":1600000100000},
- {"sessionId":"sess-gone","id":"job-2","cwd":"/work/old","state":"working","kind":"background"}]
-J
+printf '[%s,\n' '{"pid":'$PPID',"sessionId":"sess-live","name":"invented work","cwd":"/work/shop-api","status":"busy","kind":"interactive","startedAt":1600000000000}'
+printf '%s,\n' '{"sessionId":"sess-wait","id":"job-1","name":"waits for an answer","cwd":"/work/site","state":"blocked","waitingFor":"a choice","kind":"background","startedAt":1600000100000}'
+printf '%s]\n' '{"sessionId":"sess-gone","id":"job-2","cwd":"/work/old","state":"working","kind":"background"}'
 S
 cat >"$BIN/tmux" <<'S'
 #!/bin/sh
@@ -131,6 +129,7 @@ seed_agents; EXTRA=(NO_COLOR=1); step bar-broken "not json" bar
 # refresh: what the bar starts behind its back, asking the fake claude.
 rm -f "$STATE/agents.cache"
 step refresh "" refresh
+must refresh "the fake claude was not asked" grep -qF sess-wait "$STATE/agents.cache"
 step bar-after-refresh "$BAR" bar
 
 # setup, on settings that hold other things, which must survive.
