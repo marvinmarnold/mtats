@@ -175,4 +175,11 @@ final class ScoreBoardTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(count("2031-03-11", open: false, reason: .tick)).read)
         XCTAssertTrue(try XCTUnwrap(count("2031-03-11", reason: .tick)).read)
     }
+
+    func testTheFilesAreNamedByTheGregorianCalendar() {
+        XCTAssertEqual(TokenScore.days.identifier, .gregorian)
+        XCTAssertEqual(TokenScore.days.timeZone, .current)
+        // Noon in UTC on 10 March 2031.
+        XCTAssertTrue(TokenScore.day(Date(timeIntervalSince1970: 1_930_910_400), TokenScore.days).hasPrefix("2031-03-"))
+    }
 }

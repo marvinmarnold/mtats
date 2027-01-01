@@ -22,7 +22,7 @@ public enum TokenScore {
     }
 
     /// Nil when nothing has ever written such a file; 0 on a day with no turn yet.
-    public static func read(folder: URL = WeeklyLimit.folder, cache: inout Cache, now: Date, calendar: Calendar = .current) -> Int? {
+    public static func read(folder: URL = WeeklyLimit.folder, cache: inout Cache, now: Date, calendar: Calendar = days) -> Int? {
         let file = "usage-\(day(now, calendar)).jsonl"
         if cache.file != file { (cache.file, cache.offset, cache.size, cache.changed, cache.tally) = (file, 0, 0, .distantPast, ScoreTally()) }
         let url = folder.appendingPathComponent(file)
@@ -79,7 +79,7 @@ public enum TokenScore {
 
     /// One count for the widget. The older files are looked at only for an open panel: as it opens, and on a new day.
     static func count(folder: URL = WeeklyLimit.folder, cache: inout Cache, context: SampleContext, names: [String: String]?,
-                      now: Date, calendar: Calendar = .current) -> (score: Int?, board: ScoreBoard?) {
+                      now: Date, calendar: Calendar = days) -> (score: Int?, board: ScoreBoard?) {
         guard let score = read(folder: folder, cache: &cache, now: now, calendar: calendar) else { return (nil, nil) }
         if context.panelOpen, context.reason == .panelOpened || cache.listed != cache.file {
             readOlder(folder: folder, cache: &cache, now: now, calendar: calendar)
@@ -89,6 +89,12 @@ public enum TokenScore {
                                   names: names, now: now, calendar: calendar))
     }
 
+    /// The mod names its files by the Gregorian calendar, whatever the Mac is set to.
+    public static var days: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
     static func day(_ date: Date, _ calendar: Calendar) -> String {
         let d = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
