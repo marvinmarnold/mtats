@@ -68,7 +68,7 @@ jobs:
           [[ -n "$BUILT" && "$got" == "$BUILT" ]] || { echo "not the build of probe-build: $got, not $BUILT"; exit 1; }
       - name: Prove the panel helper
         env:
-          ACTIVATE: "0"
+          ACTIVATE: "1"
         run: Scripts/ci/helper-proof.sh "$RUNNER_TEMP/Applications/mtats.app" "$RUNNER_TEMP/proof"
       - name: Summary
         if: always()
