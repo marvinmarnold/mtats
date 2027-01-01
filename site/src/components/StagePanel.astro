@@ -1,0 +1,87 @@
+---
+// SPDX-License-Identifier: MIT
+// The panel of a model, on the app's 280 px grid, with its marks.
+import { app, readings, sessions } from '../data/scenes.js';
+import { area, walk } from '../scripts/stage.js';
+const { scene } = Astro.props;
+const first = walk().now();
+const chevron = 'M3 5.5 8 10.5l5-5';
+const icons = {
+  cpu: 'M4 4h8v8H4zM6 6h4v4H6zM6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5',
+  memory: 'M1.5 4.5h13v6h-13zM4 10.5v2M7 10.5v2M10 10.5v2M12.5 10.5v2',
+  network: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM1.5 8h13M8 1.5c-3.5 3.5-3.5 9.5 0 13M8 1.5c3.5 3.5 3.5 9.5 0 13',
+  agents: 'M1.5 3h13v10h-13zM4 6l2.5 2L4 10M8 10.5h4',
+};
+---
+<div class="ppanel">
+  {scene === 'agents' ? (
+    <>
+      <div class="sec">
+        <p class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.agents} /></svg>{app.section}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></p>
+        <p class="head"><span class="w">4 agents · 1 needs you · 1 idle</span><span class="c">4 agents · 1 idle</span></p>
+        <div class="rows">
+          {sessions.map((s, i) => (
+            <label class="row" for={`tab-${s.name}`} data-s={s.name} style={`--calm:${s.calm};--waiting:${i}`}>
+              {s.name === 'moth' ? (
+                <>
+                  <svg class="mark w tri" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 15.5 14.5H.5z"/><path class="cut" d="M8 6v4M8 12.2v.2"/></svg>
+                  <svg class="mark c busy" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>
+                </>
+              ) : s.state === 'idle' ? (
+                <svg class="mark idle" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 5.5v5M9.8 5.5v5"/></svg>
+              ) : (
+                <svg class="mark busy" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>
+              )}
+              <span class="row-text">
+                <b>{s.name}</b>
+                <span class="val">
+                  {s.name === 'moth' ? <><span class="w">{app.needsYou}</span><span class="c">working</span></> : s.state} · {app.tool} · {s.folder} · {s.age}
+                </span>
+              </span>
+              {s.name === 'moth' && <span class="hint" aria-hidden="true">click it</span>}
+            </label>
+          ))}
+        </div>
+      </div>
+      {[['cpu', 'CPU'], ['memory', 'Memory'], ['network', 'Network']].map(([key, name]) => (
+        <div class="sec"><p class="sec-h folded"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons[key]} /></svg>{name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 10.5 8l-5 5" /></svg></p></div>
+      ))}
+    </>
+  ) : (
+    <>
+      <details class="sec" open>
+        <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.cpu} /></svg>CPU<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
+        <div class="body">
+          <p class="kv dim"><span>Last 5 min</span><span data-v="peak" aria-hidden="true">peak {Math.max(...first.history)}%</span></p>
+          <svg class="graph" viewBox="0 0 256 40" preserveAspectRatio="none" aria-hidden="true"><path data-graph="256" data-high="40" d={area(first.history, 256, 40)} /></svg>
+          <p class="kv"><span>Total</span><span data-v="cpu" aria-hidden="true">{readings.cpu}%</span></p>
+          <p class="kv dim"><span>Core 1 to 8</span></p>
+          <div class="cols" aria-hidden="true">{readings.cores.map((c, i) => <i data-core={i} style={`--load:${c}%`}></i>)}</div>
+          <p class="kv"><span>Thermal state</span><span>normal</span></p>
+          <p class="kv"><span>Load average</span><span>2.14 2.24 2.33</span></p>
+          <p class="kv"><span>Uptime</span><span>3 d 4 h</span></p>
+        </div>
+      </details>
+      <details class="sec">
+        <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.memory} /></svg>Memory<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
+        <div class="body">
+          <p class="kv"><span>Used</span><span data-v="memory" aria-hidden="true">{readings.memory}%</span></p>
+          <p class="kv"><span>Memory pressure</span><span>normal</span></p>
+          <p class="kv"><span>Wired</span><span>2.4 GB</span></p>
+          <p class="kv"><span>Active</span><span>5.9 GB</span></p>
+          <p class="kv"><span>Compressed</span><span>1.5 GB</span></p>
+          <p class="kv"><span>Swap used</span><span>none</span></p>
+        </div>
+      </details>
+      <details class="sec">
+        <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.network} /></svg>Network<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
+        <div class="body">
+          <p class="kv"><span>Download</span><span data-v="down" aria-hidden="true">{readings.down} MB/s</span></p>
+          <p class="kv"><span>Upload</span><span data-v="up" aria-hidden="true">{readings.up} KB/s</span></p>
+          <p class="kv"><span>Public IP</span><span>lookup off</span></p>
+        </div>
+      </details>
+    </>
+  )}
+  <p class="foot" aria-hidden="true"><span>Settings…</span><span>Check for Updates…</span><span>Quit</span></p>
+</div>

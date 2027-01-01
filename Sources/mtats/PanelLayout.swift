@@ -90,8 +90,7 @@ enum PanelLayout {
         return severity == .normal ? nil : severity.rawValue
     }
 
-    /// Where a bar gets its tick, 0 to 1: a value that ends in ", on track 3%" says it, so that the kit's `Row`
-    /// and the plugins built against it stay as they are.
+    /// Where a bar gets its tick, 0 to 1: a value that ends in ", on track 3%" says it, so that the kit's `Row` and the plugins built against it stay as they are.
     static func mark(_ value: String) -> Double? {
         guard value.hasSuffix("%"), let words = value.range(of: ", on track "),
               let percent = Double(value[words.upperBound...].dropLast()), percent >= 0, percent <= 100 else { return nil }
@@ -104,8 +103,7 @@ enum PanelLayout {
             .compactMap(\.link).filter { $0.hasPrefix("mtats:") }
     }
 
-    /// Where the panel opens for a pressed item: at the widget of an item of its own, which is then unfolded, and
-    /// at the first section for the one item for all, which unfolds nothing.
+    /// Where the panel opens: at the one widget pressed (its own item or label), which is then unfolded, and at the first section for a press on several, which unfolds nothing.
     static func opening(item: [String], all: [String]) -> (at: String?, unfold: String?) {
         item.count == 1 && all.count > 1 ? (item[0], item[0]) : (all.first, all.count == 1 ? all.first : nil)
     }
