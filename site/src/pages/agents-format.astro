@@ -101,10 +101,11 @@ const limitsExample = `{"tool":"example-agent","name":"Example agent","at":18000
           <li>Write to another name in the same folder that does not end in <code>.json</code>, then rename it onto the final name.</li>
           <li><code>tool</code>: as in the file name. <code>name</code>: what the panel calls it, at most 40 characters, with no control or direction characters.</li>
           <li><code>at</code>: Unix time in seconds of the values. One over an hour old is shown with its time.</li>
-          <li><code>limits</code>: a list, the longer window first; the first two that have not reset are shown. Each has <code>label</code> (at most 20 characters, such as <code>week</code>), <code>percent</code> used (0 to 100) and <code>resets</code> (Unix time in seconds).</li>
+          <li><code>limits</code>: a list, the longer window first; at most two that have not reset are shown. Each has <code>label</code> (at most 20 characters, such as <code>week</code>), <code>percent</code> used (0 to 100) and <code>resets</code> (Unix time in seconds).</li>
           <li>A missing or wrong field drops what it belongs to. Unknown fields are ignored. A file over 16 KB is skipped, and at most 8 files are read.</li>
         </ul>
         <pre><code>{limitsExample}</code></pre>
+        <p class="independent">mtats is independently developed and is not affiliated with, endorsed by or sponsored by the companies whose tools are named on this page.</p>
       </section>
     </main>
     <footer>
