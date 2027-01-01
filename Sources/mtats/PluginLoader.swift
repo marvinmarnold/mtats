@@ -16,9 +16,7 @@ public final class PluginLoader: ObservableObject {
 
     private let defaults: UserDefaults
 
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     public static func isAPIVersionCompatible(infoDictionary: [String: Any]) -> Bool {
         infoDictionary["MTatsPluginAPIVersion"] as? Int == pluginAPIVersion
@@ -46,12 +44,8 @@ public final class PluginLoader: ObservableObject {
     /// anyone can sign anything that way, which the text says.
     public func signingIdentity(bundlePath: URL) -> String {
         guard let info = signingInformation(bundlePath: bundlePath) else { return "unknown" }
-        if let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
-           let firstCertificate = certificates.first,
-           let summary = SecCertificateCopySubjectSummary(firstCertificate) as String? {
-            return summary
-        }
-        return "unsigned (ad-hoc) — identity not verified"
+        let first = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first
+        return first.flatMap { SecCertificateCopySubjectSummary($0) as String? } ?? "unsigned (ad-hoc) — identity not verified"
     }
 
     /// The hash of the signed code, the key of the one-time warning. A plugin chooses its own
