@@ -8,7 +8,8 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.
 - One colour code with the terminal: red limit or danger, yellow waits for you, green at work, blue room to spare, gray normal **(wanted in the app)**.
 - Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over. The app has the yellow; the rest is **(wanted)**.
-- Little space inside and between items.
+- Little space inside and between items. Ours is only what keeps a number from moving its neighbours: a figure has the room of two digits ("100%" is set narrow), a dash only its own. macOS puts 8 pt on each side of every item, which no app can change.
+- What iStat Menus has and what we take of it: `docs/ISTAT.md`.
 
 ## Panel
 - A click shows only what was clicked: agents do not bring CPU and the rest.
@@ -19,9 +20,12 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 
 ## Settings
 - Setting up should be enjoyable, not flat rows with helper text: minimal, well sized, no loud colours. A live preview shows the person's own bar.
+- General ends in a plain row, the version and Quit, not a box of its own.
 
 ## Agents and names
 - mAgents is installed by default, with its own Settings page.
+- The extras of mAgents are free for the first month, then paid; when the month ends unpaid, only the extras stop. A developer option ends the trial after one minute. **(wanted, not released)**
+- Better agent names are one of the paid extras. **(wanted, not released)**
 - Its menu bar item keeps its three numbers (agents, share of the week's tokens, token score) and the coloured percent while a session waits: only a short yellow mark with the count, "● 1", goes in front. "1 needs you" is said in the panel, the tooltip and VoiceOver.
 - The panel says "Safe to close" in place of "idle", with the terminal's verdict as the mod wrote it; the app works out none of its own, and a verdict older than 150 s is not shown.
 - Names made from folder, project and task, in mtats only **(wanted)**. Choices at setup: on-device (Apple Intelligence; gets folder, session name, recent context) or your own key or model (gets only path and session name). A fallback where Apple's model is missing, as in a VM. Ask once, at setup, before spending someone's tokens.
@@ -30,6 +34,7 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 ## Lines under the prompt
 - Only mtats lines, without losing what the native rows showed. General first (model, effort, context, quota), then this session with folder and helpers, then other sessions, folded. Scrollable.
 - Each session: model, kind, time, tokens. A click jumps to it. Quiet ones fold away; finished ones leave.
+- Nothing that is over is in a list, in the app, the terminal or `top`: a finished session, or an idle one with no tab to go to (a background job, a detached tmux) and nothing running. A session that works stays without a tab. One that waits for you stays; without a process, until its question is three days untouched.
 - The week reads "used / on track", no words; only the first is coloured.
 - The dot before a session says by colour whether it can be closed; a new one can. Doubt is never green. A green verdict without extra tooling **(wanted)**.
 - A phone over SSH is a use: narrow screens work; a `top`-like view **(wanted)**.
@@ -51,4 +56,4 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - Fun Settings and rising numbers vs a utilitarian look: both, through live data and polish.
 - Colour above a fixed percent vs by pace: pace.
 - Plugin added from a library vs installed by default: default.
-- Remove idle sessions vs lose no information: fold them, drop only finished ones.
+- Remove idle sessions vs lose no information: fold those with a tab; drop finished ones and idle ones without a tab.

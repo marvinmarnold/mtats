@@ -25,7 +25,7 @@ public final class StatusBarController {
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
-            (selection.link, selection.showsStopped) = (nil, false)
+            (selection.link, selection.showsStopped) = (nil, true)
             store.panel(isOpen: $0, only: Set(selection.only))
         })
         panel.onKey = { [unowned self] in key($0) }

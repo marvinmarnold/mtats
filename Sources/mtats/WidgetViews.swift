@@ -60,10 +60,13 @@ struct WidgetLabel {
             content = [(.load(look, loads, color), CGRect(origin: .zero, size: inner))]
         } else {
             for line in shown {
-                // One line holds the room of "100%" and stands in its middle, so that no digit moves what is beside it.
+                // One figure holds the room of two digits and stands in its middle; "100%" is set narrow to fit it, so nothing beside it moves. A dash takes only its own room.
                 let one = shown.count == 1, text = (one ? line.text.trimmingCharacters(in: .whitespaces) : line.text) as NSString
-                let measured = text.size(withAttributes: attributes)
-                let lineSize = CGSize(width: max(measured.width, one ? ("100%" as NSString).size(withAttributes: attributes).width : 0), height: measured.height)
+                var own = attributes
+                if one, text == "100%" { own[.font] = NSFont.systemFont(ofSize: points, weight: .medium, width: .condensed) }
+                let measured = text.size(withAttributes: own)
+                let room = one && line.text.contains(where: \.isNumber) ? ("99%" as NSString).size(withAttributes: attributes).width : 0
+                let lineSize = CGSize(width: max(measured.width, room), height: measured.height)
                 let sign = image(line.icon)
                 let row = max(lineSize.height, sign?.1.height ?? 0)
                 var x: CGFloat = 0
@@ -71,7 +74,7 @@ struct WidgetLabel {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
                     x = side.width + 1
                 }
-                let styled = NSMutableAttributedString(string: text as String, attributes: attributes)
+                let styled = NSMutableAttributedString(string: text as String, attributes: own)
                 if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign) }
                 if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
                 content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,

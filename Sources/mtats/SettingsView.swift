@@ -38,7 +38,11 @@ public struct SettingsView: View {
             }
             Form {
                 if page.isEmpty { menuBarPage } else if page == "general" { generalPage } else { agentsPage }
-            }.formStyle(.grouped).controlSize(.small).contentMargins(.vertical, -10, for: .scrollContent).scrollBounceBehavior(.basedOnSize)
+            }.formStyle(.grouped).controlSize(.small).scrollBounceBehavior(.basedOnSize) // no margins of our own: less than its own shows a scroll bar
+            if page == "general" {
+                // With no Dock icon and no app menu, this is a person's usual way to quit.
+                HStack { VersionLabel(); Spacer(); Button("Quit mtats") { NSApp.terminate(nil) } }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
+            }
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -122,16 +126,7 @@ public struct SettingsView: View {
             Toggle("Look up public IP", isOn: applied(\.publicIPLookupEnabled))
                 .help("Asks an outside service when you open a panel, at most once in five minutes, never in Low Power Mode.")
         }
-        Section {
-            if let updateControls { UpdatesSection(controls: updateControls) } else { VersionLabel() }
-        }
-        Section {
-            HStack {
-                Spacer()
-                // With no Dock icon and no app menu, this is a person's usual way to quit.
-                Button("Quit mtats") { NSApp.terminate(nil) }
-            }
-        }
+        if let updateControls { Section { UpdatesSection(controls: updateControls) } }
     }
 
     /// A dragged row takes the place of the one it is dropped on, one step at a time.
@@ -206,10 +201,7 @@ private struct UpdatesSection: View {
         Toggle("Automatically check for updates", isOn: $controls.automaticallyChecks)
         Toggle("Receive beta updates", isOn: $receivesBeta)
         HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                VersionLabel()
-                UpdateRow(reminder: controls.reminder, show: controls.checkForUpdates)
-            }
+            UpdateRow(reminder: controls.reminder, show: controls.checkForUpdates)
             Spacer()
             Button("Check for Updates…") { controls.checkForUpdates() }
                 .disabled(!controls.canCheckForUpdates)

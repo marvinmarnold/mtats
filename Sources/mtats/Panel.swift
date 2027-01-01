@@ -19,7 +19,7 @@ enum PanelPress: Equatable {
     var link: String?
     /// Return was pressed: the chosen row then acts as if it was clicked.
     var presses = 0
-    var showsStopped = false
+    var showsStopped = true
     /// The sections folded to their heading, by widget id, and where to keep them.
     var folded: Set<String> = []
     /// The widgets the press was on, which are all the panel shows, in its order.
