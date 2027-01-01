@@ -146,6 +146,63 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(ClaudeAgents.stamp(claude: claude).count, 2)
     }
 
+    func testOnlyTheRunningSessionsFilesAreReadAndOnlyAWaitingOneCounts() throws {
+        let claude = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: claude) }
+        let sessions = claude.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        var opened: [String] = []
+        func waiting() -> [String: Double?] {
+            ClaudeAgents.waiting(claude: claude) {
+                opened.append(($0 as NSString).lastPathComponent)
+                return FileManager.default.contents(atPath: $0)
+            }
+        }
+        XCTAssertEqual(waiting(), [:])
+        // Typed by hand, never a copy of a real file.
+        let mine = "\(getpid()).json", parent = "\(getppid()).json"
+        func write(_ name: String, _ text: String) throws {
+            try Data(text.utf8).write(to: sessions.appendingPathComponent(name))
+        }
+        try write(mine, #"{"sessionId":"made-up","status":"waiting","statusUpdatedAt":5000}"#)
+        try write(parent, #"{"sessionId":"other","status":"busy","statusUpdatedAt":5000}"#)
+        for name in ["999999999.json", "\(getpid()).key", "notes.json"] { try write(name, #"{"sessionId":"x","status":"waiting"}"#) }
+        XCTAssertEqual(waiting(), ["made-up": 5])
+        XCTAssertEqual(opened.sorted(), [mine, parent].sorted())
+        try write(mine, #"{"sessionId":"made-up","status":"waiting"}"#)
+        XCTAssertEqual(waiting(), ["made-up": nil])
+        for broken in ["{", #"{"sessionId":"made-up"}"#, #"{"sessionId":"made-up","status":"waiting","statusUpdatedAt":"x"}"#] {
+            try write(mine, broken)
+            XCTAssertEqual(waiting(), [:], broken)
+        }
+    }
+
+    func testAChangeInWhoWaitsAsksAtOnceAndNothingElseDoes() {
+        var gate = ClaudeAgents.Gate()
+        func asks(_ waiting: Set<String>?, _ at: Double, due: Bool = false) -> Bool {
+            gate.asks(due: due, waiting: waiting, stamp: ["a"], at: Date(timeIntervalSince1970: at), anyway: false)
+        }
+        XCTAssertTrue(asks([], 0, due: true))
+        XCTAssertFalse(asks([], 5))
+        XCTAssertTrue(asks(["s"], 10))
+        XCTAssertFalse(asks(["s"], 15))
+        XCTAssertFalse(asks(["s"], 40, due: true))
+        XCTAssertFalse(asks(nil, 45))
+        XCTAssertTrue(asks([], 50))
+    }
+
+    func testAWaitingRowSaysHowLongItHasWaited() {
+        var waiting = AgentEntry(id: "a", name: "tide", state: .needsYou)
+        (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
+        func row(_ since: [String: Double?]) -> String {
+            AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .notSetUp, waiting: since,
+                                 now: Date(timeIntervalSince1970: 7300)).rows[1].value
+        }
+        XCTAssertEqual(row(["a": 7060]), "needs you: input needed · waiting 4m · Claude Code · hill")
+        XCTAssertEqual(row(["a": nil]), "needs you: input needed · Claude Code · hill · 2h")
+        XCTAssertEqual(row([:]), "needs you: input needed · Claude Code · hill · 2h")
+    }
+
     func testAListThatFailsIsDropped() {
         var listed: [ListedAgent]? = [ListedAgent(state: "blocked")]
         AgentsWidget.refresh(&listed, ask: false, binary: "/c") { _ in nil }

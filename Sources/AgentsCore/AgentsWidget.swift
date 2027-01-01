@@ -34,14 +34,17 @@ public final class AgentsWidget: MTatsWidget {
         var gate = ClaudeAgents.Gate()
         self.init(gather: { ask, context in
             if context.panelOpen || context.now.timeIntervalSince(counted) >= 29.5 { (counts, counted) = ([:], context.now) }
-            // An opened panel and a list not had yet are asked for whatever the files say.
-            let ask = ask && gate.passes(ClaudeAgents.stamp(), now: context.now, anyway: context.reason == .panelOpened || listed == nil)
+            // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who
+            // waits, which is looked for at every count, except in Low Power Mode.
+            let waiting = context.lowPower ? nil : ClaudeAgents.waiting()
+            let ask = gate.asks(due: ask, waiting: waiting.map { Set($0.keys) }, stamp: ClaudeAgents.stamp(), at: context.now,
+                                anyway: context.reason == .panelOpened || listed == nil)
             AgentsWidget.refresh(&listed, ask: ask, binary: ClaudeAgents.find()) { ClaudeAgents.list(binary: $0) }
             let summary = census.count(listed: listed)
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
-                                        score: TokenScore.read(cache: &score, now: Date()))
+                                        score: TokenScore.read(cache: &score, now: Date()), waiting: waiting ?? [:])
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -80,7 +83,7 @@ public final class AgentsWidget: MTatsWidget {
     }
 
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
-                        now: Date = Date()) -> Reading {
+                        waiting: [String: Double?] = [:], now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -105,10 +108,14 @@ public final class AgentsWidget: MTatsWidget {
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
         rows += shown.filter(\.live).map { a in
-            var parts = [a.words, a.toolName]
+            var parts = [a.words]
+            // How long it has waited, where its file says; else, as for the others, how long it has run.
+            let since = a.state == .needsYou ? waiting[a.id] ?? nil : nil
+            if let since { parts.append("waiting " + age(now.timeIntervalSince1970 - since)) }
+            parts.append(a.toolName)
             if a.subtasks > 0 { parts.append("\(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s")) }
             parts.append(a.folder)
-            if let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
+            if since == nil, let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
             if let by = a.startedBy { parts.append("started by " + by) }
             return Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id))
         }
