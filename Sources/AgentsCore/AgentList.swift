@@ -76,7 +76,7 @@ public enum AgentList {
         // With a list, no pid is claude's here: its sessions come from the list.
         let found = roots.sessions(table, claudePIDs: listed == nil ? roots.claudePIDs() : [], uid: uid, source: source)
         // tmux with no client attached has no tab to go to.
-        let detached = !table.contains { $0.name == "tmux" && $0.ppid != 1 }
+        let detached = !table.contains { $0.name == "tmux" && $0.ppid != 1 && $0.uid == uid }
         func tabless(_ pid: Int32) -> Bool { detached && sequence(first: pid) { current[$0]?.ppid }.prefix(64).contains { current[$0]?.name == "tmux" } }
         var out = found.compactMap { pid, tool -> AgentEntry? in
             guard let process = current[pid] else { return nil }
