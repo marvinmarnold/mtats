@@ -82,7 +82,10 @@ public struct SystemCheckup: CheckupSource {
                 isLocal = UInt32(bigEndian: ini.insi_laddr.ina_46.i46a_addr4.s_addr) >> 24 == 127
             } else {
                 var address = ini.insi_laddr.ina_6
-                isLocal = withUnsafeBytes(of: &address) { $0.prefix(15).allSatisfy { $0 == 0 } && $0[15] == 1 }
+                // ::1, or 127.x.x.x written as ::ffff:127.x.x.x.
+                isLocal = withUnsafeBytes(of: &address) {
+                    $0.prefix(10).allSatisfy { $0 == 0 } && ($0[10...].elementsEqual([0, 0, 0, 0, 0, 1]) || $0[10...12].elementsEqual([255, 255, 127]))
+                }
             }
             found.append(Listener(port, isLocal: isLocal))
         }

@@ -54,7 +54,9 @@ final class CheckupSystemTests: XCTestCase {
     }
 
     func test_anIPv6Socket_isLocalOnlyOnTheLoopback() {
-        for (address, isLocal) in [(in6addr_loopback, true), (in6addr_any, false)] {
+        var mapped = in6_addr() // ::ffff:127.0.0.1
+        withUnsafeMutableBytes(of: &mapped) { $0.copyBytes(from: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 127, 0, 0, 1]) }
+        for (address, isLocal) in [(in6addr_loopback, true), (mapped, true), (in6addr_any, false)] {
             let (fd, port) = listening6(address)
             XCTAssertEqual(system.listeners(getpid()).filter { $0.port == port }, [Listener(port, isLocal: isLocal)])
             close(fd)
