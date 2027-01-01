@@ -26,7 +26,7 @@ MASKS = [
     # The fake `claude` names its caller as the one live session, and process numbers are not repeatable.
     (r'"pid": ?\d+', '"pid": <pid>'),
     # Links are signed with a key made at random on first use.
-    (r"\?k=[0-9A-Za-z_\-+/=]+", "?k=<signature>"),
+    (r"\?k=[0-9A-Za-z_\-+/=]+", lambda m: "?k=<%d characters>" % (len(m[0]) - 3)),
 ]
 STEPS = [
     "statusline-normal", "statusline-again", "statusline-wrapped", "statusline-empty", "statusline-broken",

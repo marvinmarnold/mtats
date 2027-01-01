@@ -80,9 +80,10 @@ must() {
 }
 
 # statusline
-input() { # <session> <cost> <five hour %> <week %>
+input() { # <session> <cost> <five hour %> <week %>; the limits reset half a minute away from a full minute
+  local now; now=$(date +%s)
   printf '{"session_id":"%s","model":{"display_name":"Model X"},"effort":{"level":"high"},"cwd":"/work/shop-api","workspace":{"current_dir":"/work/shop-api"},"context_window":{"used_percentage":33,"total_input_tokens":1200,"total_output_tokens":300},"cost":{"total_cost_usd":%s},"rate_limits":{"five_hour":{"used_percentage":%s,"resets_at":%s},"seven_day":{"used_percentage":%s,"resets_at":%s}}}' \
-    "$1" "$2" "$3" $((NOW + 7830)) "$4" $((NOW + 275430))
+    "$1" "$2" "$3" $((now + 7830)) "$4" $((now + 275430))
 }
 # shellcheck disable=SC2016  # the helper's own shell expands it
 MINE='read -r line; printf "mine: %s" "${#line}"'
@@ -223,5 +224,5 @@ rm "$H/.tmux-live"
 step term-quit-gone "" term quit
 step term-unknown "" term nonsense
 
-left=$(find "$(getconf DARWIN_USER_TEMP_DIR)/TemporaryItems" -path '*/NSIRD_mtats-agent_*' -type f 2>/dev/null || true)
+left=$(find "$(getconf DARWIN_USER_TEMP_DIR)/TemporaryItems" -path '*/NSIRD_mtats-agent_*' 2>/dev/null || true)
 [[ -z "$left" ]] || { echo "compare-helper: the helper left files outside HOME: $left" >&2; exit 1; }
