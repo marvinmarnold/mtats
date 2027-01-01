@@ -68,8 +68,10 @@ final class WeeklyLimitTests: XCTestCase {
         say("a", 1_798_813_700, 40, cost: 6)
         XCTAssertEqual(week(), 59)
         say("b", 1_798_813_701, 41, cost: 4)
+        XCTAssertEqual(week(), 59, "the second has only just said so")
+        say("a", 1_798_814_302, 41, cost: 7)
         XCTAssertEqual(week(), 41)
-        say("a", 1_798_813_800, 2, cost: 7, resets: end + 7 * 86400)
+        say("a", 1_798_814_400, 2, cost: 8, resets: end + 7 * 86400)
         XCTAssertEqual(week(), 2, "a new week")
     }
 }

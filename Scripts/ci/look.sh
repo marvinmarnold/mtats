@@ -273,7 +273,7 @@ compact_click() {
   say "One click $2, at x $at (the item: x $x, $w wide), opened: $(press "$1" "$at" "$(centre "$y" "$h")")"
 }
 compact_clicks() { # name
-  local side where
+  local side inset where
   # At the left stands mAgents, which without agents is only its icon (some 16 points): 8 points in is on it.
   for side in "left 8 x+8" "right 16 x+w-16"; do
     read -r side inset where <<<"$side"

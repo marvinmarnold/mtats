@@ -98,7 +98,7 @@ public struct SessionStore {
         if resets > week.reading.resetsAt || percent >= week.reading.weeklyPercent {
             week = Week(reading: .init(weeklyPercent: percent, resetsAt: resets))
         } else {
-            if week.lower.isEmpty { week.since = r.at }
+            if week.lower.count < 2 { week.since = r.at } // the ten minutes start when a second one joins
             week.lower[r.sessionID] = percent
             if week.lower.count >= 2, r.at - week.since >= 600, let highest = week.lower.values.max() {
                 week = Week(reading: .init(weeklyPercent: highest, resetsAt: resets))
