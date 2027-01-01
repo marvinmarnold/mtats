@@ -43,7 +43,7 @@ public final class AgentsWidget: MTatsWidget {
             let summary = census.count(listed: listed)
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             let names = Dictionary(summary.agents.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-            let today = TokenScore.count(cache: &score, context: context, names: names, now: Date())
+            let today = TokenScore.count(cache: &score, context: context, names: listed == nil ? nil : names, now: Date())
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
                                         score: today.score, board: today.board, waiting: waiting ?? [:])

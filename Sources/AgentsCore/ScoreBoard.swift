@@ -9,7 +9,7 @@ struct ScoreTally {
         var points = 0.0, written = 0.0
         var score: Int { Int(min(points.rounded(), 1e15)) }
         var percent: Int { share(points) }
-        func share(_ part: Double) -> Int { written > 0 ? Int((part / written * 100).rounded()) : 0 }
+        func share(_ part: Double) -> Int { written > 0 ? Int((100 * part / written).rounded()) : 0 }
         /// Counted, lost to re-reading, lost to storing: 100 together.
         func split(reread: Double) -> [Int] {
             let again = min(share(reread), 100 - percent)
@@ -41,8 +41,8 @@ struct ScoreTally {
         (reread, store) = (reread + lost.reread, store + lost.store)
         if o > 0 { last = (sum, lost.reread) }
         guard let id = turn["s"] as? String, !id.isEmpty, let p = turn["p"] as? String, !p.isEmpty else { return }
-        projects[cleanText(p), default: Sum()] += sum
-        var session = sessions[id] ?? Session(project: cleanText(p), first: t, last: t, opening: lost.store, openingStores: kept > again)
+        projects[p, default: Sum()] += sum
+        var session = sessions[id] ?? Session(project: p, first: t, last: t, opening: lost.store, openingStores: kept > again)
         if sessions[id] != nil, t - session.last >= 3600, kept > again { session.paused += lost.store }
         session.last = t
         session.sum += sum
@@ -56,8 +56,8 @@ struct ScoreBoard {
     struct Entry {
         var id, name: String
         var sum: ScoreTally.Sum
-        /// A session's first turn today, and whether the session list no longer has it.
-        var began: Double?, ended = false
+        /// What orders two with the same figures: the name before a session's time was added to it.
+        var tie: String
     }
     struct Cause {
         var label, words: String
@@ -74,19 +74,13 @@ struct ScoreBoard {
     let older: [String: ScoreTally]
     /// Whether the older files have been read since the day began.
     let read: Bool
-    let names: [String: String]
+    /// The session list's names by id; nil where there is no list.
+    let names: [String: String]?
     let now: Date, calendar: Calendar
 
     private func day(_ back: Int) -> String { TokenScore.day(calendar.date(byAdding: .day, value: -back, to: now) ?? now, calendar) }
 
     var split: [Int] { today.all.split(reread: today.reread) }
-
-    /// The share counted over the six days before today.
-    var usual: Int? {
-        var sum = ScoreTally.Sum()
-        for (date, tally) in older where date >= day(6) { sum += tally.all }
-        return sum.written > 0 ? sum.percent : nil
-    }
 
     /// Where the tokens written went besides the score, the most first.
     var causes: [Cause] {
@@ -115,37 +109,51 @@ struct ScoreBoard {
     var tips: [Cause] { read && today.all.written >= Self.bar ? Array(causes.filter { $0.percent >= 5 }.prefix(2)) : [] }
 
     var sessions: [Entry] {
-        today.sessions.map { id, s in
-            Entry(id: id, name: names[id].map(cleanText) ?? s.project, sum: s.sum, began: s.first, ended: !names.isEmpty && names[id] == nil)
+        let listed = today.sessions.map { id, s in
+            let name = names?[id].map(Self.plain) ?? ""
+            return (id: id, s: s, name: name.isEmpty ? Self.plain(s.project) + (names == nil ? "" : ", ended") : name)
+        }
+        let uses = Dictionary(listed.map { ($0.name, 1) }, uniquingKeysWith: +)
+        // Two of one name are told apart, in every place, by when each began.
+        return listed.map { id, s, name in
+            let bare = name.hasSuffix(", ended") ? String(name.dropLast(7)) : name
+            let shown = uses[name] == 1 ? name : bare + " " + format("HH:mm", Date(timeIntervalSince1970: s.first))
+            return Entry(id: id, name: shown, sum: s.sum, tie: name)
         }
     }
     /// Over 7 days, today included.
     var projects: [Entry] {
         var sums = today.projects
         for (date, tally) in older where date >= day(6) { sums.merge(tally.projects) { a, b in var a = a; a += b; return a } }
-        return sums.map { Entry(id: $0.key, name: $0.key, sum: $0.value) }
+        return sums.map { Entry(id: $0.key, name: Self.plain($0.key), sum: $0.value, tie: Self.plain($0.key)) }
     }
     /// Over 30 days, today included.
     var days: [Entry] {
-        (older.map { ($0.key, $0.value.all) } + [(day(0), today.all)]).map { Entry(id: $0.0, name: $0.0, sum: $0.1) }
+        (older.map { ($0.key, $0.value.all) } + [(day(0), today.all)]).map { Entry(id: $0.0, name: $0.0, sum: $0.1, tie: $0.0) }
     }
     /// How many days the days board covers: from the oldest file found.
     var dayCount: Int { (0..<30).last { older[day($0)] != nil }.map { $0 + 1 } ?? 1 }
 
     static func mostPoints(_ entries: [Entry]) -> [Entry] {
-        entries.filter { $0.sum.written > 0 }.sorted { ($1.sum.score, $1.sum.percent, $0.name, $0.id) < ($0.sum.score, $0.sum.percent, $1.name, $1.id) }
+        entries.filter { $0.sum.written > 0 }.sorted { a, b in
+            (a.sum.score, a.sum.percent) == (b.sum.score, b.sum.percent) ? tied(a, b) : (a.sum.score, a.sum.percent) > (b.sum.score, b.sum.percent)
+        }
     }
     static func bestShare(_ entries: [Entry]) -> [Entry] {
-        entries.filter { $0.sum.written >= bar }.sorted { ($1.sum.percent, $1.sum.score, $0.name, $0.id) < ($0.sum.percent, $0.sum.score, $1.name, $1.id) }
-    }
-
-    /// Two sessions of one name in the five rows of a board are told apart by when each began.
-    func label(_ entry: Entry, among list: [Entry]) -> String {
-        guard let began = entry.began else { return entry.name }
-        if list.prefix(5).filter({ $0.name == entry.name }).count > 1 {
-            return entry.name + " " + format("HH:mm", Date(timeIntervalSince1970: began))
+        entries.filter { $0.sum.written >= bar }.sorted { a, b in
+            (a.sum.percent, a.sum.score) == (b.sum.percent, b.sum.score) ? tied(a, b) : (a.sum.percent, a.sum.score) > (b.sum.percent, b.sum.score)
         }
-        return entry.name + (entry.ended ? ", ended" : "")
+    }
+    /// By name as the mod orders them, which is not by code point.
+    private static func tied(_ a: Entry, _ b: Entry) -> Bool {
+        let order = a.tie.compare(b.tie, locale: Locale(identifier: "en_US"))
+        return order == .orderedSame ? a.id < b.id : order == .orderedAscending
+    }
+    /// A name without control or direction characters, dropped as the mod drops them.
+    private static func plain(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.filter {
+            $0.properties.generalCategory != .control && !(0x202A...0x202E).contains($0.value) && !(0x2066...0x2069).contains($0.value)
+        }))
     }
 
     func dayLabel(_ date: String) -> String {
@@ -171,11 +179,13 @@ struct ScoreBoard {
                             "\(last.sum.percent)% of \(TokenScore.short(Int(min(last.sum.written, 1e15)))) counted"))
         }
         if written > 0 {
-            rows.append(Row("", "Each token Claude writes is a point, but only part counts: today re-reading took \(split[1])%, storing context \(split[2])%."))
+            let why = split[0] == 100 ? ". Today as good as all of them counted."
+                : ", but only part counts: today re-reading took \(split[1])%, storing context \(split[2])%."
+            rows.append(Row("", "Each token Claude writes is a point" + why))
         }
         let sessions = sessions
         if let tip = tips.first {
-            let most = sessions.first { $0.id == tip.session }.map { ", most in " + label($0, among: Self.mostPoints(sessions)) } ?? ""
+            let most = sessions.first { $0.id == tip.session }.map { ", most in " + $0.name } ?? ""
             rows.append(Row("", "\(tip.label) took \(Int(tip.percent.rounded()))%\(most). \(tip.words)"))
         }
         let boards: [(String, ([Entry]) -> [Entry], (Entry) -> String)] = [
@@ -185,7 +195,7 @@ struct ScoreBoard {
         for (title, order, figure) in boards {
             var group: [Row] = []
             let mine = order(sessions)
-            if let first = mine.first { group.append(Row("Session today", "\(label(first, among: mine)) · \(figure(first))")) }
+            if let first = mine.first { group.append(Row("Session today", "\(first.name) · \(figure(first))")) }
             if read, let first = order(projects).first { group.append(Row("Project, 7 days", "\(first.name) · \(figure(first))")) }
             if read, !older.isEmpty, let first = order(days).first {
                 group.append(Row("Day, \(dayCount) days", "\(dayLabel(first.id)) · \(figure(first))"))

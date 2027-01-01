@@ -57,8 +57,9 @@ public enum TokenScore {
         let today = day(now, calendar), from = day(calendar.date(byAdding: .day, value: -29, to: now) ?? now, calendar)
         var older: [String: (size: Int, changed: Date, tally: ScoreTally)] = [:]
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
-            let date = String(name.dropFirst(6).prefix(10)), url = folder.appendingPathComponent(name)
-            guard name == "usage-\(date).jsonl", date >= from, date < today,
+            guard let found = name.wholeMatch(of: #/usage-([0-9]{4}-[0-9]{2}-[0-9]{2})\.jsonl/#) else { continue }
+            let date = String(found.1), url = folder.appendingPathComponent(name)
+            guard date >= from, date < today,
                   let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]),
                   v.isRegularFile == true, let size = v.fileSize, size <= readCap, let changed = v.contentModificationDate else { continue }
             if let had = cache.older[date], had.size == size, had.changed == changed {
@@ -77,7 +78,7 @@ public enum TokenScore {
     }
 
     /// One count for the widget. The older files are looked at only for an open panel: as it opens, and on a new day.
-    static func count(folder: URL = WeeklyLimit.folder, cache: inout Cache, context: SampleContext, names: [String: String],
+    static func count(folder: URL = WeeklyLimit.folder, cache: inout Cache, context: SampleContext, names: [String: String]?,
                       now: Date, calendar: Calendar = .current) -> (score: Int?, board: ScoreBoard?) {
         guard let score = read(folder: folder, cache: &cache, now: now, calendar: calendar) else { return (nil, nil) }
         if context.panelOpen, context.reason == .panelOpened || cache.listed != cache.file {

@@ -31,11 +31,12 @@ final class ScoreBoardTests: XCTestCase {
     private func files(upTo date: String) throws {
         for (day, lines) in files where day <= date { try write(day, lines) }
     }
-    private func count(_ date: String = "2031-03-10", open: Bool = true, reason: SampleContext.Reason = .panelOpened) -> ScoreBoard? {
+    private func count(_ date: String = "2031-03-10", open: Bool = true, reason: SampleContext.Reason = .panelOpened,
+                       listed: [String: String]?? = nil) -> ScoreBoard? {
         let n = date.split(separator: "-").map { Int($0)! }
         let now = calendar.date(from: DateComponents(year: n[0], month: n[1], day: n[2], hour: 12))!
         let context = SampleContext(reason: reason, now: now, lowPower: false, lookupAllowed: false, panelOpen: open)
-        return TokenScore.count(folder: folder, cache: &cache, context: context, names: names, now: now, calendar: calendar).board
+        return TokenScore.count(folder: folder, cache: &cache, context: context, names: listed ?? names, now: now, calendar: calendar).board
     }
     private func rows(_ entries: [ScoreBoard.Entry], _ id: (ScoreBoard.Entry) -> String = { $0.id }) -> [String] {
         entries.prefix(5).map { "\(id($0)) \($0.sum.score) \($0.sum.percent)" }
@@ -52,7 +53,6 @@ final class ScoreBoardTests: XCTestCase {
         XCTAssertEqual(board.today.all.score, expect["score"] as? Int)
         XCTAssertEqual(Int(board.today.all.written), expect["written"] as? Int)
         XCTAssertEqual(board.split, expect["split"] as? [Int])
-        XCTAssertEqual(board.usual, expect["usual"] as? Int)
         let last = try XCTUnwrap(board.today.last), want = expect["last"] as! [String: Any]
         XCTAssertEqual(last.sum.score, want["points"] as? Int)
         XCTAssertEqual(Int(last.sum.written), want["written"] as? Int)
@@ -73,8 +73,32 @@ final class ScoreBoardTests: XCTestCase {
             if let t = timed[entry.id] {
                 label = label.replacingOccurrences(of: ", ended", with: String(format: " %02d:%02d", Int(t) / 3600 % 24, Int(t) / 60 % 60))
             }
-            XCTAssertEqual(board.label(entry, among: sessions), label)
+            XCTAssertEqual(entry.name, label)
         }
+    }
+
+    func testNamesAsTheModGivesThem() throws {
+        let turn = { (t: Int, s: String, p: String, o: Int) in #"{"t":\#(t),"s":"\#(s)","p":"\#(p)","o":\#(o)}"# }
+        // A live session named by its folder and an ended one of that folder, far apart on the board.
+        try write("2031-03-10", [turn(60, "a", "kite", 900), turn(120, "b", "kite", 100), turn(180, "c", "Zed", 500),
+                                 turn(240, "d", "apple", 500), turn(300, "e", "fern", 50), ""])
+        func names(_ listed: [String: String]?) throws -> [String] {
+            ScoreBoard.mostPoints(try XCTUnwrap(count(listed: .some(listed))).sessions).map(\.name)
+        }
+        XCTAssertEqual(try names(["a": "kite", "e": ""]), ["kite", "apple, ended", "Zed, ended", "kite, ended", "fern, ended"])
+        XCTAssertEqual(try names(["a": "kite, ended"]).filter { $0.hasPrefix("kite") }, ["kite 00:01", "kite 00:02"])
+        XCTAssertEqual(try names([:]), ["kite 00:01", "apple, ended", "Zed, ended", "kite 00:02", "fern, ended"])
+        XCTAssertEqual(try names(nil), ["kite 00:01", "apple", "Zed", "kite 00:02", "fern"])
+        XCTAssertEqual(try names(["a": "ti\u{7}d\u{202E}e"]).first, "tide")
+    }
+
+    func testPercentsAllCountedAndOtherFileNames() throws {
+        XCTAssertEqual(ScoreTally.Sum(points: 29, written: 200).percent, 15)
+        try write("2031-03-10", [#"{"t":1,"s":"s1","p":"kite","o":100}"#, ""])
+        try write("2031-03-0x", [#"{"t":1,"s":"s1","p":"kite","o":100}"#])
+        let board = try XCTUnwrap(count())
+        XCTAssertTrue(board.older.isEmpty)
+        XCTAssertTrue(board.rows.contains(Row("", "Each token Claude writes is a point. Today as good as all of them counted.")))
     }
 
     func testTheTipsOfEachDay() throws {
@@ -146,7 +170,7 @@ final class ScoreBoardTests: XCTestCase {
         _ = count(reason: .tick)
         _ = count()
         XCTAssertEqual(cache.olderOpened, opened, "an unchanged file is not opened again")
-        XCTAssertNotNil(count(open: false, reason: .tick)?.usual)
+        XCTAssertEqual(count(open: false, reason: .tick)?.read, true)
         // A new day while the panel is closed: not read until it is open.
         XCTAssertFalse(try XCTUnwrap(count("2031-03-11", open: false, reason: .tick)).read)
         XCTAssertTrue(try XCTUnwrap(count("2031-03-11", reason: .tick)).read)
