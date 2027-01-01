@@ -154,7 +154,9 @@ final class AgentOpener {
         let pids = [attach, agent.pid].compactMap { $0 }
         do {
             if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return nil }
-            let app = pids.lazy.compactMap { self.owner($0, processes) }.first
+            // The terminal app the agent runs in.
+            let app = pids.lazy.flatMap { Self.ancestors($0, processes) }.compactMap { NSRunningApplication(processIdentifier: $0) }
+                .first { $0.activationPolicy == .regular }
             // Another tool's tab has no name to go by, so Ghostty is searched only when the agent runs in it.
             var choice: TabMatch.Choice?
             if let words = found.toolWords {
@@ -206,11 +208,6 @@ final class AgentOpener {
         alert.buttons[1].keyEquivalent = ""
         alert.window.initialFirstResponder = alert.buttons[0]
         return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    /// The terminal app a process runs in.
-    private func owner(_ pid: Int32, _ processes: [Int32: Proc]) -> NSRunningApplication? {
-        Self.ancestors(pid, processes).lazy.compactMap { NSRunningApplication(processIdentifier: $0) }.first { $0.activationPolicy == .regular }
     }
 
     private func running() -> [NSRunningApplication] {
