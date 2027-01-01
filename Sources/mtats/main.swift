@@ -46,7 +46,7 @@ func warnBeforeFirstThirdPartyLoad(identity: String) -> Bool {
     return alert.runModal() == .alertFirstButtonReturn
 }
 
-let widgets = loader.loadAll(builtInDirectory: builtInDirectory, userDirectory: userDirectory, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
+let widgets = StatusBarController.isHelper && StatusBarController.spike == 4 ? [] : loader.loadAll(builtInDirectory: builtInDirectory, userDirectory: userDirectory, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
 if widgets.isEmpty {
     // Also the symptom of a second copy of the kit: the PluginEntry cast fails without an error (ADR-0005,
     // held by Scripts/check-bundle.sh). A plain `swift build` shares the kit but assembles no bundle.

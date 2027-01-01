@@ -25,7 +25,7 @@ public final class CheckupWidget: MTatsWidget {
         let source = SystemCheckup()
         var names: [String: String] = [:]
         var last: Scan?
-        defer { if UserDefaults.standard.integer(forKey: "spike") > 1 { forget = { queue.async { (names, last) = ([:], nil) } } } }
+        defer { if UserDefaults.standard.integer(forKey: "spike") == 2 { forget = { queue.async { (names, last) = ([:], nil) } } } }
         self.init(scan: { opening in
             func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
             var earlier = opening ? nil : last, waited = 0.0

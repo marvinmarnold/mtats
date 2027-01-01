@@ -43,11 +43,19 @@ public final class StatusBarController {
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
         selection.save = { [settings] in settings.foldedSections = $0 }
-        if Self.spike == 3, !Self.isHelper {
+        if Self.spike >= 3, !Self.isHelper {
+            self.store.spikeTook = { [unowned self] in if link.isOpen { spikeSend($0) } }
+            link.onClosed = { [unowned self] in if Self.spike == 4 { self.store.panel(isOpen: false) } }
             link.onOpen = { [unowned self] in if let url = URL(string: $0) { opener.open(url, inApp: false) } }
             panel.remote = { [unowned self] button in
                 guard let window = button.window else { return }
-                if link.isOpen { link.send("close") } else { link.send("show \(window.frame.midX) \(window.frame.minY)") }
+                if link.isOpen { return link.send("close") }
+                if Self.spike == 4 {
+                    selection.only = shown.map(\.widget.id)
+                    self.store.panel(isOpen: true, only: Set(selection.only))
+                    shown.forEach(spikeSend)
+                }
+                link.send("show \(window.frame.midX) \(window.frame.minY)")
             }
         }
         return panel
@@ -141,12 +149,37 @@ public final class StatusBarController {
 
     // MARK: - SPIKE: the helper's side
 
+    private var spikeContent: NSViewController?
+
+    /// In the app: one widget as one JSON line.
+    private func spikeSend(_ state: WidgetState) {
+        let data = store.spikeData(state)
+        let message = SpikeMessage(id: state.widget.id, name: state.widget.displayName, icon: state.widget.icon, reading: data.reading,
+                                   times: data.graph.map(\.time), values: data.graph.map(\.value))
+        guard let json = try? JSONEncoder().encode(message) else { return }
+        link.write("data " + String(decoding: json, as: UTF8.self))
+    }
+
+    /// In the helper: it draws what it gets and samples nothing.
+    func spikeTake(_ json: String) {
+        guard let message = try? JSONDecoder().decode(SpikeMessage.self, from: Data(json.utf8)) else { return print("SPIKE bad line") }
+        let state = store.states.first { $0.widget.id == message.id } ?? store.add(SpikeStub(message))
+        store.spikeFeed(state, message.reading, zip(message.times, message.values).map { Sample(time: $0, value: $1) })
+        guard let window = spikePanel, let view = spikeContent?.view else { return }
+        DispatchQueue.main.async {
+            let size = view.fittingSize
+            guard size != window.frame.size else { return }
+            view.frame.size = size
+            window.setFrame(NSRect(x: window.frame.minX, y: window.frame.maxY - size.height, width: size.width, height: size.height), display: true)
+        }
+    }
+
     func spikeShow(midX: Double, top: Double) {
         spikeClose()
         selection.only = shown.map(\.widget.id)
         selection.folded = settings.foldedSections
         (selection.link, selection.showsStopped) = (nil, false)
-        store.panel(isOpen: true, only: Set(selection.only))
+        if Self.spike == 3 { store.panel(isOpen: true, only: Set(selection.only)) }
         let controller = NSHostingController(rootView: panelView())
         controller.sizingOptions = [.preferredContentSize]
         let window = SpikePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -171,6 +204,7 @@ public final class StatusBarController {
         let x: CGFloat = min(CGFloat(midX) - size.width / 2, right - size.width - 8)
         window.setFrame(NSRect(x: x, y: CGFloat(top) - size.height - 4, width: size.width, height: size.height), display: true)
         spikePanel = window
+        spikeContent = controller
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         let front: String = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
@@ -191,7 +225,8 @@ public final class StatusBarController {
         window.orderOut(nil)
         window.contentView = nil
         spikePanel = nil
-        store.panel(isOpen: false)
+        spikeContent = nil
+        if Self.spike == 3 { store.panel(isOpen: false) }
         spikeClosed()
     }
 
@@ -244,7 +279,11 @@ public final class StatusBarController {
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where
     /// the person put it, but its view tree goes when it is closed and is made again at the next opening.
     func openSettings(welcome: Bool = false) {
-        if Self.spike == 3, !Self.isHelper { return link.send("settings") }
+        if Self.spike >= 3, !Self.isHelper {
+            if Self.spike == 4 { shown.forEach(spikeSend) }
+            if #available(macOS 14.0, *) { NSApp.yieldActivation(toApplicationWithBundleIdentifier: (Bundle.main.bundleIdentifier ?? "") + ".panel") }
+            return link.send("settings")
+        }
         let window = settingsWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         if !(window.contentView is NSHostingView<SettingsView>) {
             window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, store: store, updateControls: updateControls,

@@ -33,6 +33,14 @@ struct LabelContent: Equatable {
 /// Every widget, and the app's one sampling clock. All of it runs on the main thread: the clock is on the main run loop and the notices are delivered on the main queue.
 final class WidgetStore {
     private(set) var states: [WidgetState] = []
+    /// SPIKE 4: the app hears of every reading the open panel takes; the helper is fed what it hears.
+    var spikeTook: (WidgetState) -> Void = { _ in }
+    func spikeData(_ state: WidgetState) -> (reading: Reading?, graph: [Sample]) { (state.held?.reading, state.history.samples) }
+    func spikeFeed(_ state: WidgetState, _ reading: Reading?, _ graph: [Sample]) {
+        if let reading { state.held = (reading, now()); state.rows = reading.rows }
+        state.graph = graph
+        relabel(state)
+    }
     private(set) var tickCount = 0
     private(set) var timer: Timer?
     private var displayAsleep = false
@@ -125,6 +133,7 @@ final class WidgetStore {
         }
         relabel(state)
         if isShown, reading.rows != state.rows { state.rows = reading.rows }
+        if isShown { spikeTook(state) }
     }
 
     /// A widget without a load stays text, whatever is chosen.

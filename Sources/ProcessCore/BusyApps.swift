@@ -77,7 +77,7 @@ public enum BusyApps {
         return { opened, open in
             if opened { held = [] } // nothing from an earlier opening
             guard opened || open else {
-                if UserDefaults.standard.integer(forKey: "spike") > 1 { held = []; forget() }
+                if UserDefaults.standard.integer(forKey: "spike") == 2 { held = []; forget() }
                 return nil
             }
             if !busy {
