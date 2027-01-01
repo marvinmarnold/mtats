@@ -42,6 +42,7 @@ done
 # Release job. appcast.xml is the one feed and comes from the artifact for both kinds of release;
 # latest.json comes from it for a stable release only. The published feeds are read to refuse an old release.
 A="$T/art"; mkdir -p "$A"; echo '{"version":"2.0.0"}' >"$A/latest.json"; echo "$NEW_FEED" >"$A/appcast.xml"
+mkdir "$A/beta"; echo "$NEW_FEED" >"$A/beta/appcast.xml" # no release writes the old beta feed: never taken from an artifact
 
 # 1. Stable: the artifact is the source for the stable data.
 site
