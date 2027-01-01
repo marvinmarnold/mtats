@@ -12,7 +12,7 @@
 
 ## Feeds
 - There is one feed, `/appcast.xml`. A candidate's item carries the `beta` channel tag and a stable item carries none; `Scripts/check-feed.sh` fails the release otherwise.
-- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer is the version in `MTATS_LAST_OLD_BETA_VERSION` (`Scripts/release-env.sh`), and it is never written again. No other candidate is released before that version is in `/beta/appcast.xml`.
+- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer was 0.1.5-rc.2, and it is never written again: `Scripts/publish.sh` refuses a release that has one. The site goes on serving the published file.
 
 ## Site
 - `site/` is Astro on Firebase Hosting. It deploys from `main` when `site/**` changes, and with every release.

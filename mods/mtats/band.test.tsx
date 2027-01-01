@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
-import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally } from './hooks/score'
+import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 import { isNewer, newerThanRunning, VERSION } from './hooks/version'
 
@@ -30,6 +30,8 @@ const CACHE = JSON.stringify({ agents: [
 type Days = Record<string, string>
 // What the helper keeps for this session.
 let own = ''
+// What else lies in the agents folder, as a listing gives it.
+let others: { name: string; kind: 'file' | 'dir' | 'other'; isLink: boolean }[] = []
 // The live files of sessions, by id; a session on the old mod has none.
 let lives: Record<string, string> = {}
 // Every file and folder asked for.
@@ -59,6 +61,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   const clock = mock.clock(on, { now: at })
   own = ''
   manifest = ''
+  others = []
   lives = {}
   reads = []
   rows = {}
@@ -80,10 +83,11 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     reads.push(e.path)
     if (e.path.endsWith('/agents/live')) return entries(lives)
     if (e.path.endsWith('/.claude/sessions')) return entries(Object.fromEntries(Object.entries(files).map(([pid, text]) => [`${pid}.json`, text])))
-    return entries({
+    const listed = entries({
       ...(cache ? { 'agents.cache': cache } : {}), ...(notes ? { 'notes.json': JSON.stringify(notes) } : {}),
       ...(own ? { 'claude-me.json': own } : {}), ...Object.fromEntries(Object.entries(days).map(([day, text]) => [`usage-${day}.jsonl`, text])),
     })
+    return { value: [...listed.value, ...others.map(o => ({ ...o, size: 0, mtimeMs: 0 }))] }
   })
   mock.env(on, { HOME: '/h' })
   panes = []
@@ -215,7 +219,7 @@ const rowsOf = (node: any, found: number[] = []): number[] => {
   if (Array.isArray(node)) node.forEach(n => rowsOf(n, found))
   else if (node && typeof node === 'object') {
     const kids = node.children ?? node.props?.children
-    if (node.props?.paddingLeft === 2) found.push(2 + textOf(kids?.[0]?.children ?? kids?.[0]?.props?.children ?? kids).length)
+    if (node.props?.paddingLeft === 2) found.push(2 + columns(textOf(kids?.[0]?.children ?? kids?.[0]?.props?.children ?? kids)))
     rowsOf(kids, found)
   }
   return found
@@ -240,6 +244,33 @@ for (const columns of [80, 100, 101, 104, 110, 120, 150]) {
     await ui.unmount()
   })
 }
+
+test('emoji and East Asian characters count two columns, in a cut and in a row', async ($, on) => {
+  expect([columns('abc'), columns('果樹園'), columns('🍎✔️'), columns('e\u0301')]).toEqual([3, 6, 4, 1])
+  expect(cut('果樹園の在庫と共有ページ', 9)).toBe('果樹…ージ')
+  const list = JSON.parse(CACHE).agents.map((a: any) => ({ ...a, name: '果樹園の在庫と共有ページ 🍎🍐🍊 '.repeat(3) }))
+  engine(on, 0, JSON.stringify({ agents: list }))
+  await start($)
+  const ui = await $.ui.mount(hint(100))
+  await ui.press({ key: 'others' })
+  const widths = rowsOf(await ui.drawn())
+  expect(widths.length).toBeGreaterThan(0)
+  for (const w of widths) expect(w).toBeLessThanOrEqual(96)
+  await ui.unmount()
+})
+
+test('the live file says whether this session can be closed, and since when, with no reason', async ($, on) => {
+  const clock = engine(on, 1, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await clock.advance(2000)
+  expect(written.at(-1).close).toEqual({ verdict: 'Keep open', at: NOW })
+  expect(Object.keys(written.at(-1)).sort()).toEqual(['at', 'close', 'id', 'moved', 'out'])
+})
 
 test('the closed line drops words before it cuts the name', async ($, on) => {
   const name = 'Orchard inventory sharing'
@@ -872,7 +903,7 @@ test('a turn counts the tokens written in it and its helpers, and writes them fo
   await step('t1', 'h0')
   await clock.advance(1000)
   const last = () => written[written.length - 1]
-  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570 })
+  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570, close: { verdict: 'Keep open', at: NOW } })
   expect(last().argv.slice(4, 6)).toEqual(['/h/Library/Application Support/mtats/agents/live', 'me'])
   expect(last().argv[2]).toContain('umask 077')
   expect(last().argv[2]).toContain('mv -f')
@@ -1301,4 +1332,39 @@ test('Show and Hide stand first on their line, whatever the counts say after the
   await ui.press({ key: 'others' })
   await clock.advance(5000)
   expect(await line()).toMatch(/^HideOther sessions · /)
+})
+
+test('day files older than 31 days are removed once a day, and nothing else is', async ($, on) => {
+  // Just before midnight.
+  const at = new Date(2031, 2, 15, 23, 59, 0).getTime()
+  const today = '2031-03-15'
+  const name = (back: number) => `usage-${daysBefore(today, back)}.jsonl`
+  const clock = engine(on, 0, null, undefined, undefined, {}, at)
+  const removed: string[][] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/rm') removed.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  const file = (n: string) => ({ name: n, kind: 'file' as const, isLink: false })
+  others = [
+    ...[0, 30, 31, 32, 400].map(back => file(name(back))),
+    // Odd names, all of them long ago.
+    ...['usage-2000-01-01.jsonl.bak', 'usage-2000-01-01.json', 'Usage-2000-01-01.jsonl', 'xusage-2000-01-01.jsonl',
+      'usage-2000-1-1.jsonl', 'usage-.jsonl', '.usage-2000-01-01.jsonl', 'usage-2000-01-01.jsonl\n', 'notes-2000-01-01.jsonl'].map(file),
+    // A folder, a link and something else, each with a day file's name.
+    { name: 'usage-2000-01-02.jsonl', kind: 'dir' as const, isLink: false },
+    { name: 'usage-2000-01-03.jsonl', kind: 'other' as const, isLink: true },
+    { name: 'usage-2000-01-04.jsonl', kind: 'other' as const, isLink: false },
+  ]
+  await start($)
+  const folder = '/h/Library/Application Support/mtats/agents'
+  const first = ['/bin/rm', '-f', '--', `${folder}/${name(32)}`, `${folder}/${name(400)}`]
+  expect(removed).toEqual([first])
+  await clock.advance(30_000)
+  expect(removed.length).toBe(1)
+  // The next day the 31st day back has become the 32nd.
+  await clock.advance(60_000)
+  expect(removed.length).toBe(2)
+  expect(removed[1]).toContain(`${folder}/${name(31)}`)
+  expect(removed[1]).not.toContain(`${folder}/${name(30)}`)
 })

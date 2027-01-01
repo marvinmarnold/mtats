@@ -89,7 +89,6 @@ jobs:
           ED_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
         run: |
           Scripts/fetch-sparkle-tools.sh
-          source Scripts/release-env.sh
           # One feed holds both kinds of release; a prerelease item is tagged with the beta channel.
           W="$RUNNER_TEMP/appcast"; mkdir -p "$W"
           # Only a 404 (first release) may start an empty feed; any other error fails here instead of
@@ -105,16 +104,6 @@ jobs:
           "${GENERATE[@]}" "${CHANNEL_FLAG[@]}" "$W"
           Scripts/check-feed.sh "$W/appcast.xml" "$MTATS_VERSION"
           cp "$W/appcast.xml" out/appcast.xml
-          # One version is also added to the old beta feed, untagged, for installs that read only that.
-          if [[ "$MTATS_VERSION" == "$MTATS_LAST_OLD_BETA_VERSION" ]]; then
-            OLD="$RUNNER_TEMP/appcast-old-beta"; mkdir -p "$OLD" out/beta
-            rc=0; Scripts/fetch-published.sh "https://storage.googleapis.com/mtats-releases/beta/appcast.xml" "$OLD/appcast.xml" || rc=$?
-            [[ $rc == 0 || $rc == 3 ]] || { echo "::error::could not fetch the published beta/appcast.xml"; exit 1; }
-            cp "$W/mtats-${MTATS_VERSION}.dmg" "$W/mtats-${MTATS_VERSION}.html" "$OLD/"
-            "${GENERATE[@]}" "$OLD"
-            Scripts/check-feed.sh --old-beta "$OLD/appcast.xml" "$MTATS_VERSION"
-            cp "$OLD/appcast.xml" out/beta/appcast.xml
-          fi
           SIZE=$(stat -f %z "out/mtats-${MTATS_VERSION}.dmg")
           SHA=$(cut -d' ' -f1 "out/mtats-${MTATS_VERSION}.dmg.sha256")
           /usr/bin/python3 - <<PY > out/latest.json

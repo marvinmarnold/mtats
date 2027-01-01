@@ -4,7 +4,7 @@
 import type { EngineInterface, UiPressArgument } from 'claude-code'
 
 import type { Board, Cause, Loss, Row, Rows } from '../types'
-import { BAR, cut, grouped, short } from './score'
+import { BAR, cut, pad, grouped, short } from './score'
 
 export const PANE = 'mtats-score'
 const WIDE = 60
@@ -39,7 +39,7 @@ const cellsOf = (rows: Row[], side: Side, head: string, width: number, most: num
     const points = short(row.points).padStart(6)
     const percent = `${row.percent}%`.padStart(4)
     const figures = side === 'most' ? `${points} ${percent}` : `${percent} ${points}`
-    return { text: `${i + 1} ${cut(row.name, named).padEnd(named)} ${figures}`, bold: i === 0 }
+    return { text: `${i + 1} ${pad(cut(row.name, named), named)} ${figures}`, bold: i === 0 }
   })]
 }
 
@@ -54,12 +54,12 @@ const linesOf = (board: Board, columns: number): Cell[][] => {
       (g.line ? [{ text: g.line }] : cellsOf(board[side][g.key], side, g.head, columns, 3)).map(cell => [cell]))])
   }
   const width = Math.floor((columns - GAP) / 2)
-  const pad = (cell?: Cell): Cell => ({ ...cell, text: (cell?.text ?? '').padEnd(width + GAP) })
-  return [[pad({ text: TITLES.most }), { text: TITLES.share }], ...groups.flatMap(g => {
+  const padded = (cell?: Cell): Cell => ({ ...cell, text: (cell?.text ?? '').padEnd(width + GAP) })
+  return [[padded({ text: TITLES.most }), { text: TITLES.share }], ...groups.flatMap(g => {
     if (g.line) return [[{ text: g.line }]]
     const left = cellsOf(board.most[g.key], 'most', g.head, width, 5)
     const right = cellsOf(board.share[g.key], 'share', g.head, width, 5)
-    return Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [pad(left[i]), right[i] ?? { text: '' }])
+    return Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [padded(left[i]), right[i] ?? { text: '' }])
   })]
 }
 
