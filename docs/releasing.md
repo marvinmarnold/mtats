@@ -33,6 +33,7 @@ The copy in `/Applications` on the build machine is the proof copy for updates.
 - Every pull request rehearses `release.yml` without a tag or a secret: `Scripts/rehearse-release.sh`, which also runs on a Mac, in a throwaway clone. It runs the steps' own text; a step you add or rename must be added to its `plan`.
 - The CI job names `build-test` and `release-rehearsal` are an interface: they are the required checks on `main`. Rename them only together with the ruleset. `build-test` runs `make gate`, then the macOS half of the rehearsal.
 - The probe (`hosted-look.yml`: `probe-build`, `probe-macos-15`, `probe-macos-26`, `probe-macos-27`) measures every pull request on three hosted macOS versions and fails above the ceiling in [`budgets.md`](budgets.md). It is not part of the gate, and not a required check.
+- A tag also starts `release-first.yml`, which cancels the pull requests' optional runs (`hosted-look`, `compare-look`, `compare-helper`) to free the Macs; re-run them after the release, its summary has the commands. Before you re-run a release, start it by hand: `gh workflow run release-first.yml`. A release can still wait for a Mac with nothing else running; GitHub drops it after 15 minutes or more ("not acquired by Runner"), and then re-run its failed job.
 
 ## Toolchain and minimum macOS
 - CI and releases run on the hosted `xcode-27` image (macOS 27) with the Xcode that `ci.yml` and `release.yml` name by path; no unit test runs on macOS 26 there.

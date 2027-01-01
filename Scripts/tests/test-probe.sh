@@ -264,9 +264,9 @@ has "$(start CI= RUNNING=none)" "runs in CI only"
 has "$(start CI=true RUNNING=com.mtats.probe-test)" "com.mtats.probe-test is already running here"
 is "$(start CI=true RUNNING=none)" "got to the compiler"
 
-# The workflow: the three job names, one build for both launches, no secret, may only read, actions pinned.
+# The workflow: never on a push (a release tag follows one and needs the Macs), the three job names, one build for both launches, no secret, may only read, actions pinned.
 W=.github/workflows/hosted-look.yml
-is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]' | tr -d ' ' | paste -sd' ' -)" "pull_request: push: workflow_dispatch:"
+is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]' | tr -d ' ' | paste -sd' ' -)" "pull_request: workflow_dispatch:"
 is "$(grep -cE '^  (probe-build|probe-launch|probe-lookup-quiet):$' "$W")" 3
 is "$(grep -oE 'job: probe-macos-[0-9]+, image: [a-z0-9-]+' "$W" | paste -sd';' -)" \
   "job: probe-macos-15, image: macos-15;job: probe-macos-26, image: macos-26;job: probe-macos-27, image: xcode-27"

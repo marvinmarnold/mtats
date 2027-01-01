@@ -3,23 +3,12 @@
 # measures the cost: by hand only, not a gate; the job fails when a step misses (Scripts/ci/look.sh). The probe builds once on macOS 27,
 # starts that build on macOS 15, 26 and 27 and fails when it costs too much (Scripts/ci/probe-app.sh, probe-check.py,
 # docs/budgets.md) or connects with the lookup on and no panel opened (Scripts/ci/lookup-quiet.sh): on every pull
-# request and push to main, and by hand with run=probe.
+# request, and by hand with run=probe. Not on a push to main: the pull request ran it, and a tag that follows needs the Macs.
 name: hosted-look
 on:
   pull_request:
     # Not for a change that cannot reach the packaged app: the site, documents, release notes, the unit tests.
     # The last line wins, so the budgets stay in. Not a required check, so a run that is left out blocks nothing.
-    paths:
-      - '**'
-      - '!site/**'
-      - '!docs/**'
-      - '!Releases/**'
-      - '!Tests/**'
-      - '!*.md'
-      - 'docs/budgets.md'
-  push:
-    branches: [main]
-    # The same list as above.
     paths:
       - '**'
       - '!site/**'

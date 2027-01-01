@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# A release tag cancels the pull requests' optional runs, queued or running, so that its build does not share the
+# account's few Macs with them (at most five jobs at once). It is a workflow of its own: the release neither waits for it nor
+# fails with it, and release.yml needs no right to cancel. ci (required), site and runs started by hand are left
+# alone. Nothing starts a cancelled run again by itself: the summary names each with its command. By hand: before a
+# release is re-run. No checkout and no code of a pull request runs here.
+name: release-first
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  make-room:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel the optional runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for workflow in hosted-look compare-look compare-helper; do
+            if ! runs=$(gh api "repos/$GH_REPO/actions/workflows/$workflow.yml/runs?event=pull_request&per_page=100" \
+              --jq '.workflow_runs[] | select(.status != "completed") | "\(.id) \(.head_branch)"'); then
+              echo "::warning::the runs of $workflow could not be listed"; continue
+            fi
+            while read -r id branch; do
+              [[ -n "$id" ]] || continue
+              # A run can end between the list and this line: that is no error.
+              if gh run cancel "$id" </dev/null; then echo "- $workflow of \`$branch\`: after the release \`gh run rerun $id\`" | tee -a "$GITHUB_STEP_SUMMARY"
+              else echo "::warning::$workflow $id of $branch was not cancelled"; fi
+            done <<<"$runs"
+          done
