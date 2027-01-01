@@ -13,6 +13,7 @@ public final class PluginLoader: ObservableObject {
     /// Bundles that passed the signature and version checks in this run. Each is handled once, so that
     /// `loadAll` neither loads nor asks twice; a decline holds until the next launch.
     private var handledBundlePaths: Set<String> = []
+    private(set) var hasDeclined = false
 
     private let defaults: UserDefaults
 
@@ -103,6 +104,7 @@ public final class PluginLoader: ObservableObject {
             let warnKey = codeUniqueIdentifier(bundlePath: path) ?? (info["CFBundleIdentifier"] as? String) ?? name
             if !hasWarnedAboutThirdPartyPlugin(identifier: warnKey) {
                 guard warnBeforeFirstThirdPartyLoad(signingIdentity(bundlePath: path)) else {
+                    hasDeclined = true
                     diagnosticsByBundle[name] = "Skipped \(name): declined at the third-party load warning"
                     return []
                 }

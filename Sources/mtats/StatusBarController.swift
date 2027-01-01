@@ -48,9 +48,11 @@ public final class StatusBarController {
     }
 
     /// Called once, with every widget in its order.
-    public func present(widgets: [MTatsWidget]) {
+    public func present(widgets: [MTatsWidget]) { present(widgets, handedOver: [:]) }
+
+    func present(_ widgets: [MTatsWidget], handedOver: [String: [Sample]]) {
         for widget in widgets { _ = store.add(widget) }
-        SelfRestart.restore(store)
+        store.restore(handedOver)
         layOut()
     }
 
@@ -62,9 +64,19 @@ public final class StatusBarController {
 
     /// The panel or Settings closed: a restart may follow, never over an open window, a question or an update.
     private func used() {
-        selfRestart.used(store: store) { [unowned self] in
+        guard !loader.hasDeclined else { return } // a new copy would ask about that plugin again
+        selfRestart.used(busy: { [unowned self] in
             panel.open != nil || opener.isBusy || updateControls?.isBusy == true || NSApp.modalWindow != nil
                 || NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
+        }, restart: { [unowned self] in restart() })
+    }
+
+    /// Leaves the menu bar as a quit does, so that the places are saved before the new copy reads them. If that
+    /// copy does not come up, the items are made again.
+    private func restart() {
+        guard !isLeaving else { return }
+        leaveMenuBar { [self] in
+            SelfRestart.startAnew(handing: store.samples) { (isLeaving, asked) = (false, []); layOut() }
         }
     }
 

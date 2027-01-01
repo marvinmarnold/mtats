@@ -1,49 +1,85 @@
 // SPDX-License-Identifier: MIT
 import AppKit
-import MTatsPluginKit
 
 /// What the panel and Settings leave in memory goes only with the process. So after they were used the app starts
-/// a new copy of itself and goes, once for each use, when nobody would notice (ADR-0014). The graphs and what the items say are handed over.
+/// a new copy of itself and goes, once for each use, when nobody is looking (ADR-0014). Only the graph points are handed over.
 final class SelfRestart {
-    private struct Held: Codable { let id: String; let reading: Reading?; let samples: [Sample] }
-    private static let isApp = Bundle.main.bundleURL.pathExtension == "app" // never a test run
-    private static let file = FileManager.default.temporaryDirectory.appendingPathComponent((Bundle.main.bundleIdentifier ?? "mtats") + ".restart")
+    static let file = FileManager.default.temporaryDirectory.appendingPathComponent((Bundle.main.bundleIdentifier ?? "mtats") + ".restart")
     private var timer: Timer?
 
     /// The panel or Settings closed. `restartAfterQuiet` is the seconds without input that count as nobody looking, 0 for never.
-    func used(store: WidgetStore, busy: @escaping () -> Bool) {
-        let defaults = UserDefaults.standard
-        let quiet = defaults.object(forKey: "restartAfterQuiet") == nil ? 60 : defaults.double(forKey: "restartAfterQuiet")
+    func used(busy: @escaping () -> Bool, restart: @escaping () -> Void) {
+        let quiet = UserDefaults.standard.object(forKey: "restartAfterQuiet") == nil ? 60 : UserDefaults.standard.double(forKey: "restartAfterQuiet")
         timer?.invalidate()
-        guard Self.isApp, quiet > 0 else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: min(max(quiet, 1), 10), repeats: true) { timer in
+        guard Bundle.main.bundleURL.pathExtension == "app", quiet > 0 else { return } // never a test run
+        arm(quiet) { [weak self] in
             let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: .max)!)
-            let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
-            if idle >= quiet || locked || CGDisplayIsAsleep(CGMainDisplayID()) != 0, !busy() {
-                timer.invalidate() // once for each use
-                Self.restart(store)
+            guard let wait = Self.wait(idle: idle, quiet: quiet, displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0, busy: busy()) else { restart(); return nil }
+            return wait
+        }
+    }
+
+    private func arm(_ seconds: TimeInterval, _ look: @escaping () -> TimeInterval?) {
+        timer = Timer.scheduledTimer(withTimeInterval: max(seconds, 1), repeats: false) { [weak self] _ in
+            if let wait = look() { self?.arm(wait, look) }
+        }
+        timer?.tolerance = seconds / 10
+    }
+
+    /// The seconds until the next look, or nil to restart now.
+    static func wait(idle: TimeInterval, quiet: TimeInterval, displayAsleep: Bool, busy: Bool) -> TimeInterval? {
+        if busy || displayAsleep { return 60 }
+        return idle < quiet ? quiet - idle : nil
+    }
+
+    /// Asks `finished` twice a second, 10 s long. `done` hears whether it came true.
+    static func await(_ finished: @escaping () -> Bool, tries: Int = 20, pause: TimeInterval = 0.5, done: @escaping (Bool) -> Void) {
+        if finished() || tries == 0 { return done(finished()) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause) { Self.await(finished, tries: tries - 1, pause: pause, done: done) }
+    }
+
+    /// Starts the new copy. The process ends once that has finished launching, or else ends it and calls `failed`.
+    static func startAnew(handing samples: [String: [Sample]], failed: @escaping () -> Void) {
+        hand(samples)
+        CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+        // Not `execv`: on macOS 26 the item then never comes back.
+        let configuration = NSWorkspace.OpenConfiguration()
+        (configuration.createsNewApplicationInstance, configuration.activates, configuration.arguments) = (true, false, Array(CommandLine.arguments.dropFirst()))
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, _ in
+            DispatchQueue.main.async {
+                Self.await({ app?.isFinishedLaunching == true && app?.isTerminated == false }, tries: app == nil ? 0 : 20) { launched in
+                    if launched { exit(0) }
+                    app?.forceTerminate()
+                    try? FileManager.default.removeItem(at: file)
+                    NSLog("mtats: could not start itself anew")
+                    failed()
+                }
             }
         }
     }
 
-    private static func restart(_ store: WidgetStore) {
-        let held = store.states.map { state in let (reading, samples) = store.held(state); return Held(id: state.widget.id, reading: reading, samples: samples) }
-        FileManager.default.createFile(atPath: file.path, contents: try? JSONEncoder().encode(held), attributes: [.posixPermissions: 0o600])
-        CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
-        // Not `execv`: on macOS 26 the item then never comes back. The new process starts before this one goes.
-        let configuration = NSWorkspace.OpenConfiguration()
-        (configuration.createsNewApplicationInstance, configuration.activates, configuration.arguments) = (true, false, Array(CommandLine.arguments.dropFirst()))
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, _ in
-            if app != nil { exit(0) } // not `terminate`: taking the items down would forget their places
-            NSLog("mtats: could not start itself anew")
-        }
+    static func hand(_ samples: [String: [Sample]], to file: URL = SelfRestart.file) {
+        try? FileManager.default.removeItem(at: file)
+        FileManager.default.createFile(atPath: file.path, contents: try? JSONEncoder().encode(samples), attributes: [.posixPermissions: 0o600])
     }
 
-    /// At launch: takes what a restart a moment ago handed over, and deletes it.
-    static func restore(_ store: WidgetStore) {
-        guard isApp, let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date else { return }
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard -written.timeIntervalSinceNow < 60, let data = try? Data(contentsOf: file), let held = try? JSONDecoder().decode([Held].self, from: data) else { return }
-        held.forEach { store.restore($0.id, $0.reading, $0.samples) }
+    /// At launch: what a restart a moment ago handed over, or nil when none started this process. The file goes. It is
+    /// read only as this user's own file of mode 0600, never through a link.
+    static func take(_ file: URL = SelfRestart.file, now: Date = Date()) -> [String: [Sample]]? {
+        defer { unlink(file.path) }
+        var info = stat()
+        let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard fstat(descriptor, &info) == 0, info.st_uid == getuid(), info.st_mode == S_IFREG | 0o600,
+              Int(now.timeIntervalSince1970) - info.st_mtimespec.tv_sec < 60, let data = try? handle.readToEnd() else { return nil }
+        return try? JSONDecoder().decode([String: [Sample]].self, from: data)
+    }
+
+    /// Whether another copy of this bundle runs and has finished launching, so is the older one.
+    static var isSecondCopy: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains {
+            $0 != .current && $0.bundleURL?.path == Bundle.main.bundleURL.path && $0.isFinishedLaunching && !$0.isTerminated
+        }
     }
 }

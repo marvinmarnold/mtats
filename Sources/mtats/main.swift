@@ -23,6 +23,10 @@ if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
 
+/// A copy that no restart started, next to one that runs, leaves at once: macOS 27 may start a second one (ADR-0014).
+let handedOver = SelfRestart.take()
+if handedOver == nil, SelfRestart.isSecondCopy { exit(0) }
+
 /// Read before anything writes a preference: an install that has any is not new. A test or a probe is not a person.
 let isFirstLaunch = !isSmokeTest && !printsTicks && (UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]).isEmpty
 let settings = SettingsStore()
@@ -60,7 +64,8 @@ let updaterController: SPUStandardUpdaterController? =
 let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder) }
 let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
-statusBar.present(widgets: widgets)
+statusBar.present(widgets, handedOver: handedOver ?? [:])
+let started = Date()
 if isFirstLaunch {
     UserDefaults.standard.set(true, forKey: "welcomed") // or a launch that stores nothing else would count as new again
     DispatchQueue.main.async { statusBar.openSettings(welcome: true) }
@@ -73,7 +78,8 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
         if !isSmokeTest, let url = urls.first { statusBar.opener.open(url) }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        statusBar.openSettings()
+        // A restart never opens Settings: macOS may send its own reopen to the new copy.
+        if handedOver == nil || -started.timeIntervalSinceNow > 10 { statusBar.openSettings() }
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
