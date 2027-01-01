@@ -26,12 +26,15 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
 public enum ClaudeAgents {
     /// `claude` is started when its list may have changed, and after five minutes anyway: an opened panel always asks.
     struct Gate {
-        var seen: [String] = [], at = Date.distantPast, waiting: Set<String> = []
-        /// `due` is the widget's own pace. A change in who waits does not wait for it. Nil: the files were not read.
+        var seen: [String] = [], at = Date.distantPast, waiting: Set<String> = [], hurried = Date.distantPast
+        /// `due` is the widget's own pace. A change in who waits does not wait for it, once in 10 s. Nil: not read.
         mutating func asks(due: Bool, waiting now: Set<String>?, stamp: @autoclosure () -> [String], at: Date, anyway: Bool) -> Bool {
             let turned = now.map { $0 != waiting } ?? false
-            waiting = now ?? waiting
-            return (due || turned) && passes(stamp(), now: at, anyway: anyway || turned)
+            let early = turned && at.timeIntervalSince(hurried) >= 9.5
+            guard due || early, passes(stamp(), now: at, anyway: anyway || early) else { return false }
+            waiting = now ?? waiting // a change held back is still one at the next count
+            if early { hurried = at }
+            return true
         }
         mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
             let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 299.5

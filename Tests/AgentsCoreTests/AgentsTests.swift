@@ -191,6 +191,8 @@ final class AgentsTests: XCTestCase {
         XCTAssertFalse(asks(["s"], 40, due: true))
         XCTAssertFalse(asks(nil, 45))
         XCTAssertTrue(asks([], 50))
+        XCTAssertFalse(asks(["t"], 55), "held: one such ask in 10 s")
+        XCTAssertTrue(asks(["t"], 61))
     }
 
     func testAWaitingRowSaysHowLongItHasWaited() {

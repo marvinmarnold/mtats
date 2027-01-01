@@ -40,7 +40,7 @@ struct WidgetLabel {
         spokenValue = shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
         }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken)
-        let color: NSColor = shown.first?.icon == "exclamationmark.circle.fill" ? .needsYou : severity == .critical ? .systemRed : severity == .warning ? .systemOrange : .labelColor
+        let color: NSColor = severity == .critical ? .systemRed : shown.first?.icon == "exclamationmark.circle.fill" ? .needsYou : severity == .warning ? .systemOrange : .labelColor
         let points: CGFloat = shown.count > 1 ? 9 : 11
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: points, weight: .medium), .foregroundColor: color]
         // An icon as a piece of its own size; a name that cannot be drawn takes no room.

@@ -73,6 +73,7 @@ final class WidgetViewsTests: XCTestCase {
         let waits = [Line("1 needs you", icon: "exclamationmark.circle.fill")]
         XCTAssertEqual(try hue(waits, severity: .warning), 0.13, accuracy: 0.02)
         XCTAssertEqual(try hue([Line("80%")], severity: .warning), 0.085, accuracy: 0.02)
+        XCTAssertNotEqual(try hue(waits, severity: .critical), 0.13, accuracy: 0.05, "critical stays red")
     }
 
     func test_thirdLineAnd65thRow_areNotDrawn() throws {
