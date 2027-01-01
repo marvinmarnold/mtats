@@ -60,7 +60,8 @@ final class WidgetViewsTests: XCTestCase {
             try picture(LabelView(WidgetLabel(icon: nil, lines: [Line(text)], severity: .normal, runsOut: runsOut)))
         }
         XCTAssertNotEqual(try week("3 · 84% · 1.2M", true), try week("3 · 84% · 1.2M", false))
-        XCTAssertEqual(try week("1 needs you", true), try week("1 needs you", false), "no percent")
+        XCTAssertEqual(try week("● 1  3", true), try week("● 1  3", false), "no percent")
+        XCTAssertNotEqual(try week("● 1  3 · 84%", true), try week("● 1  3 · 84%", false), "coloured while somebody waits")
     }
 
     /// The hue of the most coloured pixel a label draws, 0 to 1: orange is near 0.09, yellow near 0.13.
@@ -78,10 +79,20 @@ final class WidgetViewsTests: XCTestCase {
     }
 
     func test_label_isYellowForAWait_andStillOrangeForABusyLoad() throws {
-        let waits = [Line("1 needs you", icon: "exclamationmark.circle.fill")]
+        let waits = [Line("● 1  6")]
         XCTAssertEqual(try hue(waits, severity: .warning), 0.13, accuracy: 0.02)
         XCTAssertEqual(try hue([Line("80%")], severity: .warning), 0.085, accuracy: 0.02)
         XCTAssertNotEqual(try hue(waits, severity: .critical), 0.13, accuracy: 0.05, "critical stays red")
+    }
+
+    func test_label_saysWhoWaitsInWords_andStaysNarrow() {
+        func make(_ text: String) -> WidgetLabel { WidgetLabel(icon: "terminal", lines: [Line(text)], severity: .warning) }
+        let one = make("● 1  6 · 53% · 671k"), none = make("6 · 53% · 671k")
+        XCTAssertEqual(one.waiting, "1 needs you")
+        XCTAssertEqual(make("● 2  6").waiting, "2 need you")
+        XCTAssertNil(none.waiting)
+        XCTAssertEqual(one.spokenValue, "1 needs you, 6 · 53% · 671k, needs attention")
+        XCTAssertLessThanOrEqual(one.size.width - none.size.width, 27)
     }
 
     func test_thirdLineAnd65thRow_areNotDrawn() throws {
