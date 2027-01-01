@@ -57,6 +57,8 @@ let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
 let isOld = false
 let isUnplaced = false
 
+// The environment of a Linux machine, or undefined on a Mac.
+let linux: Record<string, string> | undefined
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
@@ -65,6 +67,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   lives = {}
   reads = []
   rows = {}
+  const isLinux = !!linux
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
@@ -89,7 +92,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     })
     return { value: [...listed.value, ...others.map(o => ({ ...o, size: 0, mtimeMs: 0 }))] }
   })
-  mock.env(on, { HOME: '/h' })
+  mock.env(on, { HOME: '/h', ...(linux ?? {}) })
   panes = []
   copies = []
   clipboard = 'takes'
@@ -117,6 +120,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
+    if (isLinux && e.path === '/proc/sys/kernel/ostype') return { value: 'Linux\n' }
     if (e.path.endsWith('/.claude-plugin/plugin.json')) return manifest ? { value: manifest } : { deny: 'ENOENT' }
     const pid = /\.claude\/sessions\/(\d+)\.json$/.exec(e.path)?.[1]
     if (pid) return { value: files[pid] ?? '' }
@@ -1430,3 +1434,14 @@ test('day files older than 31 days are removed once a day, and nothing else is',
   expect(removed[1]).toContain(`${folder}/${name(31)}`)
   expect(removed[1]).not.toContain(`${folder}/${name(30)}`)
 })
+
+for (const [set, folder] of [[undefined, '/h/.local/share'], ['/d', '/d'], ['relative', '/h/.local/share']] as const) {
+  test(`Linux keeps the files under ${folder} with XDG_DATA_HOME ${set}`, async ($, on) => {
+    linux = set === undefined ? {} : { XDG_DATA_HOME: set }
+    engine(on, 0, CACHE)
+    linux = undefined
+    await start($)
+    expect(reads).toContain(`${folder}/mtats/agents`)
+    expect(reads.some(p => p.includes('/Library/'))).toBe(false)
+  })
+}
