@@ -84,12 +84,15 @@ public final class AgentsWidget: MTatsWidget {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
-        if totals.live > 0 {
+        if totals.waiting > 0 {
+            // Somebody waits: those words alone.
+            lines = [Line("\(totals.waiting) need\(totals.waiting == 1 ? "s" : "") you", icon: "exclamationmark.circle.fill")]
+        } else if totals.live > 0 {
             // Three bare numbers: agents, the week used, today's token score. The panel has the words.
             var text = "\(totals.live)"
             if case .at(let percent, _) = weekly { text += String(format: " · %.0f%%", percent) }
             if let score { text += " · " + TokenScore.short(score) }
-            lines = [Line(text, icon: totals.waiting > 0 ? "exclamationmark.circle.fill" : nil)]
+            lines = [Line(text)]
         }
         // With more than one tool the head says how many of each.
         let tools = Dictionary(grouping: summary.agents.filter(\.live), by: \.toolName).sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }

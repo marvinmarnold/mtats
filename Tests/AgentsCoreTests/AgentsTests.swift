@@ -77,13 +77,23 @@ final class AgentsTests: XCTestCase {
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         let reading = AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .at(percent: 37, resets: Date()),
                                            now: Date(timeIntervalSince1970: 7300))
-        XCTAssertEqual(reading.lines, [Line("1 · 37%", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(reading.lines, [Line("1 needs you", icon: "exclamationmark.circle.fill")])
         XCTAssertEqual(reading.severity, .warning)
         XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
         XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
         let none = AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp)
         XCTAssertEqual(none.lines, [])
         XCTAssertFalse(none.rows.contains { $0.value.contains("%") })
+    }
+
+    func testTheBarSaysHowManyNeedYouAndNothingElseThen() {
+        func lines(_ states: [AgentState]) -> [Line] {
+            let agents = states.enumerated().map { AgentEntry(id: "a\($0.offset)", name: "tide", state: $0.element) }
+            return AgentsWidget.reading(AgentSummary(agents: agents), weekly: .at(percent: 37, resets: Date()), score: 5).lines
+        }
+        XCTAssertEqual(lines([.working, .idle]), [Line("2 · 37% · " + TokenScore.short(5))])
+        XCTAssertEqual(lines([.needsYou, .idle]), [Line("1 needs you", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(lines([.needsYou, .needsYou, .idle]), [Line("2 need you", icon: "exclamationmark.circle.fill")])
     }
 
     /// A stand-in for `claude`: a script with this body.

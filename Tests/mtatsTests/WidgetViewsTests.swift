@@ -55,6 +55,26 @@ final class WidgetViewsTests: XCTestCase {
         LabelView(WidgetLabel(icon: icon, lines: lines, severity: severity))
     }
 
+    /// The hue of the most coloured pixel a label draws, 0 to 1: orange is near 0.09, yellow near 0.13.
+    private func hue(_ lines: [Line], severity: Severity) throws -> CGFloat {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: picture(label(lines, severity: severity))))
+        var best: (weight: CGFloat, hue: CGFloat) = (0, -1)
+        for x in 0..<bitmap.pixelsWide {
+            for y in 0..<bitmap.pixelsHigh {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let weight = color.saturationComponent * color.alphaComponent
+                if weight > best.weight { best = (weight, color.hueComponent) }
+            }
+        }
+        return best.hue
+    }
+
+    func test_label_isYellowForAWait_andStillOrangeForABusyLoad() throws {
+        let waits = [Line("1 needs you", icon: "exclamationmark.circle.fill")]
+        XCTAssertEqual(try hue(waits, severity: .warning), 0.13, accuracy: 0.02)
+        XCTAssertEqual(try hue([Line("80%")], severity: .warning), 0.085, accuracy: 0.02)
+    }
+
     func test_thirdLineAnd65thRow_areNotDrawn() throws {
         let lines = [Line("1", icon: "mtats.down"), Line("2", icon: "mtats.up"), Line("333333")]
         XCTAssertEqual(try picture(label(lines)), try picture(label(Array(lines.prefix(2)))))
