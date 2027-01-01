@@ -8,8 +8,6 @@ import ProcessCore
 private struct ListedSession: Decodable {
     var pid: Int32?
     var sessionId, id, name, cwd, kind: String?
-    /// The id as `claude attach` takes it, when it has the shape of one.
-    var job: String? { id.flatMap { AgentLink.isID($0) ? $0 : nil } }
 }
 
 private struct Proc {
@@ -146,7 +144,8 @@ final class AgentOpener {
     private func act(_ found: Found, source: LinkSource) -> String? {
         var said: String?
         let agent = found.agent, processes = found.processes
-        let job = agent.job
+        // The id as `claude attach` takes it, when it has the shape of one.
+        let job = agent.id.flatMap { AgentLink.isID($0) ? $0 : nil }
         let attach = processes.first { pid, p in
             guard found.born[pid, default: 0] > 0, let at = p.words.firstIndex(of: "attach"), at > 0, at + 1 < p.words.count else { return false }
             return p.words[at + 1] == job && p.words[..<at].contains { $0.hasSuffix("claude") || $0.contains("/claude/versions/") }
