@@ -9,6 +9,12 @@ final class RateFormatTests: XCTestCase {
         XCTAssertTrue(RateFormat.string(5_000_000).contains("MB/s"))
     }
 
+    func test_unitsAreDecimal_andNothingPrintsAsAThousand() {
+        XCTAssertEqual(RateFormat.string(1_000), "  1.0 KB/s ")
+        XCTAssertEqual(RateFormat.string(999.96), "  1.0 KB/s ")
+        XCTAssertEqual(RateFormat.string(999_960), "  1.0 MB/s ")
+    }
+
     // The menu-bar item resizes when its text width changes, which made the network widget
     // jump around. Every rate must render to the same number of characters.
     func test_outputWidthIsStableAcrossMagnitudes() {
