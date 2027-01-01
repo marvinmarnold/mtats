@@ -72,12 +72,8 @@ public final class SettingsStore: ObservableObject {
         get { SMAppService.mainApp.status == .enabled }
         set {
             objectWillChange.send()
-            do {
-                if newValue { try SMAppService.mainApp.register() }
-                else { try SMAppService.mainApp.unregister() }
-            } catch {
-                print("SettingsStore: launch-at-login change failed: \(error)")
-            }
+            if newValue { try? SMAppService.mainApp.register() }
+            else { try? SMAppService.mainApp.unregister() }
         }
     }
 
