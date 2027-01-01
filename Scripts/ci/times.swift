@@ -63,6 +63,8 @@ func panelShown(_ pid: pid_t, _ app: AXUIElement) -> Bool {
         guard AXUIElementCopyElementAtPosition(app, Float(bounds.midX), Float(bounds.midY), &hit) == .success, var top = hit else { return false }
         while let role = attribute(top, kAXRoleAttribute) as? String, role != "AXPopover", role != kAXWindowRole,
               let parent = attribute(top, kAXParentAttribute) { top = parent as! AXUIElement }
+        // A walk that ran out of parents is not a panel, and the menu bar below it has text of its own.
+        guard ["AXPopover", kAXWindowRole].contains(attribute(top, kAXRoleAttribute) as? String ?? "") else { return false }
         return find(top) { attribute($0, kAXRoleAttribute) as? String == kAXStaticTextRole && (attribute($0, kAXValueAttribute) as? String)?.isEmpty == false } != nil
     }
 }
@@ -72,7 +74,9 @@ guard args.count >= 2 else {
     FileHandle.standardError.write(Data("usage: times <mtats.app> <its executable> [<app argument>...]\n".utf8))
     exit(64)
 }
-let (bundle, executable) = (args.removeFirst(), args.removeFirst())
+let (bundle, named) = (args.removeFirst(), args.removeFirst())
+// proc_pidpath answers with the real path.
+let executable = realpath(named, nil).map { String(cString: $0) } ?? named
 let all = ["launch_items_ms", "first_cpu_figure_ms", "panel_open_ms"]
 guard AXIsProcessTrusted() else { untimed(all, "accessibility is not granted on this machine") }
 guard process(running: executable) == nil else { untimed(all, "a copy was already running") }
