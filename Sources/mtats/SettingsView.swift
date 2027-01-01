@@ -142,7 +142,7 @@ private struct PreviewLabel: View {
     let state: WidgetState
     var body: some View {
         let shown = state.label
-        let label = WidgetLabel(icon: state.widget.icon, lines: shown.lines, severity: shown.severity, look: shown.look, loads: shown.loads)
+        let label = WidgetLabel(icon: state.widget.icon, lines: shown.lines, severity: shown.severity, look: shown.look, loads: shown.loads, runsOut: shown.runsOut)
         Image(nsImage: NSImage(size: label.size, flipped: true) { _ in label.draw(at: .zero, scale: 2); return true })
     }
 }

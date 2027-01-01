@@ -55,6 +55,14 @@ final class WidgetViewsTests: XCTestCase {
         LabelView(WidgetLabel(icon: icon, lines: lines, severity: severity))
     }
 
+    func test_onlyThePercentOfAWeekThatRunsOutIsColoured() throws {
+        func week(_ text: String, _ runsOut: Bool) throws -> Data {
+            try picture(LabelView(WidgetLabel(icon: nil, lines: [Line(text)], severity: .normal, runsOut: runsOut)))
+        }
+        XCTAssertNotEqual(try week("3 · 84% · 1.2M", true), try week("3 · 84% · 1.2M", false))
+        XCTAssertEqual(try week("1 needs you", true), try week("1 needs you", false), "no percent")
+    }
+
     /// The hue of the most coloured pixel a label draws, 0 to 1: orange is near 0.09, yellow near 0.13.
     private func hue(_ lines: [Line], severity: Severity) throws -> CGFloat {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: picture(label(lines, severity: severity))))

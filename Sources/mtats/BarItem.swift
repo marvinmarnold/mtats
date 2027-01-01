@@ -72,7 +72,7 @@ final class BarItem: NSView {
         guard latest != contents else { return }
         contents = latest
         labels = zip(widgets, latest).map { state, label in
-            WidgetLabel(icon: state.widget.icon, lines: label.lines, severity: label.severity, spoken: label.spoken, look: label.look, loads: label.loads)
+            WidgetLabel(icon: state.widget.icon, lines: label.lines, severity: label.severity, spoken: label.spoken, look: label.look, loads: label.loads, runsOut: label.runsOut)
         }
         widest = zip(widest, labels).map { max($0, $1.size.width.rounded(.up)) }
         fit()

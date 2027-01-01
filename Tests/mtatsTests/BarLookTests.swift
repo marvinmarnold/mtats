@@ -44,4 +44,16 @@ final class BarLookTests: XCTestCase {
         XCTAssertEqual(state.label.loads, [0.5])
         XCTAssertEqual(other.label.look, .text)
     }
+
+    /// The words are the ones AgentsWidget writes (AgentsTests holds it to them).
+    func test_theWeekIsMarked_onlyWhenItsRowSaysItRunsShort() {
+        func label(_ value: String) -> LabelContent {
+            let fixture = StoreFixture(self), agents = CountingWidget("agents")
+            agents.next = Reading(lines: [Line("1 · 84%")], rows: [Row("Claude week", value, fraction: 0.84)])
+            return fixture.store.add(agents).label
+        }
+        XCTAssertFalse(label("84%, on track 98%").runsOut)
+        XCTAssertTrue(label("84%, runs short, on track 50%").runsOut)
+        XCTAssertEqual(label("84%, runs short, on track 50%").spoken, "Claude week 84%, may run out before it resets, on track 50%")
+    }
 }

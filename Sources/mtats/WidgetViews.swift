@@ -28,14 +28,14 @@ enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloa
 /// The menu bar label of one widget, one line or two smaller ones: measured once, then drawn by AppKit as often as asked.
 struct WidgetLabel {
     private enum Piece {
-        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
+        case text(NSAttributedString), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
     }
     private var pieces: [(piece: Piece, frame: CGRect)] = []
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
     let spokenValue: String
 
-    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = []) {
+    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
         spokenValue = shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
@@ -70,7 +70,9 @@ struct WidgetLabel {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
                     x = side.width + 1
                 }
-                content.append((.text(text, attributes), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
+                let styled = NSMutableAttributedString(string: text as String, attributes: attributes), number = text.range(of: "[0-9]+%", options: .regularExpression)
+                if runsOut, number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
+                content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
                 inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
             }
@@ -93,7 +95,7 @@ struct WidgetLabel {
             var rect = frame.offsetBy(dx: origin.x, dy: origin.y)
             rect.origin = CGPoint(x: snap(rect.minX), y: snap(rect.minY))
             switch piece {
-            case .text(let text, let attributes): text.draw(at: rect.origin, withAttributes: attributes)
+            case .text(let text): text.draw(at: rect.origin)
             case .symbol(let image, let color):
                 // Centred in its frame, which is narrower than the image for an arrow.
                 Self.tint(image, color, in: CGRect(x: snap(rect.midX - image.size.width / 2), y: rect.minY, width: image.size.width, height: image.size.height))
