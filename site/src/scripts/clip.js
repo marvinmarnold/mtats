@@ -13,8 +13,13 @@ export function clips(doc, win) {
     for (const video of clip.videos) {
       // The other shape is not displayed.
       const shown = win.getComputedStyle(video).display !== 'none';
-      // A browser may refuse to start it: the button then says Play.
-      if (shown && clip.playing && clip.seen) video.play()?.catch(() => { clip.playing = false; clip.button.classList.add('paused'); });
+      // A browser may refuse to start it: the button then says Play. A start cut short by pause() below (scrolled past
+      // before it loaded) is no refusal.
+      if (shown && clip.playing && clip.seen) video.play()?.catch((error) => {
+        if (error?.name === 'AbortError') return;
+        clip.playing = false;
+        clip.button.classList.add('paused');
+      });
       else video.pause();
     }
   }

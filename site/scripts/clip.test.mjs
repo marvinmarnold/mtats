@@ -59,6 +59,21 @@ test('under reduced motion it does not play until asked, and stops when that is 
   assert.deepEqual(c.playing(), []);
 });
 
+test('scrolled past before it loaded, it still plays later; refused by the browser, its button says Play', async () => {
+  for (const [name, stopped] of [['AbortError', false], ['NotAllowedError', true]]) {
+    const c = made();
+    const play = c.videos[0].play;
+    c.videos[0].play = () => Promise.reject(Object.assign(new Error(name), { name }));
+    c.on.see(true);
+    c.on.see(false);
+    await new Promise(setImmediate);
+    c.videos[0].play = play;
+    c.on.see(true);
+    assert.deepEqual(c.playing(), stopped ? [] : ['wide'], name);
+    assert.equal(c.classes.has('paused'), stopped, name);
+  }
+});
+
 const page = new URL('../dist/index.html', import.meta.url);
 test('every clip in the page is muted, loops, plays inline, waits to be started and has its files', { skip: !existsSync(page) && 'not built' }, () => {
   const videos = readFileSync(page, 'utf8').match(/<video[^>]*>/g);

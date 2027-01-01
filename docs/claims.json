@@ -22,7 +22,7 @@
     { "id": "menu-bar-looks", "description": "CPU, memory or GPU as text, a bar or a small graph, in an order you choose", "release": "0.4.0" },
     { "id": "needs-you-words", "description": "While an agent waits for you, the menu bar item says how many need you", "release": "0.4.3" },
     { "id": "agents-waiting-time", "description": "An agent that needs you shows how long it has waited, where its tool says since when", "release": "0.4.3" },
-    { "id": "magents", "description": "mAgents, the part of mtats about coding agents: in the panel and, for Claude Code, under the prompt", "release": "0.4.3" },
+    { "id": "magents", "description": "mAgents, the part of mtats that lists your coding agents", "release": "0.4.3" },
     { "id": "one-press", "description": "A press on a menu bar item shows that reading alone, and Checkup below CPU", "release": "0.4.3" },
     { "id": "checkup-awake", "description": "Checkup says which apps keep the Mac awake", "release": "0.4.3" },
     { "id": "checkup-ports", "description": "Checkup lists the ports that programs of yours listen on", "release": "0.4.3" },
