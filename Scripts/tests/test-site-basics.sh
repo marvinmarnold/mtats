@@ -35,6 +35,17 @@ PY
     [[ -f "public$src" ]] || broken "index.astro: $src is not under public/"
   done <<<"$srcs"
 
+  # The picture of the app's own list, which both pages name. While it is not made yet it is listed as
+  # pending; once the file is there the entry has to be emptied, so that losing the file later fails.
+  pending=${PICTURE_PENDING-/screens/agents.png}
+  grep -qF "png('/screens/agents.png')" src/pages/index.astro || broken "index.astro: does not show /screens/agents.png"
+  grep -qF 'src="/screens/agents.png"' src/pages/agents.astro || broken "agents.astro: does not show /screens/agents.png"
+  if [[ -n "$pending" ]]; then
+    [[ ! -f "public$pending" ]] || broken "$pending is there now: empty the pending entry in this test"
+  else
+    [[ -f public/screens/agents.png ]] || broken "/screens/agents.png is not under public/"
+  fi
+
   page=src/pages/404.astro
   [[ -f "$page" ]] || broken "404.astro: missing"
   grep -q '<meta name="robots" content="[^"]*noindex' "$page" || broken "404.astro: not marked noindex"
@@ -96,6 +107,13 @@ src/pages/index.astro|s,</footer>,<a href="/agents-format">Format</a></footer>,|
 src/pages/404.astro|s,href="/",href="agents-format",|links to the draft page
 src/components/StageBar.astro|s,<svg,<a href="/agents-format"></a><svg,|links to the draft page
 EDITS
+copy; rm -f "$T/site/public/screens/agents.png"; PICTURE_PENDING= rejected "/screens/agents.png is not under public/"
+copy; mkdir -p "$T/site/public/screens"; : >"$T/site/public/screens/agents.png"
+PICTURE_PENDING=/screens/agents.png rejected "empty the pending entry"
+for page in index agents; do
+  copy; sed 's,/screens/agents\.png,/screens/gone.png,g' "site/src/pages/$page.astro" >"$T/site/src/pages/$page.astro"
+  rejected "$page.astro: does not show"
+done
 copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
 copy; rm "$T/site/public/favicon.svg"; rejected "index.astro: /favicon.svg is not under public/"
 copy; rm "$T/site/src/pages/agents-format.astro"; rejected "agents-format.astro: missing"
