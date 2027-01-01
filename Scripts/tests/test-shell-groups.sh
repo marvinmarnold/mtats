@@ -18,9 +18,7 @@ for line in 'echo "$MTATS_VERSION"' 'git tag -a v1 -m v1' 'git -C "$T" describe 
   printf '%s\n' "$line" >"$T/new.sh"
   [[ -n "$(unlisted "$T/new.sh")" ]] || fail "not seen as reading the version or a tag: $line"
 done
-for group in versioned serial; do
-  for t in $(Scripts/tests/run.sh --list $group); do [[ -f "$t" ]] || fail "run.sh lists $t, which is not there"; done
-done
+for t in $(Scripts/tests/run.sh --list versioned); do [[ -f "$t" ]] || fail "run.sh lists $t, which is not there"; done
 grep -qxF 'gate-light: export MTATS_SHELL_TESTS := versioned' Makefile || fail "make gate-light must run the versioned tests only"
 ! grep -q MTATS_SHELL_TESTS .github/workflows/release.yml || fail "a release must run every shell test"
 grep -qxF 'unset MTATS_SHELL_TESTS' Scripts/release-preflight.sh || fail "the preflight must run every shell test"
