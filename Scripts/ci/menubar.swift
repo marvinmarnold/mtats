@@ -12,6 +12,10 @@
 //   menubar widen             puts the first display in its mode nearest 1920 points wide, for this login: a runner's
 //                             1024 has no room for every item, and macOS leaves out what does not fit
 //   menubar quit <pid>        asks the app to quit, as the Dock would
+//   menubar front             pid and identifier of the front app
+//   menubar text <pid>        the value of the app's first text area
+//   menubar fullscreen <pid> <0|1>   sets AXFullScreen of the app's first window
+//   menubar move <x> <y>      the mouse moved there, no click
 // It never asks for a permission: what is not already granted is reported and left out.
 import AppKit
 import ApplicationServices
@@ -238,17 +242,50 @@ func quit(_ pid: pid_t) {
     if kill(pid, 0) == 0 { fail("still running 10 s after the quit request") }
 }
 
+func front() {
+    let app = NSWorkspace.shared.frontmostApplication
+    print("\(app?.processIdentifier ?? 0) \(app?.bundleIdentifier ?? "-")")
+}
+
+func firstWindow(_ pid: pid_t) -> AXUIElement {
+    guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 5)
+    guard let window = (attribute(app, kAXWindowsAttribute) as? [AXUIElement])?.first else { fail("pid \(pid) has no window") }
+    return window
+}
+
+func text(_ pid: pid_t) {
+    guard let area = find(firstWindow(pid), role: kAXTextAreaRole) else { fail("no text area") }
+    print(attribute(area, kAXValueAttribute) as? String ?? "", terminator: "")
+}
+
+func fullscreen(_ pid: pid_t, _ on: Bool) {
+    let error = AXUIElementSetAttributeValue(firstWindow(pid), "AXFullScreen" as CFString, on as CFBoolean)
+    guard error == .success else { fail("full screen was refused: \(error.rawValue)") }
+}
+
+func move(_ x: Double, _ y: Double) {
+    guard CGPreflightPostEventAccess() else { fail("posting events is not granted to this process") }
+    CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(50_000)
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 if args.first == "choose", args.count == 3, let pid = pid_t(args[1]) { choose(pid, args[2]); exit(0) }
 switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("widen", _): widen()
 case ("windows", _): windows()
+case ("front", _): front()
+case ("text", let n) where n.count == 1: text(pid_t(n[0]))
+case ("fullscreen", let n) where n.count == 2: fullscreen(pid_t(n[0]), n[1] != 0)
+case ("move", let n) where n.count == 2: move(n[0], n[1])
 case ("items", let n) where n.count == 1: items(pid_t(n[0]))
 case ("click", let n) where [3, 4, 6].contains(n.count):
     click(n[0], n[1], pid_t(n[2]), hold: n.count > 3 ? Int(n[3]) : 80, first: n.count == 6 ? CGPoint(x: n[4], y: n[5]) : nil)
 case ("key", let n) where n.count == 1: key(Int(n[0]))
 case ("press", let n) where n.count == 2: press(pid_t(n[0]), Int(n[1]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | widen | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid>")
+default: fail("usage: menubar system | widen | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid> | front | text <pid> | fullscreen <pid> <0|1> | move <x> <y>")
 }
