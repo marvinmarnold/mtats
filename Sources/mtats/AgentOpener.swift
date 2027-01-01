@@ -34,8 +34,7 @@ private struct Found {
 final class AgentOpener {
     /// One sentence for the panel about the last link, or nil.
     private(set) var notice: String?
-    private var busy = false
-    var isBusy: Bool { busy }
+    private(set) var isBusy = false
     private var gate = OpenGate()
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private let queue = DispatchQueue(label: "com.mtats.open", qos: .userInitiated)
@@ -46,8 +45,8 @@ final class AgentOpener {
     /// `inApp` is a press on a row of the built-in agents widget; any other link may come from anywhere, a web
     /// page too. While one is being handled, also while it asks, others are dropped.
     func open(_ url: URL, inApp: Bool = false) {
-        guard !busy, let link = AgentLink.parse(url), gate.accept(at: now, inApp: inApp) else { return }
-        busy = true
+        guard !isBusy, let link = AgentLink.parse(url), gate.accept(at: now, inApp: inApp) else { return }
+        isBusy = true
         let id = link.id
         let folder = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents")
         let source: LinkSource = inApp ? .inApp
@@ -59,7 +58,7 @@ final class AgentOpener {
                 if let said { notice = said }
                 else if AgentLink.process(id) != nil { notice = "mtats found no terminal tab for this agent." }
                 gate.finished(at: now)
-                busy = false
+                isBusy = false
             }
         }
     }
