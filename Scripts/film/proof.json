@@ -6,11 +6,7 @@
   "cpu",
   "agents"
  ],
- "sections": [
-  "agents",
-  "cpu",
-  "network"
- ],
+ "sections": ["agents"],
  "omit": [
   "Weekly limit"
  ],

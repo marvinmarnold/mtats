@@ -420,7 +420,8 @@ final class FilmTests: XCTestCase {
             fill(CGRect(x: 0, y: 0, width: CGFloat(layout.width), height: layout.barHeight), NSColor(white: 0.17, alpha: 1))
             for (index, id) in items.enumerated() {
                 let rect = itemRect(index, scene, layout), label = scene.labels[index]
-                if step.panel == id { fill(rect.insetBy(dx: -3 * s, dy: 2 * s), NSColor(white: 1, alpha: 0.18), radius: 5 * s) }
+                // Checkup has no item: it opens with CPU's.
+                if (step.panel == "checkup" ? "cpu" : step.panel) == id { fill(rect.insetBy(dx: -3 * s, dy: 2 * s), NSColor(white: 1, alpha: 0.18), radius: 5 * s) }
                 context.saveGState()
                 context.scaleBy(x: s, y: s)
                 label.draw(at: CGPoint(x: rect.minX / s + (rect.width / s - label.size.width) / 2, y: (24 - label.size.height) / 2), scale: s)
