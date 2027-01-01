@@ -26,9 +26,9 @@ A small system monitor for the Mac's menu bar, for macOS 15.0 and later (`Script
 - Never move or delete a `v*` tag. Never re-run a `release` run older than the newest release. Before any tag or re-run read `docs/releasing.md`.
 
 **Line ceiling**
-- Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and `Plugins/*/Info.plist` (2,069 lines when the revival began). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`.
+- Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and `Plugins/*/Info.plist` (2,069 lines when the revival began). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`, and Checkup (`Sources/CheckupCore`, `Plugins/CheckupWidget`) against `Scripts/line-ceiling-checkup.txt`.
 - The gate checks `Scripts/line-ceiling.txt`. A pull request that needs room raises it by exactly its net lines and says in its body: `Line ceiling: <old> -> <new> (+<n>): <what for>`. One that removes code may lower it, never below the count.
-- Stable 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,608 and 3,500 lines. The pull request that first gets under a rung lowers the ceiling to it.
+- Stable 0.2.0, 0.3.0, every later 0.x and 1.0 must be within their rung: 1,900, 1,608, 3,636 and 3,500 lines. The pull request that first gets under a rung lowers the ceiling to it.
 
 **Public repo**
 - Nothing private in a commit, pull request, issue or CI log: no install counts, ad plans, spend or contact details. They live in the private marketing hub (see its `rules/MARKETING.md`).

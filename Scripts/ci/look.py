@@ -5,7 +5,7 @@
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
   look.py panel <ax.json>                                 the app's open panels, or "nothing"
   look.py answer <timeline.txt>                           what a click did to the panel that was open before it
-  look.py check open <ax.json> <widget name>...           fails unless one panel holds each widget's name and a row, and the footer
+  look.py check open <ax.json> <widget name>...           fails unless one panel holds one of these widgets alone (Checkup may stand below it), with a row, and the footer
   look.py check closed <ax.json>                          fails unless nothing is open
   look.py check settings <ax.json>                        fails unless the Settings window is open and no panel is
   look.py find <ax.json> <text>                           the middle of the first element that reads <text>: x y
@@ -63,7 +63,7 @@ FOOTER = ["Settings…", "Check for Updates…", "Quit"]
 
 
 def misses(ax, state, widgets):
-    """What keeps the app's open windows from being the wanted state: nothing open, or the panel with every widget."""
+    """What keeps the app's open windows from being the wanted state: nothing open, or the panel of the pressed widget."""
     if "panels" not in ax:
         return ["the app's windows were not read"]
     if state == "closed":
@@ -71,11 +71,14 @@ def misses(ax, state, widgets):
     seen = [texts(p.get("content", {})) for p in ax["panels"]]
     if state == "settings":
         panels = any(all(b in t for b in FOOTER) for t in seen)
-        return [] if not panels and any("Launch at login" in t for t in seen) else ["not Settings alone; open: " + panel(ax)]
+        return [] if not panels and any("Refresh every" in t for t in seen) else ["not Settings alone; open: " + panel(ax)]
     shown = next((t for t in seen if all(b in t for b in FOOTER)), None)
     if shown is None:
         return ["no panel with the footer %s; open: %s" % (", ".join(FOOTER), panel(ax))]
     edges = set(widgets) | set(FOOTER)
+    widgets = [name for name in widgets if name in shown]
+    if widgets != ["Checkup"] and len([w for w in widgets if w != "Checkup"]) != 1:  # a press shows what was pressed; Checkup has no item and stands below one
+        return ["not one widget alone: " + (", ".join(widgets) or "none")]
     # a widget's rows are the texts between its name and the next name or the footer
     return ["no %s with a row" % name for name in widgets
             if name not in shown or shown.index(name) + 1 >= len(shown) or shown[shown.index(name) + 1] in edges]

@@ -77,6 +77,7 @@ func bar() {
     if environment["MTATS_TERM"] != nil || shownInTerm(input.sessionID) { settings.lines.removeAll { $0 == "agents" } }
     var here = input.sessionID, subtasks = input.subtasks, key: String?
     if input.tool == "antigravity" {
+        recordAgyLimits(data, folder: store.folder, now: now)
         let table = SystemProcesses().table()
         if let pid = ownAgyPID(table) {
             cache.record(agy: AgyState(input), pid: pid)

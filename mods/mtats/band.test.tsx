@@ -396,6 +396,7 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   await $.turn.complete({ ...turn, turnId: 'a', usage })
   await $.turn.complete({ ...turn, turnId: 'b', agentId: 'h0', usage })
   await $.turn.complete({ ...turn, turnId: 'c' })
+  await $.turn.complete({ ...turn, turnId: 'd', usage: { ...usage, model: 'glm-5.3' } })
   expect(runs.length).toBe(2)
   const sent = JSON.stringify(runs[1])
   expect(sent).toContain('usage-1970-01-12.jsonl')
