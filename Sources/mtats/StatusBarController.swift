@@ -3,11 +3,9 @@ import AppKit
 import SwiftUI
 import MTatsPluginKit
 
-/// Which items stand in the menu bar, and what they, the panel and Settings show. One list drives all three: the
-/// store's widgets in their order, less those that are switched off.
+/// Which items stand in the menu bar, and what they, the panel and Settings show. One list drives all three: the store's widgets in their order, less those that are switched off.
 public final class StatusBarController {
-    /// The items that stand in the menu bar, by their saved names. None is ever hidden: a change removes them all and
-    /// makes them again.
+    /// The items that stand in the menu bar, by their saved names. None is ever hidden: a change removes them all and makes them again.
     private(set) var items: [String: BarItem] = [:]
     /// The groups last asked for: during a change no item stands for them.
     private var asked: [(name: String, ids: [String])] = []
@@ -96,8 +94,7 @@ public final class StatusBarController {
         }
     }
 
-    /// Takes every item off the bar and calls `done` 0.3 s later. Removing an item also deletes the place a person
-    /// gave it, so the places are read first and put back before `done`.
+    /// Takes every item off the bar and calls `done` 0.3 s later. Removing an item also deletes the place a person gave it, so the places are read first and put back before `done`.
     private func takeDown(_ keys: String = "NSStatusItem Preferred Position ", then done: @escaping () -> Void) {
         panel.close()
         let defaults = UserDefaults.standard
@@ -116,8 +113,7 @@ public final class StatusBarController {
         RunLoop.main.add(timer, forMode: .common) // while quitting, AppKit waits for the reply in a mode of its own
     }
 
-    /// The same, for the quit: nothing is made afterwards. macOS 27 often starts an app again when it quits with
-    /// items on the bar, or right after they went.
+    /// The same, for the quit: nothing is made afterwards. macOS 27 often starts an app again when it quits with items on the bar, or right after they went.
     func leaveMenuBar(then done: @escaping () -> Void) {
         guard !isLeaving else { return } // a second quit: the first one's `done` ends the app
         isLeaving = true

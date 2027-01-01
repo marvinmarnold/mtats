@@ -45,6 +45,7 @@ final class Panel: NSObject, NSPopoverDelegate {
     /// Held until it has finished closing.
     private var closing: NSPopover?
     private var closedAt: TimeInterval?
+    private weak var anchor: NSStatusBarButton?
     /// The label of the one item for all that was pressed for the latest opening.
     private var openedAt: String?
     /// For keys, and for clicks elsewhere.
@@ -74,7 +75,7 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     static func isOwn(_ clicked: NSWindow?, panel: NSWindow?) -> Bool { clicked != nil && clicked === panel }
 
-    private func show(below button: NSView) {
+    private func show(below button: NSStatusBarButton) {
         guard button.window != nil else { return } // `show` throws without one
         onChange(true) // before it is shown, so that it opens at the size of its rows
         let controller = NSHostingController(rootView: content())
@@ -83,7 +84,7 @@ final class Panel: NSObject, NSPopoverDelegate {
         popover.contentViewController = controller
         popover.behavior = .transient
         popover.delegate = self
-        open = popover
+        (open, anchor) = (popover, button)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         guard popover.isShown else { return ended() } // it does nothing for an item that is out of sight
         // An accessory app gets no keys until it is active and the popover is its key window.
@@ -114,6 +115,12 @@ final class Panel: NSObject, NSPopoverDelegate {
         onChange(false)
     }
 
+    /// A transient popover keeps a press on its own button from the button's action: it is answered here.
+    func popoverShouldClose(_ popover: NSPopover) -> Bool {
+        guard let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
+        press(button)
+        return false
+    }
     func popoverWillClose(_ notification: Notification) { if notification.object as? NSPopover === open { ended() } }
     func popoverDidClose(_ notification: Notification) {
         // AppKit keeps a closed popover's window: without this its whole view tree stays, about 13 MB of it.
