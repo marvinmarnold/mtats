@@ -30,7 +30,7 @@ let package = Package(
         ),
         .executableTarget(name: "mtats", dependencies: ["AgentOpen", "ProcessCore", kit, "Sparkle"]),
         .executableTarget(name: "mtats-agent", dependencies: ["AgentOpen", "AgentsCore"], path: "Tools/mtats-agent"),
-        .testTarget(name: "mtatsTests", dependencies: ["mtats", "AgentsCore", "CPUCore", "RAMCore", "GPUCore", "NetworkCore", kit, "Sparkle"]),
+        .testTarget(name: "mtatsTests", dependencies: ["mtats", "AgentsCore", "CPUCore", "RAMCore", "GPUCore", "NetworkCore", "CheckupCore", "ProcessCore", kit, "Sparkle"]),
     ] + widgets.flatMap { name, needs -> [Target] in [
         .target(name: name + "Core", dependencies: needs + [kit]),
         .testTarget(name: name + "CoreTests", dependencies: [.target(name: name + "Core")]),
