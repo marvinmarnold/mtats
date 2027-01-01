@@ -3,7 +3,8 @@
 import AppKit
 import MTatsPluginKit
 
-let spikeActivate = UserDefaults.standard.bool(forKey: "spikeActivate")
+/// 0 as it is, 1 activates on show and before every link, 2 only for a press that leads to an alert or a window of the app.
+let spikeMode = UserDefaults.standard.integer(forKey: "spikeActivate")
 let spikeLinks = UserDefaults.standard.bool(forKey: "spikeLinks")
 private let spikeLogPath = UserDefaults.standard.string(forKey: "spikeLog")
 

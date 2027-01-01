@@ -101,7 +101,7 @@ prefix() { if [[ "$SPIKE" == 0 ]]; then echo app; else echo helper; fi; }
 
 start() {
   local extra=()
-  [[ "${ACTIVATE:-0}" == 1 ]] && extra=(-spikeActivate YES)
+  [[ "${ACTIVATE:-0}" != 0 ]] && extra=(-spikeActivate "$ACTIVATE")
   launch -spike "$SPIKE" -spikeLinks YES -spikeLog "$LOG" -compactMenuBar '<true/>' -publicIPLookupEnabled '<false/>' ${extra[@]+"${extra[@]}"} || return 1
   sleep 10
 }
@@ -391,6 +391,32 @@ test_f5() {
   since | grep -q "alert answer=cancel" || { ok=no; why="$why no 'alert answer=cancel' in the log;"; }
   if [[ $ok == yes ]]; then result f5 PASS "alert in front, Return said Cancel"; else result f5 FAIL "$why"; fi
 }
+# After the alert's Cancel, the next key lands in what was in front before.
+test_h() {
+  restart || { result h NONE "the app did not start"; return 0; }
+  textedit || { result h NONE "TextEdit not in front"; return 0; }
+  mark
+  local rc before after f; open_panel; rc=$?
+  [[ $rc == 0 ]] || { cannot_open h $rc; return; }
+  textedit_text=$(content) || { result h NONE "TextEdit's text not read"; return; }
+  before=${textedit_text%x}
+  at proof-alert || { result h NONE "the row proof-alert was not found"; return; }
+  click "$RX" "$RY"; sleep 3; shot h-1-alert
+  key 36; sleep 2; shot h-2-cancel
+  key 0; sleep 1; shot h-3-letter
+  f=$(front_id)
+  after=$(content) || after="?x"
+  after=${after%x}
+  if $PY -c 'import sys
+b, a = sys.argv[1].lower(), sys.argv[2].lower()
+sys.exit(0 if len(a) == len(b) + 1 and any(a[:i] + a[i+1:] == b and a[i] == "a" for i in range(len(a))) else 1)' "$before" "$after" && [[ "$f" == com.apple.TextEdit ]] && since | grep -q "alert answer=cancel"; then
+    result h PASS "Cancel, then one letter more in TextEdit, front $f"
+  else
+    result h FAIL "text was '${before//$'\n'/ }' then '${after//$'\n'/ }', front $f, $(since | grep -c 'alert answer=cancel') Cancel in the log"
+  fi
+  # An alert that is still open would keep the app from quitting.
+  if since | grep -q "alert active" && ! since | grep -q "alert answer"; then kill -9 "$PID" 2>/dev/null || true; fi
+}
 test_g() {
   restart || { result g NONE "the app did not start"; return 0; }
   textedit || { result g NONE "TextEdit not in front"; return 0; }
@@ -410,7 +436,7 @@ for ROUND in control 1 2 3; do
   stop
   start || { say "note $ROUND the app did not start"; [[ $ROUND == control ]] && exit 1; continue; }
   shot 0-started
-  for t in a b c d e f1 f2 f3 f4 f5 g; do "test_$t"; done
+  for t in a b c d e f1 f2 f3 f4 f5 h g; do "test_$t"; done
   osascript_terminal
   stop
 done
@@ -423,7 +449,7 @@ for line in open(sys.argv[1]):
     if len(p) > 2 and p[1] in rounds and p[2] in ("PASS", "FAIL", "NONE"):
         seen[(p[0], p[1])] = p[2]
 print("\n| test | control | 1 | 2 | 3 |\n|---|---|---|---|---|")
-for letter in "a b c d e f1 f2 f3 f4 f5 g".split():
+for letter in "a b c d e f1 f2 f3 f4 f5 h g".split():
     print("| %s | %s |" % (letter, " | ".join(seen.get((letter, r), "-") for r in rounds)))
 EOF
 cat "$T/table.md" | tee -a "$RESULTS"

@@ -33,6 +33,8 @@ public final class StatusBarController {
     private let link = SpikeLink()
     private var spikePanel: NSPanel?
     private var spikeMonitors: [Any?] = []
+    /// In the app: what was in front when the item was pressed, to give the front back to after an alert.
+    private var spikeBefore: NSRunningApplication?
     var spikeClosed: () -> Void = {}
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
@@ -54,6 +56,7 @@ public final class StatusBarController {
                 case .nothing: return
                 case .open: break
                 }
+                spikeBefore = NSWorkspace.shared.frontmostApplication
                 if Self.spike == 4 {
                     selection.only = shown.map(\.widget.id)
                     self.store.panel(isOpen: true, only: Set(selection.only))
@@ -212,7 +215,7 @@ public final class StatusBarController {
         window.allowsToolTipsWhenApplicationIsInactive = true
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
-        if spikeActivate { NSApp.activate(ignoringOtherApps: true) }
+        if spikeMode == 1 { NSApp.activate(ignoringOtherApps: true) }
         spikeLog("shown key=\(window.isKeyWindow) active=\(NSApp.isActive) front=\(spikeFront())")
         let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event -> NSEvent? in
             guard let self, event.window === self.spikePanel else { return event }
@@ -233,7 +236,7 @@ public final class StatusBarController {
         spikePanel = nil
         spikeContent = nil
         if Self.spike == 3 { store.panel(isOpen: false) }
-        if spikeActivate, deactivate, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
+        if spikeMode == 1, deactivate, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
         spikeClosed()
     }
 
@@ -277,10 +280,7 @@ public final class StatusBarController {
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }
                     .environment(\.openURL, OpenURLAction { [weak self] url in
                         if Self.isHelper {
-                            if spikeActivate { NSApp.yieldActivation(toApplicationWithBundleIdentifier: String((Bundle.main.bundleIdentifier ?? "").dropLast(".panel".count))) }
-                            spikeLog("open \(url.absoluteString)")
-                            print("open \(url.absoluteString)")
-                            self?.spikeClose(deactivate: false)
+                            self?.spikeReport(url)
                             return .handled
                         }
                         self?.panel.close()
@@ -291,13 +291,29 @@ public final class StatusBarController {
         })
     }
 
+    /// SPIKE, in the helper: hands a pressed link to the app. With 2, a link that ends in an alert or a window of the
+    /// app first activates the helper, which only an active app can yield from, and then yields to the app.
+    private func spikeReport(_ url: URL) {
+        let handsOver = spikeMode == 2 && ["proof-update", "proof-alert"].contains(url.lastPathComponent)
+        func report(_ tries: Int) {
+            if handsOver, !NSApp.isActive, tries > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { report(tries - 1) } }
+            if handsOver || spikeMode == 1 { NSApp.yieldActivation(toApplicationWithBundleIdentifier: String((Bundle.main.bundleIdentifier ?? "").dropLast(".panel".count))) }
+            if handsOver { spikeLog("yield active=\(NSApp.isActive)") }
+            spikeLog("open \(url.absoluteString)")
+            print("open \(url.absoluteString)")
+            spikeClose(deactivate: false)
+        }
+        if handsOver { NSApp.activate(ignoringOtherApps: true) }
+        report(20)
+    }
+
     /// SPIKE: the three proof links do what the opener, Sparkle and the opener's alert do; others go to `open`.
     private func spikeOpen(_ url: URL, else open: () -> Void) {
         spikeLog("open \(url.absoluteString)")
         let name = url.lastPathComponent
         guard name.hasPrefix("proof-") else { return open() }
-        DispatchQueue.main.async { [updateControls] in
-            if spikeActivate { NSApp.activate(ignoringOtherApps: true) }
+        DispatchQueue.main.async { [unowned self] in
+            if spikeMode == 1 || (spikeMode == 2 && name != "proof-terminal") { NSApp.activate(ignoringOtherApps: true) }
             switch name {
             case "proof-terminal":
                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), configuration: .init())
@@ -313,7 +329,13 @@ public final class StatusBarController {
                 alert.buttons[0].keyEquivalent = "\r"
                 alert.buttons[1].keyEquivalent = ""
                 alert.window.initialFirstResponder = alert.buttons[0]
+                spikeLog("alert active=\(NSApp.isActive)")
                 spikeLog("alert answer=\(alert.runModal() == .alertSecondButtonReturn ? "open" : "cancel")")
+                if spikeMode == 2, Self.spike >= 3, let previous = spikeBefore {
+                    alert.window.orderOut(nil)
+                    NSApp.yieldActivation(to: previous)
+                    previous.activate()
+                }
             default: break
             }
         }
