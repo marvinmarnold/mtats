@@ -70,10 +70,14 @@ public enum AgentList {
     /// their files. The other tools are always found by their processes.
     public static func make(listed: [ListedAgent]?, table: [ProcessRecord], source: ProcessSource, roots: AgentRoots = AgentRoots(),
                             uid: UInt32 = getuid(), agy: (Int32) -> AgyState? = { _ in nil },
-                            subtasks: (String) -> Int = { _ in 0 }) -> [AgentEntry] {
+                            subtasks: (String) -> Int = { _ in 0 }, now: Date = Date(),
+                            noted: (String) -> Date? = { JobNote.read(job: $0)?.updated }) -> [AgentEntry] {
         let current = Dictionary(table.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         // With a list, no pid is claude's here: its sessions come from the list.
         let found = roots.sessions(table, claudePIDs: listed == nil ? roots.claudePIDs() : [], uid: uid, source: source)
+        // tmux with no client attached has no tab to go to.
+        let detached = !table.contains { $0.name == "tmux" && $0.ppid != 1 }
+        func tabless(_ pid: Int32) -> Bool { detached && sequence(first: pid) { current[$0]?.ppid }.prefix(64).contains { current[$0]?.name == "tmux" } }
         var out = found.compactMap { pid, tool -> AgentEntry? in
             guard let process = current[pid] else { return nil }
             let said = tool == "antigravity" ? agy(pid) : nil
@@ -87,14 +91,16 @@ public enum AgentList {
             let pid = agent.pid.flatMap { current[$0]?.uid == uid ? $0 : nil }
             let live = pid != nil
             // Ids become path and command words. One with no process stays only while it waits for an answer: `state`
-            // can say "working" long after the process is gone, so such a one is left out on purpose and only counted
-            // (`unrun`).
+            // can say "working" long after the process is gone, so such a one is left out. A question nobody touched for
+            // three days is over too.
             guard let id = agent.sessionId ?? agent.id ?? pid.flatMap({ current[$0]?.key }), isPlainID(id),
-                  live || agent.agentState == .needsYou else { continue }
+                  live || (agent.agentState == .needsYou && agent.id.flatMap(noted).map { now.timeIntervalSince($0) < 3 * 86400 } ?? true) else { continue }
             let given = String(cleanText(agent.name ?? "").prefix(80))
             // With no process it is stopped, and marks nothing.
             var entry = AgentEntry(id: id, name: given.isEmpty ? folderName(agent.cwd) : given, state: live ? agent.agentState : .idle,
                                    subtasks: live ? subtasks(id) : 0, live: live)
+            // Idle, nothing running, and no tab (a background job or a detached tmux): over, so not listed.
+            if let pid, entry.state == .idle, entry.subtasks == 0, agent.status != "shell", agent.kind == "background" || tabless(pid) { continue }
             (entry.cwd, entry.pid, entry.started) = (agent.cwd, pid, agent.startedAt.map { $0 / 1000 })
             entry.waitingFor = live ? agent.waitingFor.map { String(cleanText($0).prefix(40)) } : nil
             if agent.kind == "background" { entry.job = agent.id.flatMap { isPlainID($0) ? $0 : nil } }
@@ -113,13 +119,6 @@ public enum AgentList {
             out[i].name += " (\(out[i].pid.map { "\($0)" } ?? String(out[i].id.prefix(4))))"
         }
         return sorted(out)
-    }
-
-    /// The background sessions `make` leaves out: no process of this user, and not waiting for an answer.
-    public static func unrun(listed: [ListedAgent]?, table: [ProcessRecord], uid: UInt32 = getuid()) -> Int {
-        let own = Set(table.filter { $0.uid == uid }.map(\.pid))
-        return (listed ?? []).filter { $0.kind == "background" && $0.agentState != .needsYou
-            && !($0.pid.map(own.contains) ?? false) }.count
     }
 }
 

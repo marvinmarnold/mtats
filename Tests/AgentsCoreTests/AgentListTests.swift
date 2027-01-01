@@ -118,10 +118,23 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(agents.map(\.state), [.running])
     }
 
-    func testABackgroundSessionWithoutAProcessIsCountedNotListed() {
-        let listed = [ListedAgent(sessionId: "a", state: "working", name: "gone", kind: "background"),
-                      ListedAgent(sessionId: "b", state: "blocked", name: "asks", kind: "background")]
-        XCTAssertEqual(AgentList.unrun(listed: listed, table: []), 1)
-        XCTAssertEqual(AgentList.unrun(listed: nil, table: []), 0)
+    func testWhatIsOverIsNotListedAndWhatWaitsIs() {
+        let records = [ProcessRecord(pid: 2, ppid: 1, start: 1, uid: 7, name: "tmux"),
+                       ProcessRecord(pid: 10, ppid: 2, start: 2, uid: 7, name: "claude"),
+                       ProcessRecord(pid: 11, ppid: 0, start: 3, uid: 7, name: "claude")]
+        let listed = [ListedAgent(sessionId: "gone", state: "working", kind: "background"),
+                      ListedAgent(sessionId: "fresh", state: "blocked", id: "new", kind: "background"),
+                      ListedAgent(sessionId: "stale", state: "blocked", id: "old", kind: "background"),
+                      ListedAgent(pid: 10, sessionId: "tmux", status: "idle"),
+                      ListedAgent(pid: 11, sessionId: "done", status: "idle", kind: "background")]
+        let now = Date(timeIntervalSince1970: 10 * 86400)
+        func ids(_ table: [ProcessRecord]) -> Set<String> {
+            Set(AgentList.make(listed: listed, table: table, source: FakeProcesses(records: table),
+                               roots: AgentRoots(claudeSessions: URL(fileURLWithPath: "/nowhere")), uid: 7, now: now,
+                               noted: { $0 == "old" ? Date(timeIntervalSince1970: 0) : now }).map(\.id))
+        }
+        XCTAssertEqual(ids(records), ["fresh"])
+        // With a client attached, the tmux session has a tab to go to.
+        XCTAssertEqual(ids(records + [ProcessRecord(pid: 12, ppid: 5, start: 4, uid: 7, name: "tmux")]), ["fresh", "tmux"])
     }
 }

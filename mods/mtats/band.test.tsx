@@ -1071,14 +1071,6 @@ test('the quiet sessions open and close by a button that stands where clicks are
   expect(textOf(await ui.drawn())).toContain('Show quiet')
 })
 
-test('background sessions with no process are counted under the list', async ($, on) => {
-  engine(on, 0, JSON.stringify({ ...SCENE, unrun: 6 }))
-  await start($)
-  const ui = await $.ui.mount(hint(160))
-  await ui.press({ key: 'others' })
-  expect(textOf(await ui.drawn())).toContain('6 background with no process')
-})
-
 test('clicks are taken in the columns the band is moved left over', async ($, on) => {
   engine(on, 0, JSON.stringify(SCENE))
   await start($)

@@ -769,7 +769,6 @@ export const register: Register = on => {
         helpers,
         tasks: Math.max(0, tasks - helpers.filter(a => !a.held).length),
         sessions,
-        unrun: Number(file?.unrun) || 0,
         points: counted.sessions,
         resetsAt,
         note: news.has(id) ? NEW : noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
@@ -1021,8 +1020,7 @@ export const register: Register = on => {
       { name: true, cells: shown.map(a => a.name) },
       { drop: 3, cells: shown.map(a => a.kind) },
     ], width - 4)
-    const unlisted = [all.length > listed.length && `${first_ + 1}–${first_ + listed.length} of ${all.length}`, stopped > 0 && `${stopped} stopped`,
-      !!s.unrun && `${s.unrun} background with no process`]
+    const unlisted = [all.length > listed.length && `${first_ + 1}–${first_ + listed.length} of ${all.length}`, stopped > 0 && `${stopped} stopped`]
       .filter(Boolean).join(', ')
     const otherRows = table([
       ...lead(listed.map(stateOf), liveCells.slice(shown.length), verdicts.map(said), listed.map(since),

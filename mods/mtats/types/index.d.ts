@@ -97,8 +97,6 @@ export type Snap = {
   tasks: number
   /** Null where mtats has written no list. */
   sessions: Session[] | null
-  /** Background sessions mtats leaves out of them for having no process. */
-  unrun?: number
   note: Note | null
   /** Today's points of each session that finished a turn today, by its id. */
   points?: Record<string, number>

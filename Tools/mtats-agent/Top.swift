@@ -92,7 +92,7 @@ private struct TopModel {
         let rows = TopLayout.order(contents.agents, previous: before ?? [])
         if let before, before != rows.map(\.id) { moved = Date() }
         screen.rows = rows
-        screen.stopped = contents.agents.count { !$0.live } + (contents.unrun ?? 0)
+        screen.stopped = contents.agents.count { !$0.live }
     }
 }
 

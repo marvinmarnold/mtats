@@ -42,9 +42,7 @@ public struct AgentCache {
     public struct Contents: Codable, Equatable, Sendable {
         public var at: Double
         public var agents: [AgentEntry]
-        /// Background sessions left out of `agents` for having no process (`AgentList.unrun`).
-        public var unrun: Int?
-        public init(at: Double, agents: [AgentEntry], unrun: Int? = nil) { (self.at, self.agents, self.unrun) = (at, agents, unrun) }
+        public init(at: Double, agents: [AgentEntry]) { (self.at, self.agents) = (at, agents) }
     }
 
     public static let interval = 5.0
@@ -67,13 +65,13 @@ public struct AgentCache {
 
     /// Rebuilds the file unless it is fresh or another process is at it. True when it wrote.
     @discardableResult
-    public func refresh(now: Date, unrun: () -> Int? = { nil }, collect: () -> [AgentEntry]) -> Bool {
+    public func refresh(now: Date, collect: () -> [AgentEntry]) -> Bool {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let lock = open(folder.appendingPathComponent("agents.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0 else { return false }
         defer { close(lock) } // the lock goes with the descriptor, also when the process dies
         guard flock(lock, LOCK_EX | LOCK_NB) == 0, isDue(now: now),
-              let data = try? JSONEncoder().encode(Contents(at: now.timeIntervalSince1970, agents: collect(), unrun: unrun())) else { return false }
+              let data = try? JSONEncoder().encode(Contents(at: now.timeIntervalSince1970, agents: collect())) else { return false }
         writePrivate(data, to: file)
         return true
     }
