@@ -26,6 +26,10 @@
       "description": "Shows the session and weekly limits that Claude Code reports on this Mac", "release": null },
     { "id": "limits-codex", "tool": "Codex", "vendor": "OpenAI", "also": ["ChatGPT"],
       "description": "Shows the limits that Codex reports on this Mac", "release": null },
+    { "id": "mod-lines",
+      "description": "Lines under the prompt of a coding agent's terminal, showing this session, its helpers and, with the app, the other sessions (mods/mtats; not yet published in a plugin directory)", "release": null },
+    { "id": "mod-token-score",
+      "description": "A token score under the prompt and in a pane (mods/mtats; not yet published in a plugin directory)", "release": null },
     { "id": "json-widgets", "description": "Widgets described by a JSON file, without code", "release": null },
     { "id": "homebrew", "also": ["Homebrew", "brew install"], "description": "Installation with Homebrew", "release": null }
   ],
