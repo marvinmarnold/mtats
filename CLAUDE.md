@@ -1,9 +1,9 @@
 # mtats
 
-A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one dependency (Sparkle). This repo is public.
+A small system monitor for the Mac's menu bar, for macOS 15.0 and later (`Scripts/min-macos.txt`). Swift, AppKit and SwiftUI, one dependency (Sparkle). This repo is public.
 
 ## Layout
-`Sources/` app and libraries. `Plugins/` the built-in widgets, which stay bundles (ADR-0001). `Tools/mtats-agent` helper. `mods/mtats` Claude Code mod. `Tests/`. `Scripts/` build, gate, release. `site/` web site. `Releases/` notes per version. `docs/` rules, decisions.
+`Sources/` app and libraries. `Plugins/` the built-in widgets, which stay bundles (ADR-0001). `Tools/mtats-agent` helper. `mods/mtats` Claude Code mod. `Tests/`. `Scripts/` build, gate, release. `site/` web site. `Releases/` notes per version. `docs/` rules, decisions, plans.
 
 ## Commands
 - `make gate`: line ceiling, unit tests, one release package and its DMG checked, smoke test on a copy, shell tests. CI (`build-test`), the release run and the preflight call it. A new check goes into one of its steps, never into a caller; a check that must not be able to stop a release is a step of `ci.yml` alone.
@@ -13,7 +13,7 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 ## Hard rules
 **Tests**
 - On the maintainer's shared build Mac, while working: no full build, test suite, gate, look or timing check. At most one incremental `swift build` of the changed target, at the end of a piece of work. The gate and required checks run on GitHub: start or re-run none by hand.
-- One test on a real Mac per pull request, on the final commit, after review, just before the merge (job `mtats-merge-<PR>`). If it fails, fix and re-run what failed, or all of it if the fix touched other parts. The build Mac is shared: this test, the release preflight (it runs the gate) and any other heavy job wait their turn in its job queue.
+- One test on a real Mac per pull request, on the final commit, after review, just before the merge (job `mtats-merge-<PR>`). If it fails, fix and re-run what failed, or all of it if the fix touched other parts. The build Mac is shared: this test, the release preflight (it runs the gate) and any other heavy job wait their turn in its job queue (how: the maintainer's global rules).
 - Timing measurements that need the Mac to itself (`mtats-measure-<job>`): only for a release that claims a number.
 - Elsewhere: `make gate` is green before a pull request. For a docs-only change `Scripts/tests/run.sh` is enough, on any machine.
 
