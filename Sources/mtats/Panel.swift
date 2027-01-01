@@ -6,9 +6,9 @@ import SwiftUI
 enum PanelPress: Equatable {
     case open, close, nothing
     static let samePress: TimeInterval = 0.25
-    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval, pressed: String? = nil, openedAt: String? = nil) -> PanelPress {
-        // Another label moves the panel there, also when this same press has just closed it.
-        if pressed != nil && pressed != openedAt { return .open }
+    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval, otherItem: Bool = false, pressed: String? = nil, openedAt: String? = nil) -> PanelPress {
+        // Another item or label moves the panel there, also when this same press has just closed it.
+        if otherItem || (pressed != nil && pressed != openedAt) { return .open }
         if isOpen { return .close }
         return closedAt.map { now - $0 < samePress } ?? false ? .nothing : .open
     }
@@ -22,8 +22,8 @@ enum PanelPress: Equatable {
     var showsStopped = false
     /// The sections folded to their heading, by widget id, and where to keep them.
     var folded: Set<String> = []
-    /// The section the panel opens at.
-    @ObservationIgnored var start: String?
+    /// The widgets the press was on, which are all the panel shows, in its order.
+    @ObservationIgnored var only: [String] = []
     @ObservationIgnored var save: (Set<String>) -> Void = { _ in }
 
     func toggle(_ id: String) {
@@ -60,7 +60,7 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     @objc func press(_ button: NSStatusBarButton) {
         let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
-        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, pressed: pressed, openedAt: openedAt) {
+        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, otherItem: button !== anchor, pressed: pressed, openedAt: openedAt) {
         case .open:
             close()
             openedAt = pressed
@@ -117,7 +117,7 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     /// A transient popover keeps a press on its own button from the button's action: it is answered here.
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        guard let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
+        guard popover === open, let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
         press(button)
         return false
     }

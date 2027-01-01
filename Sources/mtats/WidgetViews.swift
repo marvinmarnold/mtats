@@ -5,6 +5,9 @@ import SwiftUI
 
 // Everything the host draws, from plain values, so that a test draws it with no store.
 extension Severity { var color: Color { self == .critical ? .red : self == .warning ? .orange : .primary } }
+/// Somebody waits for the person: yellow, which a busy load's orange is not. The system's own yellow is too
+/// pale to read on a light background.
+extension NSColor { static let needsYou = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) } }
 
 /// A widget's icon by name: one of the host's own glyphs, or a system symbol's. A name that cannot be drawn takes no room.
 struct WidgetIcon: View {
@@ -25,19 +28,19 @@ enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloa
 /// The menu bar label of one widget, one line or two smaller ones: measured once, then drawn by AppKit as often as asked.
 struct WidgetLabel {
     private enum Piece {
-        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
+        case text(NSAttributedString), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
     }
     private var pieces: [(piece: Piece, frame: CGRect)] = []
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
     let spokenValue: String
 
-    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = []) {
+    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
         spokenValue = shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
         }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken)
-        let color: NSColor = severity == .critical ? .systemRed : severity == .warning ? .systemOrange : .labelColor
+        let color: NSColor = severity == .critical ? .systemRed : shown.first?.icon == "exclamationmark.circle.fill" ? .needsYou : severity == .warning ? .systemOrange : .labelColor
         let points: CGFloat = shown.count > 1 ? 9 : 11
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: points, weight: .medium), .foregroundColor: color]
         // An icon as a piece of its own size; a name that cannot be drawn takes no room.
@@ -52,20 +55,24 @@ struct WidgetLabel {
         // The column of lines, or the drawing of the load, as pieces with their places inside it.
         var content: [(Piece, CGRect)] = [], inner = CGSize.zero
         if look != .text {
-            inner = CGSize(width: look == .bar ? 7 : 28, height: 15)
+            inner = CGSize(width: look == .bar ? 7 : 24, height: 15)
             content = [(.load(look, loads, color), CGRect(origin: .zero, size: inner))]
         } else {
             for line in shown {
-                let text = line.text as NSString, measured = text.size(withAttributes: attributes)
-                let lineSize = CGSize(width: max(measured.width, shown.count == 1 ? 34 : 0), height: measured.height)
+                // One line holds the room of "100%" and stands in its middle, so that no digit moves what is beside it.
+                let one = shown.count == 1, text = (one ? line.text.trimmingCharacters(in: .whitespaces) : line.text) as NSString
+                let measured = text.size(withAttributes: attributes)
+                let lineSize = CGSize(width: max(measured.width, one ? ("100%" as NSString).size(withAttributes: attributes).width : 0), height: measured.height)
                 let sign = image(line.icon)
                 let row = max(lineSize.height, sign?.1.height ?? 0)
                 var x: CGFloat = 0
                 if let (piece, side) = sign {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
-                    x = side.width + 2
+                    x = side.width + 1
                 }
-                content.append((.text(text, attributes), CGRect(x: x + lineSize.width - measured.width, y: inner.height + (row - measured.height) / 2,
+                let styled = NSMutableAttributedString(string: text as String, attributes: attributes)
+                if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
+                content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
                 inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
             }
@@ -75,7 +82,7 @@ struct WidgetLabel {
         size.height = max(inner.height, lead?.1.height ?? 0)
         if let (piece, side) = lead {
             pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
-            x = side.width + (content.isEmpty ? 0 : 3)
+            x = side.width + (content.isEmpty ? 0 : 2)
         }
         pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
         size.width = x + inner.width
@@ -88,7 +95,7 @@ struct WidgetLabel {
             var rect = frame.offsetBy(dx: origin.x, dy: origin.y)
             rect.origin = CGPoint(x: snap(rect.minX), y: snap(rect.minY))
             switch piece {
-            case .text(let text, let attributes): text.draw(at: rect.origin, withAttributes: attributes)
+            case .text(let text): text.draw(at: rect.origin)
             case .symbol(let image, let color):
                 // Centred in its frame, which is narrower than the image for an arrow.
                 Self.tint(image, color, in: CGRect(x: snap(rect.midX - image.size.width / 2), y: rect.minY, width: image.size.width, height: image.size.height))
@@ -141,9 +148,7 @@ private enum GPUGlyph {
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             let u = min(rect.width, rect.height) / 16
             func stroke(_ path: NSBezierPath, width: CGFloat = 1.15, dash: [CGFloat] = []) {
-                path.lineWidth = width * u
-                path.lineCapStyle = .round
-                path.lineJoinStyle = .round
+                (path.lineWidth, path.lineCapStyle, path.lineJoinStyle) = (width * u, .round, .round)
                 if !dash.isEmpty { path.setLineDash(dash.map { $0 * u }, count: dash.count, phase: 0) }
                 path.stroke()
             }
@@ -161,8 +166,7 @@ private enum GPUGlyph {
             stroke(line(5, 13.5, 13, 13.5), width: 1.1, dash: [1.2, 1.4])
             return true
         }
-        image.isTemplate = true
-        made[side] = image
+        (image.isTemplate, made[side]) = (true, image)
         return image
     }
 }
@@ -183,9 +187,6 @@ struct PanelFrame<Content: View>: View {
                 // The first section's divider is moved out of sight.
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
-                    // After the first layout: before it there is nothing to scroll to. macOS 15 lays out the first panel later still.
-                    .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
-                    .task { try? await Task.sleep(for: .milliseconds(100)); if !Task.isCancelled, selection?.link == nil, let start = selection?.start { proxy.scrollTo(start, anchor: .top) } }
             }
             Divider()
             HStack {
@@ -222,7 +223,7 @@ struct PanelSection: View {
                     Spacer()
                     if let attention {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
-                            .foregroundStyle(attention == "critical" ? Color.red : .orange).accessibilityHidden(true)
+                            .foregroundStyle(attention == "critical" ? Color.red : attention == "needs you" ? Color(nsColor: .needsYou) : .orange).accessibilityHidden(true)
                     }
                     Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityHidden(true)
                 }.font(.headline).contentShape(Rectangle())
@@ -350,7 +351,7 @@ private struct RowLine: View {
 private struct StateMark: View {
     let value: String
     var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", .orange)
+        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
             : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
             : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
         Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
@@ -371,13 +372,13 @@ private struct LinkedRow: View {
                 StateMark(value: row.value)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.label).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                    Text(row.value).font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text(row.value).font(.system(size: 10)).foregroundStyle(row.value.hasPrefix("needs you") ? Color.primary : Color.secondary)
                         .lineLimit(row.value.hasPrefix("needs you") || PanelLayout.isStopped(row) ? 2 : 1).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 4).padding(.vertical, 2).contentShape(Rectangle())
-            .background(chosen ? Color.accentColor.opacity(0.3) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
+            .background(chosen ? Color.accentColor.opacity(0.3) : row.value.hasPrefix("needs you") ? Color(nsColor: .needsYou).opacity(hovering ? 0.25 : 0.15) : Color.primary.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, -4).padding(.vertical, -2)

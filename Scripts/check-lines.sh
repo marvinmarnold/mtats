@@ -4,7 +4,8 @@
 # Product code may not outgrow the number in Scripts/line-ceiling.txt. A change that needs room raises the
 # number by exactly the lines it adds, so the diff of that one file says what the change costs.
 # The agents plugin (Sources/AgentsCore, Plugins/AgentsWidget) is counted by itself, against the number in
-# Scripts/line-ceiling-agents.txt, and not in the app's count or its rungs.
+# Scripts/line-ceiling-agents.txt, and not in the app's count or its rungs. So is Checkup (Sources/CheckupCore,
+# Plugins/CheckupWidget), against Scripts/line-ceiling-checkup.txt.
 # --release also looks at the rung for that version. Only release-preflight.sh uses it: a check that fires
 # for the first time in a tag run burns the tag.
 set -euo pipefail
@@ -19,10 +20,10 @@ number() { # <file>
 }
 count() ( # <folder>: its lines of product code; finding (almost) nothing is a failure and not a small count
   cd "$1" || exit 1
-  swift_files() { find "$1" -type f -name '*.swift' ! -path 'Sources/AgentsCore/*' ! -path 'Plugins/AgentsWidget/*' 2>/dev/null || true; }
+  swift_files() { find "$1" -type f -name '*.swift' ! -path 'Sources/AgentsCore/*' ! -path 'Plugins/AgentsWidget/*' ! -path 'Sources/CheckupCore/*' ! -path 'Plugins/CheckupWidget/*' 2>/dev/null || true; }
   for dir in Sources Plugins; do [[ -n "$(swift_files $dir)" ]] || fail "no Swift file under $dir/"; done
   [[ -f Package.swift ]] || fail "no Package.swift"
-  files=$(swift_files Sources; swift_files Plugins; echo Package.swift; find Plugins -mindepth 2 -maxdepth 2 -type f -name Info.plist ! -path 'Plugins/AgentsWidget/*')
+  files=$(swift_files Sources; swift_files Plugins; echo Package.swift; find Plugins -mindepth 2 -maxdepth 2 -type f -name Info.plist ! -path 'Plugins/AgentsWidget/*' ! -path 'Plugins/CheckupWidget/*')
   n=$(wc -l <<<"$files"); (( n >= 15 )) || fail "only $((n)) files of product code found, expected at least 15"
   tr '\n' '\0' <<<"$files" | xargs -0 cat | wc -l | tr -d ' '
 )
@@ -37,12 +38,14 @@ CEILING=$(number "$NUMBER")
 COUNT=$(count .)
 echo "product code: $COUNT lines, ceiling $CEILING, room $((CEILING - COUNT))"
 (( COUNT <= CEILING )) || fail "$((COUNT - CEILING)) lines too many: remove code, or raise the number in $NUMBER by exactly the lines this change adds"
-AGENTS=$({ find Sources/AgentsCore Plugins/AgentsWidget -type f \( -name '*.swift' -o -name Info.plist \) -exec cat {} + 2>/dev/null || true; } | wc -l | tr -d ' ')
-if (( AGENTS > 0 )); then
-  NUMBER_AGENTS=$(number Scripts/line-ceiling-agents.txt)
-  echo "agents plugin: $AGENTS lines, ceiling $NUMBER_AGENTS, room $((NUMBER_AGENTS - AGENTS))"
-  (( AGENTS <= NUMBER_AGENTS )) || fail "the agents plugin is $((AGENTS - NUMBER_AGENTS)) lines too many for Scripts/line-ceiling-agents.txt"
-fi
+for plugin in agents:Agents checkup:Checkup; do
+  name=${plugin%:*} folder=${plugin#*:}
+  lines=$({ find "Sources/${folder}Core" "Plugins/${folder}Widget" -type f \( -name '*.swift' -o -name Info.plist \) -exec cat {} + 2>/dev/null || true; } | wc -l | tr -d ' ')
+  (( lines > 0 )) || continue
+  ceiling=$(number "Scripts/line-ceiling-$name.txt")
+  echo "$name plugin: $lines lines, ceiling $ceiling, room $((ceiling - lines))"
+  (( lines <= ceiling )) || fail "the $name plugin is $((lines - ceiling)) lines too many for Scripts/line-ceiling-$name.txt"
+done
 
 if BASE=$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null) && git cat-file -e "$BASE:$NUMBER" 2>/dev/null; then
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -58,7 +61,7 @@ else
 fi
 
 [[ -n "$VERSION" ]] || exit 0
-case "$SERIES" in 0.0|0.1) exit 0 ;; 0.2) RUNG=1900 ;; 0.3) RUNG=1608 ;; *) RUNG=3500 ;; esac
+case "$SERIES" in 0.0|0.1) exit 0 ;; 0.2) RUNG=1900 ;; 0.3) RUNG=1608 ;; 0.*) RUNG=3636 ;; *) RUNG=3500 ;; esac
 SAYS="rung for $SERIES: $RUNG, product code $COUNT:"
 if [[ "$VERSION" == *-rc.* ]]; then
   # The code may still shrink in a later candidate; the stable version is refused below.
