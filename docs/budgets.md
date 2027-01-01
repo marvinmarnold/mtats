@@ -31,7 +31,7 @@ Both are the figures that were in force for the exit reading of phase 2, set on 
 | 17 | Sensors and Bluetooth, later | 5 s or slower; only while its panel is open unless pinned; plus 1 ms/s when pinned | |
 | 18 | Third-party plugins | The same cadence classes; the app times each sample: over 5 ms is logged, over 50 ms three times running suspends the widget | A plugin runs in the app's process and spends its budget |
 | 19 | The local gate | A full local gate holds the build machine for under 180 s; the probe runs in CI | A slow gate gets skipped |
-| 20 | Checkup | Closed panel: no system call. Open: two scans 0.5 s apart on a background queue at the opening, then one every 5 s; at most 10 ms of CPU a scan and 2 ms a second with about 600 processes; never above 5 ms a second, as the gap grows to 200 times the last scan. Plus 1 MB of footprint | Estimates from a prototype of the readings (2026-12-31), not a measurement of this code: table 0.4, paths 1.6 (first scan only), usage 1.0, sockets 1.8, assertions 0.7, together 5.5 ms a scan. One first scan of this code in its test took 9 ms. The on-system test's figures replace them |
+| 20 | Checkup | Closed panel: no system call. Open: two scans 0.5 s apart on a background queue at the opening, then one every 5 s; at most 10 ms of CPU a scan and 2 ms a second with about 600 processes; never above 5 ms a second, as the gap grows to 200 times the last scan. Plus 2 MB of footprint | The build machine, about 670 processes, a release package with the panel open for 20 s, the section unfolded against folded (2027-01-01): 0.45 ms a second more, 12 ms more in the first 3 s, 1.9 MB more |
 
 ## The probe
 
