@@ -41,6 +41,8 @@ private struct Board: Decodable {
         var name, folder, state: String
         var waitingFor: String?
         var minutes: Double?
+        /// How long it has waited for an answer, in minutes.
+        var waited: Double?
         var subtasks: Int?
     }
     struct App: Decodable { var name: String; var cpu: Double }
@@ -56,6 +58,8 @@ private struct Board: Decodable {
         /// The section the panel shows, "" when it is closed.
         var panel: String?
         var showsTab: Bool?
+        /// What the terminal tab reads from here on, in place of the board's lines.
+        var tabLines: [String]?
         /// The session whose row is chosen.
         var chosen: String?
         var apps: [App]?
@@ -67,7 +71,7 @@ private struct Board: Decodable {
             s.at = at; s.cursor = cursor
             s.caption = caption ?? s.caption; s.cpu = cpu ?? s.cpu; s.ram = ram ?? s.ram; s.gpu = gpu ?? s.gpu
             s.down = down ?? s.down; s.up = up ?? s.up; s.look = look ?? s.look; s.sessions = sessions ?? s.sessions
-            s.panel = panel ?? s.panel; s.showsTab = showsTab ?? s.showsTab; s.chosen = chosen ?? s.chosen; s.apps = apps ?? s.apps
+            s.panel = panel ?? s.panel; s.showsTab = showsTab ?? s.showsTab; s.tabLines = tabLines ?? s.tabLines; s.chosen = chosen ?? s.chosen; s.apps = apps ?? s.apps
             return s
         }
     }
@@ -169,7 +173,10 @@ final class FilmTests: XCTestCase {
             entry.started = now.timeIntervalSince1970 - (s.minutes ?? 5) * 60
             return entry
         }
-        return AgentsWidget.reading(AgentSummary(agents: AgentList.sorted(entries), busiest: nil), weekly: .notSetUp, now: now)
+        let waiting = Dictionary(uniqueKeysWithValues: (step.sessions ?? []).filter { $0.state == "needsYou" }.map { s in
+            (id(s.name), s.waited.map { now.timeIntervalSince1970 - $0 * 60 })
+        })
+        return AgentsWidget.reading(AgentSummary(agents: AgentList.sorted(entries), busiest: nil), weekly: .notSetUp, waiting: waiting, now: now)
     }
 
     /// The loads up to and including state `index`: the board's history, then one for each second of the clip so far.
@@ -357,7 +364,7 @@ final class FilmTests: XCTestCase {
                 context.restoreGState()
             }
             let showsTab = step.showsTab == true
-            if showsTab, let tab = board.tab { draw(tab, layout) }
+            if showsTab, var tab = board.tab { tab.lines = step.tabLines ?? tab.lines; draw(tab, layout) }
             else if let panel = scene.panel {
                 let rect = CGRect(origin: layout.panelOrigin, size: CGSize(width: panel.width, height: panel.height))
                 place(panel, rect)

@@ -1,6 +1,5 @@
 {
  "kind": "clip",
- "later": true,
  "seconds": 7,
  "items": [
   "ram",
@@ -185,7 +184,8 @@
      "folder": "docs",
      "state": "needsYou",
      "minutes": 18,
-     "waitingFor": "input needed"
+     "waitingFor": "input needed",
+     "waited": 1
     },
     {
      "name": "fern",
