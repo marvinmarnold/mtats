@@ -11,7 +11,7 @@ install_fake_curl "$T/bin"
 export FAKE_CURL_ROOT="$T/srv" FAKE_CURL_LOG="$T/curl.log"
 M="$FAKE_CURL_ROOT/mtats-releases"; mkdir -p "$M/beta"
 feed() { echo "<rss><channel><title>$1</title><item><sparkle:version>$2</sparkle:version></item></channel></rss>"; }
-STABLE_FEED=$(feed stable 50); BETA_FEED=$(feed beta 40); NEW_FEED=$(feed new 60); LAST_FEED=$(feed last-old-beta 60)
+STABLE_FEED=$(feed stable 50); BETA_FEED=$(feed beta 40); NEW_FEED=$(feed new 60)
 echo '{"version":"1.0.0"}' >"$M/latest.json"; echo "$STABLE_FEED" >"$M/appcast.xml"; echo "$BETA_FEED" >"$M/beta/appcast.xml"
 site() { rm -rf "$T/site"; mkdir -p "$T/site/src/data" "$T/site/public/beta"
   echo placeholder >"$T/site/public/appcast.xml"; echo placeholder >"$T/site/public/beta/appcast.xml"; }
@@ -63,12 +63,6 @@ for p in appcast.xml beta/appcast.xml; do
   site; FAKE_CURL_CODES="mtats-releases/$p=503" Scripts/site-data.sh "$S" "$A" beta >/dev/null 2>&1 \
     && fail "beta: a published $p that cannot be read must fail the job"
 done
-
-# 3. The candidate whose artifact has the old beta feed: both feeds from the artifact.
-mkdir "$A/beta"; echo "$LAST_FEED" >"$A/beta/appcast.xml"
-site; Scripts/site-data.sh "$S" "$A" beta >/dev/null 2>&1 || fail "the last old-beta release"
-[[ "$(cat "$S/public/appcast.xml")" == "$NEW_FEED" ]] || fail "last old beta: the one feed from the artifact"
-[[ "$(cat "$S/public/beta/appcast.xml")" == "$LAST_FEED" ]] || fail "last old beta: old beta feed from the artifact"
 
 # An older release run again, after a newer one is out: nothing is put into the site, and the step of
 # release.yml that runs this comes before every upload (test-release-workflow.sh), so none happens.

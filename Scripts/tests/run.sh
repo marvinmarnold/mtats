@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # CI exports release variables into the job environment; tests must control them.
-unset MTATS_VERSION MTATS_BUILD MTATS_CHANNEL MTATS_IDENTITY MTATS_LAST_OLD_BETA_VERSION
+unset MTATS_VERSION MTATS_BUILD MTATS_CHANNEL MTATS_IDENTITY
 (($#)) || set -- Scripts/tests/test-*.sh
 status=0
 for t in "$@"; do
