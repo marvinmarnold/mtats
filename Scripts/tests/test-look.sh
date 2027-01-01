@@ -198,7 +198,7 @@ case $name in
         case $open in
           none) panels= ;;
           settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Launch at login' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
-          *) rows=; for w in Agents CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
+          *) rows=; for w in mAgents CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
              panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$rows$(node 'Settings…' 40 60), $(node 'Check for Updates…' 50 60), $(node Quit 70 60)]}}" ;;
         esac
         if [ "$(cat "$NOW/compactMenuBar")" = true ]; then xs="10"; w=70; else xs="8 26 44 62 80"; w=16; fi
@@ -231,7 +231,7 @@ whole_look() { # <name> <exit status> [NAME=value ...]
 has() { grep -qF -- "$2" "$T/$1/out/results.md" || { echo "$1: missing: $2" >&2; grep -n MISS "$T/$1/out/results.md" >&2; return 1; }; }
 whole_look good 0
 has good 'Misses: 0'
-has good '| item 1 | Agents / 1 % (90 x 70 at 1, 26) | closed: nothing |'
+has good '| item 1 | mAgents / 1 % (90 x 70 at 1, 26) | closed: nothing |'
 has good 'Return not proven'
 has good 'First launch: Drawn: 5 of 5 items drawn; the app itself lists 5'
 has good 'Sockets from launch on: 60 in 60 looks'
