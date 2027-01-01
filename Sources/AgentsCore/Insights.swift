@@ -85,7 +85,7 @@ public enum Insights {
             .sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.prefix(2)
         let shares = models.compactMap { model, turns -> String? in
             let read = turns.reduce(0) { $0 + $1.read }, whole = turns.reduce(0) { $0 + $1.read + $1.written + $1.input }
-            return whole > 0 ? "\(name(model)) \(percent(read, whole)) of \(turns.count) turns" : nil
+            return whole > 0 ? "\(name(model)) \(percent(read, whole))" : nil
         }
         return shares.isEmpty ? nil : Insight(label: "Read from cache", value: shares.joined(separator: ", "))
     }
@@ -99,7 +99,7 @@ public enum Insights {
             buckets[session.count <= 3 ? 0 : session.count <= 10 ? 1 : 2].append(costs.reduce(0, +))
         }
         let said = zip(["quick", "medium", "deep"], buckets).filter { $1.count >= least }.map { size, costs in
-            String(format: "%@ $%.2f (%d)", size, costs.reduce(0, +) / Double(costs.count), costs.count)
+            String(format: "%@ $%.2f", size, costs.reduce(0, +) / Double(costs.count))
         }
         return said.isEmpty ? nil : Insight(label: "Est. per session", value: said.joined(separator: ", "))
     }
@@ -107,7 +107,7 @@ public enum Insights {
     private static func kinds(_ turns: [Turn]) -> Insight? {
         let known = turns.compactMap(\.kind)
         guard known.count >= least else { return nil }
-        let top = Dictionary(known.map { ($0, 1) }, uniquingKeysWith: +).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(3)
+        let top = Dictionary(known.map { ($0, 1) }, uniquingKeysWith: +).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(2)
         return Insight(label: "Helper turns", value: top.map { "\($0.key) \(percent(Double($0.value), Double(known.count)))" }.joined(separator: ", ")
                        + " of \(known.count)")
     }

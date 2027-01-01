@@ -36,7 +36,7 @@ final class InsightsTests: XCTestCase {
 
     func testCacheShareAndSessionCost() {
         let items = Insights.of(turns((0..<60).map { line($0) }), now: now)
-        XCTAssertEqual(items.map(\.value), ["Sonnet 5.6 90% of 60 turns", "quick $0.01 (60)"])
+        XCTAssertEqual(items.map(\.value), ["Sonnet 5.6 90%", "quick $0.01"])
     }
 
     func testKindsCommitsAndTrend() {
