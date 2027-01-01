@@ -4,12 +4,7 @@ import MTatsPluginKit
 import ProcessCore
 
 struct RAMSnapshot: Equatable {
-    let wiredBytes: UInt64
-    let activeBytes: UInt64
-    let inactiveBytes: UInt64
-    let compressedBytes: UInt64
-    let freeBytes: UInt64
-    let totalBytes: UInt64
+    let wiredBytes, activeBytes, inactiveBytes, compressedBytes, freeBytes, totalBytes: UInt64
 
     /// Near Activity Monitor's "Memory Used", not total - free: inactive pages are reclaimable, and counted
     /// they would read close to 100%. Not exact: `active` holds some pages it calls "Cached Files".
@@ -25,10 +20,8 @@ public final class RAMWidget: MTatsWidget {
     public let displayName = "Memory"
     public let icon: String? = "memorychip"
     private let read: () -> RAMSnapshot?
-
     /// The busiest apps while the panel is open, nil while it is closed.
     private let busy: (_ opened: Bool, _ open: Bool) -> [AppUse]?
-
     private let pressure: () -> DispatchSource.MemoryPressureEvent?
 
     public convenience init() {
@@ -48,14 +41,10 @@ public final class RAMWidget: MTatsWidget {
     }
 
     static func snapshot(stats: vm_statistics64, pageSize: UInt64, totalPhysicalBytes: UInt64) -> RAMSnapshot {
-        RAMSnapshot(
-            wiredBytes: UInt64(stats.wire_count) * pageSize,
-            activeBytes: UInt64(stats.active_count) * pageSize,
-            inactiveBytes: UInt64(stats.inactive_count) * pageSize,
-            compressedBytes: UInt64(stats.compressor_page_count) * pageSize,
-            freeBytes: UInt64(stats.free_count) * pageSize,
-            totalBytes: totalPhysicalBytes
-        )
+        RAMSnapshot(wiredBytes: UInt64(stats.wire_count) * pageSize, activeBytes: UInt64(stats.active_count) * pageSize,
+                    inactiveBytes: UInt64(stats.inactive_count) * pageSize,
+                    compressedBytes: UInt64(stats.compressor_page_count) * pageSize,
+                    freeBytes: UInt64(stats.free_count) * pageSize, totalBytes: totalPhysicalBytes)
     }
 
     static func reading(_ memory: RAMSnapshot?) -> Reading {
@@ -74,7 +63,6 @@ public final class RAMWidget: MTatsWidget {
     }
 }
 
-/// The kernel's page counts and the size of a page.
 func hostMemory() -> (stats: vm_statistics64, pageSize: UInt64)? {
     var stats = vm_statistics64()
     var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)

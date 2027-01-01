@@ -264,17 +264,22 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(SystemProcesses().table().contains { $0.pid == getpid() })
     }
 
-    func testWorkStartsOnlyFromACallAndItsResultComesAtALaterOne() {
-        var jobs: [() -> Void] = [], asked: [Bool] = []
+    func testWorkStartsOnlyFromACallAndItsResultIsPostedAsItLands() {
+        var jobs: [() -> Void] = [], asked: [Bool] = [], landed: [[Line]?] = []
         let widget = AgentsWidget(gather: { ask, _ in asked.append(ask); return Reading(lines: [Line("x")]) }, start: { jobs.append($0) })
         func call(_ at: Double, _ reason: SampleContext.Reason = .tick) -> Reading? {
             widget.sample(SampleContext(reason: reason, now: Date(timeIntervalSince1970: at), lowPower: false, lookupAllowed: false))
         }
+        let observer = NotificationCenter.default.addObserver(forName: Notification.Name("com.mtats.landed"), object: widget, queue: nil) {
+            landed.append(($0.userInfo?["reading"] as? Reading)?.lines)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
         XCTAssertEqual(call(0)?.lines, [])
         _ = call(2)
         XCTAssertEqual(jobs.count, 1)
         jobs.removeFirst()()
-        XCTAssertEqual(call(4)?.lines, [Line("x")])
+        XCTAssertEqual(landed, [[Line("x")]])
+        XCTAssertNil(call(4), "a call does not hand the posted reading over again")
         XCTAssertNil(call(5))
         jobs.removeFirst()()
         _ = call(30)

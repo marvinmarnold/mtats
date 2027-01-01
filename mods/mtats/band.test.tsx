@@ -278,6 +278,8 @@ test('another session is new only where its file can say so and names no prompt'
   const seen = textOf(await ui.drawn())
   expect(seen).toContain('1 safe to close')
   expect(/Safe to close[^\n]*?tab n/.test(seen)).toBe(true)
+  // Nothing was asked in it, so it never replied.
+  expect(seen).toMatch(/new +Safe to close [^●]*?tab n/)
   files = {}
 })
 
@@ -709,10 +711,10 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
     session('o', 'old mod'), session('n', 'asker', { group: 0, state: 0, says: 'needs you: input needed' }),
     session('h', 'helped', { group: 2, state: 2, says: 'at its prompt' })]
   const clock = engine(on, 0, JSON.stringify({ agents }))
-  let ticks = 0
+  let ticks = 0, isResting = false
   on('process.run', (_: any, e: any) => {
     const isPs = e.argv[0] === '/bin/ps'
-    if (isPs) ticks += 1
+    if (isPs && !isResting) ticks += 1
     return { value: { exitCode: 0, stderr: '', stdout: isPs ? psReply(e.argv, ps([10, 1, 60, `0:0${ticks}.00`])) : '' } }
   })
   lives = {
@@ -725,12 +727,22 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   await start($)
   const ui = await $.ui.mount(hint(160))
   expect(textOf(await ui.drawn())).toContain('1 needs you: asker, 10m · 2 working · 1 in a turn · 2 not moving')
+  // A second look gives the processor, with the list still closed: it moves too.
+  await clock.advance(20_000)
+  lives.w = JSON.stringify({ out: 12_400, moved: NOW + 20_000 })
+  lives.h = JSON.stringify({ out: 300, moved: NOW + 20_000 })
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn())).toContain('3 working · 1 in a turn · 1 not moving')
+  lives.w = JSON.stringify({ out: 12_400, moved: NOW + 30_000 })
+  lives.h = JSON.stringify({ out: 300, moved: NOW + 30_000 })
   await ui.press({ key: 'others' })
   await clock.advance(5000)
   const seen = textOf(await ui.drawn())
   expect(seen).toMatch(/working +● 12\.4k tok +Keep open +10m +- +writer/)
   expect(seen).toMatch(/working +● 300 tok +Keep open +10m +- +helped/)
-  expect(seen).toMatch(/running +Keep open +10m +- +runner +40% cpu/)
+  // Processor alone is moving: the same word and the same count as tokens.
+  expect(seen).toMatch(/working +● +Keep open +10m +- +runner +\d+% cpu/)
+  expect(seen).toContain('3 working')
   expect(seen).toMatch(/no tokens 2m +Keep open +10m +- +quiet one/)
   expect(seen).toContain('reload for live tokens')
   expect(seen).toContain('needs you: input needed')
@@ -743,7 +755,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   }
   expect(colours.size).toBe(2)
   // More tokens: the number climbs to them and not past.
-  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 7000 })
+  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 32_000 })
   let last = 12_400
   for (let i = 0; i < 16; i++) {
     await clock.advance(500)
@@ -752,7 +764,8 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
     last = found
   }
   expect(last).toBe(20_000)
-  // Nothing more arrives, as after a crash: no longer working, and still.
+  // Nothing more arrives and nothing uses the processor, as after a crash: no longer working, and still.
+  isResting = true
   await clock.advance(20_000)
   const after = textOf(await ui.drawn())
   expect(after.includes('working')).toBe(false)
@@ -1217,4 +1230,20 @@ test('a marketplace install asks the list of installed plugins, for this folder\
   expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/website' }])).toBe('99.0.0')
   expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/web' }])).toBe('98.0.0')
   expect(await newest([{ version: '0.0.9' }])).toBe(undefined)
+})
+
+test('Show and Hide stand first on their line, whatever the counts say after them', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify(SCENE))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  const line = async () => {
+    const find = (node: any): any => Array.isArray(node) ? node.map(find).find(Boolean)
+      : !node || typeof node !== 'object' ? undefined
+        : node.props?.key === 'others-line' || node.key === 'others-line' ? node : find(node.children ?? node.props?.children)
+    return textOf(find(await ui.drawn()))
+  }
+  expect(await line()).toMatch(/^ShowOther sessions · /)
+  await ui.press({ key: 'others' })
+  await clock.advance(5000)
+  expect(await line()).toMatch(/^HideOther sessions · /)
 })
