@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Why the token score is what it is, and the boards of one's own sessions, projects and days, from the day files alone.
+import AgentsCore
 import Foundation
 import MTatsPluginKit
 

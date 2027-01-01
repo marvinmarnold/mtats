@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The plan limits of other tools, from `agents/limits/<tool>.json`, which something outside the app writes. The app
 // only reads them. The format is described in site/src/pages/agents.astro.
+import AgentsCore
 import Foundation
 import MTatsPluginKit
 

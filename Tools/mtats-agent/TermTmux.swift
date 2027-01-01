@@ -22,7 +22,7 @@ var termSocket: String { environment["MTATS_TERM_SOCKET"] ?? "mtats" }
 var termHelper: String { Bundle.main.executablePath ?? CommandLine.arguments[0] }
 
 func program(_ name: String) -> String? {
-    let places = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
+    let places = (environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }.map(String.init)
         + [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
     return places.map { $0 + "/" + name }.first(where: ClaudeAgents.isProgram)
 }

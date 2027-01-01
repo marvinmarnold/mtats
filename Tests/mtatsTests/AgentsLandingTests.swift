@@ -2,6 +2,7 @@
 import MTatsPluginKit
 import XCTest
 @testable import AgentsCore
+@testable import AgentsWidget
 @testable import mtats
 
 /// The agents widget and the store together: what the widget's job finds shows with no tick and no later call.

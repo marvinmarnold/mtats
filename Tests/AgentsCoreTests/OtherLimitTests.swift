@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import MTatsPluginKit
 import XCTest
+@testable import AgentsWidget
 @testable import AgentsCore
 @testable import mtats_agent
 

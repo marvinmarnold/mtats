@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import AgentOpen
+import AgentsCore
 import Foundation
 import MTatsPluginKit
 import UserNotifications

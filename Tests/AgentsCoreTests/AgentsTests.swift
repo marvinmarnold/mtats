@@ -2,6 +2,7 @@
 import XCTest
 import MTatsPluginKit
 @testable import AgentsCore
+@testable import AgentsWidget
 
 private final class FakeProcesses: ProcessSource {
     var records: [Int32: (ProcessRecord, Double)] = [:]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import XCTest
 @testable import AgentsCore
+@testable import AgentsWidget
 
 final class CloseVerdictTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 10_000)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import XCTest
+@testable import AgentsWidget
 @testable import AgentsCore
 
 /// All names and numbers here are made up.

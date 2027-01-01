@@ -2,6 +2,7 @@
 import MTatsPluginKit
 import XCTest
 @testable import AgentsCore
+@testable import AgentsWidget
 
 /// All numbers here are made up.
 final class TokenScoreTests: XCTestCase {

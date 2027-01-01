@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import MTatsPluginKit
 import XCTest
+@testable import AgentsWidget
 @testable import AgentsCore
 
 /// `Tests/Fixtures/score.json` is made up and shared with the mod: both must give what it expects.
