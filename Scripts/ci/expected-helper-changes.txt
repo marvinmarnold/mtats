@@ -25,3 +25,33 @@ setup-wrap-undo # the list no longer counts sessions that are over
 setup-yes # the list no longer counts sessions that are over
 unknown-command # the list no longer counts sessions that are over
 mod-old-tests # background sessions without a process are no longer counted under the list
+bar-after-refresh # the week's figure is kept in week.state, with its lock week.lock
+bar-antigravity # the week's figure is kept in week.state, with its lock week.lock
+bar-broken # the week's figure is kept in week.state, with its lock week.lock
+bar-claude # the week's figure is kept in week.state, with its lock week.lock
+bar-empty # the week's figure is kept in week.state, with its lock week.lock
+bar-narrow # the week's figure is kept in week.state, with its lock week.lock
+bar-settings # the week's figure is kept in week.state, with its lock week.lock
+bar-wrapped # the week's figure is kept in week.state, with its lock week.lock
+help # the week's figure is kept in week.state, with its lock week.lock
+no-command # the week's figure is kept in week.state, with its lock week.lock
+refresh # the week's figure is kept in week.state, with its lock week.lock
+setup-again # the week's figure is kept in week.state, with its lock week.lock
+setup-bad-flag # the week's figure is kept in week.state, with its lock week.lock
+setup-broken # the week's figure is kept in week.state, with its lock week.lock
+setup-changed # the week's figure is kept in week.state, with its lock week.lock
+setup-changed-undo # the week's figure is kept in week.state, with its lock week.lock
+setup-dry # the week's figure is kept in week.state, with its lock week.lock
+setup-undo # the week's figure is kept in week.state, with its lock week.lock
+setup-undo-again # the week's figure is kept in week.state, with its lock week.lock
+setup-wrap # the week's figure is kept in week.state, with its lock week.lock
+setup-wrap-again # the week's figure is kept in week.state, with its lock week.lock
+setup-wrap-undo # the week's figure is kept in week.state, with its lock week.lock
+setup-yes # the week's figure is kept in week.state, with its lock week.lock
+statusline-again # the week's figure is kept in week.state, with its lock week.lock
+statusline-bad-id # the week's figure is kept in week.state, with its lock week.lock
+statusline-broken # the week's figure is kept in week.state, with its lock week.lock
+statusline-empty # the week's figure is kept in week.state, with its lock week.lock
+statusline-missing # the week's figure is kept in week.state, with its lock week.lock
+statusline-wrapped # the week's figure is kept in week.state, with its lock week.lock
+unknown-command # the week's figure is kept in week.state, with its lock week.lock
