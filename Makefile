@@ -11,7 +11,9 @@ START := $(shell date +%s)
 .NOTPARALLEL:
 
 gate: $(STEPS)
-# What can depend on the version or the tag: for the second version of the release rehearsal.
+# What can depend on the version or the tag: for the second and third version of the release rehearsal.
+# Of the shell tests only those that run.sh lists for that.
+gate-light: export MTATS_SHELL_TESTS := versioned
 gate-light: $(filter-out unit,$(STEPS))
 gate gate-light:
 	@echo "$@: PASS in $$(( $$(date +%s) - $(START) )) s"
