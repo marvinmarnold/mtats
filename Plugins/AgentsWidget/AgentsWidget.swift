@@ -192,8 +192,8 @@ public final class AgentsWidget: MTatsWidget {
             }
         }
         // This runs on the gathering queue, never the main one.
-        _ = done.wait(timeout: .now() + 5)
-        return result
+        // Read only once signalled: a callback that comes later may still be writing it.
+        return done.wait(timeout: .now() + 5) == .success ? result : .open
     }
 
     /// The share of the week gone by, which is the use at a steady pace; nil once the reset is past.
