@@ -41,7 +41,7 @@ public struct DailySummary {
         if day != today || due {
             let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
             let file = folder.appendingPathComponent("usage-\(TokenScore.day(yesterday, calendar)).jsonl")
-            (day, projects) = (today, Self.projects((try? Data(contentsOf: file)) ?? Data()))
+            (day, projects) = (today, Self.projects(Self.isOrdinary(file) ? (try? Data(contentsOf: file)) ?? Data() : Data()))
             Self.clean(folder, before: TokenScore.day(calendar.date(byAdding: .day, value: -Self.keptDays, to: now) ?? now, calendar))
         }
         if due {
@@ -62,7 +62,7 @@ public struct DailySummary {
             guard let t = try? JSONDecoder().decode(Turn.self, from: Data(line)),
                   [t.i, t.o, t.w, t.r, t.h ?? 0].allSatisfy({ (0...1_000_000_000_000).contains($0) }) else { continue }
             let hour = min(t.h ?? 0, t.w)
-            let model = models.first { t.m.contains($0.family) } ?? models[1]
+            let model = models.first { t.m.lowercased().contains($0.family) } ?? models[1]
             var weight = Double(t.i) + Double(t.o) * output + Double(t.r) * model.read
             weight += Double(t.w - hour) * write + Double(hour) * writeHour
             let old = sums[t.p] ?? (0, 0)
@@ -93,7 +93,14 @@ public struct DailySummary {
     static func clean(_ folder: URL, before oldest: String) {
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             let name = file.lastPathComponent
-            if name.hasPrefix("usage-"), name.hasSuffix(".jsonl"), name < "usage-\(oldest)" { try? FileManager.default.removeItem(at: file) }
+            if name.wholeMatch(of: #/usage-[0-9]{4}-[0-9]{2}-[0-9]{2}\.jsonl/#) != nil, name < "usage-\(oldest)", isOrdinary(file) {
+                try? FileManager.default.removeItem(at: file)
+            }
         }
+    }
+
+    /// Opening a pipe would never return, and a folder is never ours to delete.
+    private static func isOrdinary(_ file: URL) -> Bool {
+        (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
     }
 }

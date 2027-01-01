@@ -78,9 +78,11 @@ final class DailySummaryTests: XCTestCase {
 
     /// The score's boards read 30 days, so a month of files stays.
     func testFilesOlderThanThirtyOneDaysGo() throws {
-        for name in ["usage-2031-02-06.jsonl", "usage-2031-02-07.jsonl"] { try Data().write(to: folder.appendingPathComponent(name)) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("usage-2031-02-01.jsonl"), withIntermediateDirectories: false)
+        for name in ["usage-2031-02-06.jsonl", "usage-2031-02-07.jsonl", "usage-1.jsonl"] { try Data().write(to: folder.appendingPathComponent(name)) }
         check(date(10, 8))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["usage-2031-02-07.jsonl"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(),
+                       ["usage-1.jsonl", "usage-2031-02-01.jsonl", "usage-2031-02-07.jsonl"], "only the app's own day files go")
     }
 
     func testAFlightWestwardsBringsNoDayRoundAgain() throws {

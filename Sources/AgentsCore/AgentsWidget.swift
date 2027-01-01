@@ -158,7 +158,7 @@ public final class AgentsWidget: MTatsWidget {
     /// One notification. macOS asks the person for permission the first time one is due, never before.
     private static func post(_ text: String) {
         // Not from a test or the smoke copy, which must not put a question on the screen.
-        guard let id = Bundle.main.bundleIdentifier, !id.hasSuffix(".smoke") else { return }
+        guard let id = Bundle.main.bundleIdentifier, !id.hasSuffix(".smoke"), Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: .alert) { granted, _ in
             guard granted else { return }
