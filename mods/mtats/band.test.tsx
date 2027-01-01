@@ -143,7 +143,8 @@ for (const width of [45, 60, 76, 100, 200]) {
     // A narrow terminal goes without the model and the verdict, and the lines keep to their own width.
     expect(open.includes('Codex')).toBe(width >= 100)
     expect((await ui.drawn() as any).props.width).toBe(width - 4)
-    expect(open.includes('Look before closing')).toBe(width >= 64)
+    // This session's own verdict, and in the list that of the one that waits.
+    expect(open.split('Keep open').length - 1).toBe(width >= 64 ? 2 : 1)
     await ui.unmount()
   })
 }
