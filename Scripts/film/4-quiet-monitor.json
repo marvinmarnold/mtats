@@ -7,12 +7,19 @@
   "cpu",
   "agents"
  ],
+ "sections": [
+  "agents",
+  "cpu"
+ ],
  "omit": [
   "Thermal state",
   "Apps",
   "System",
   "Load average",
-  "Uptime"
+  "Uptime",
+ "Efficiency cores (4)",
+ "Performance cores (4)",
+ "Your own apps only"
  ],
  "history": [
   8,
@@ -54,7 +61,7 @@
     },
     {
      "name": "moth",
-     "folder": "docs-site",
+     "folder": "docs",
      "state": "working",
      "minutes": 18
     },
@@ -157,9 +164,9 @@
     }
    ],
    "cursor": {
-    "frame": [
-     0.92,
-     0.86
+    "panel": [
+     300,
+     110
     ],
     "move": 0.7
    }

@@ -6,6 +6,11 @@
   "cpu",
   "agents"
  ],
+ "sections": [
+  "agents",
+  "cpu",
+  "network"
+ ],
  "omit": [
   "Weekly limit"
  ],
@@ -26,7 +31,7 @@
     },
     {
      "name": "moth",
-     "folder": "docs-site",
+     "folder": "docs",
      "state": "needsYou",
      "minutes": 18,
      "waitingFor": "input needed"
