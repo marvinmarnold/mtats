@@ -982,8 +982,10 @@ test('each row says whether its tab can be closed, and only a note for the last 
   const seen = textOf(await ui.drawn())
   expect(seen).toMatch(/replied 2h ago +Safe to close [^\n]*?finished/)
   expect(seen).toMatch(/Can be closed +10m +- +open ask +still open: your comments/)
-  expect(seen).toMatch(/ls probably stuck 23h +Look before closing/)
+  // A program's bare name tells nobody what it is: the words say a command, its name stands behind them.
+  expect(seen).toMatch(/command probably stuck 23h +Look before closing [^\n]*background command: ls/)
   expect(seen).toMatch(/waiting: gh pr checks +Keep open/)
+  expect(textOf(await (await $.ui.mount(hint(55))).drawn())).toMatch(/stuck\? 23h/)
   expect(seen).toContain('1 safe to close')
   // A note older than the last reply says nothing, so those two stay folded.
   expect(seen).toContain('2 quiet')
