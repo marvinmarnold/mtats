@@ -16,6 +16,8 @@ const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy'
 // Turns over while the week's number glows.
 const glowing = atom({ plugin: 'mtats', key: 'glowing' } as const, false)
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
+// The first row shown of a list that does not fit: no wheel reaches the lines under the prompt, so a button moves it.
+const from = atom({ plugin: 'mtats', key: 'from' } as const, 0)
 // The score as the general line prints it: on its way up to the day's, and by how much it just rose.
 const score = atom({ plugin: 'mtats', key: 'score' } as const, { shown: 0, gain: 0 })
 // What moves, as drawn: `shown` is each moving number on its way up to the measured one.
@@ -689,6 +691,7 @@ export const register: Register = on => {
 
   // The keyboard's way to what a click on Show or Hide does.
   on('command.run', { command: 'mtats' }, async $ => {
+    await update($, from, () => 0)
     await update($, isOpen, v => !v)
     switched(await read($, isOpen))
     return { text: (await read($, isOpen)) ? 'Other sessions are shown.' : 'Other sessions are hidden.' }
@@ -764,7 +767,12 @@ export const register: Register = on => {
     const open_ = [...active, ...closable]
     const all = quietOpen ? [...open_, ...live.filter(a => !open_.includes(a))] : open_
     const fold = quiet > 0 ? 1 : 0
-    const listed = all.length + fold + (stopped ? 1 : 0) <= room ? all : all.slice(0, Math.max(1 - fold, room - 1 - fold))
+    const isWhole = all.length + fold + (stopped ? 1 : 0) <= room
+    const size = isWhole ? all.length : Math.max(1, room - 1 - fold)
+    // The last rows fill the list too, so that the button stays where it is.
+    const first_ = Math.min(await read($, from), Math.max(0, all.length - size))
+    const listed = all.slice(first_, first_ + size)
+    const isLast = first_ + size >= all.length
     const drawnAt = Math.max(l.now, s.now)
     const shown = s.helpers.slice(0, MAX_HELPERS)
     const liveText = (id: string, isOn: boolean) => {
@@ -810,7 +818,7 @@ export const register: Register = on => {
       { name: true, cells: shown.map(a => a.name) },
       { drop: 3, cells: shown.map(a => a.kind) },
     ], width - 3)
-    const unlisted = [all.length > listed.length && `${all.length - listed.length} more`, stopped > 0 && `${stopped} stopped`,
+    const unlisted = [all.length > listed.length && `${first_ + 1}–${first_ + listed.length} of ${all.length}`, stopped > 0 && `${stopped} stopped`,
       !!s.unrun && `${s.unrun} background with no process`]
       .filter(Boolean).join(', ')
     const otherRows = table([
@@ -912,18 +920,27 @@ export const register: Register = on => {
         {others.length > 0 && (
           <Box gap={2}>
             <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}{' '.repeat(Math.max(0, covered - summary.length - (tail ? tail.length + 3 : 0)))}</Text>
-            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, isOpen, v => !v); switched(!open) }} />
+            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
           </Box>
         )}
         {open && listed.slice(0, busy).map(otherRow)}
         {open && quiet > 0 && (
           <Box gap={2}>
             <Text dimColor>{`  ${quiet} quiet`.padEnd(covered)}</Text>
-            <Button key="quiet" label={quietOpen ? 'Hide quiet' : 'Show quiet'} onPress={() => update($, isQuietOpen, v => !v)} />
+            <Button key="quiet" label={quietOpen ? 'Hide quiet' : 'Show quiet'} onPress={async () => {
+              // Straight to the quiet ones, which come last.
+              await update($, from, () => (quietOpen ? 0 : open_.length))
+              await update($, isQuietOpen, v => !v)
+            }} />
           </Box>
         )}
         {open && listed.slice(busy).map((a, i) => otherRow(a, busy + i))}
-        {open && unlisted !== '' && <Text dimColor>{'  and ' + unlisted}</Text>}
+        {open && unlisted !== '' && (isWhole ? <Text dimColor>{'  and ' + unlisted}</Text> : (
+          <Box gap={2}>
+            <Text dimColor>{`  ${unlisted}`.padEnd(covered)}</Text>
+            <Button key="more" label={isLast ? 'Back to top' : 'More'} onPress={() => update($, from, () => (isLast ? 0 : first_ + size))} />
+          </Box>
+        ))}
       </Box>
     )
   })

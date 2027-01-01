@@ -307,7 +307,30 @@ test('a short window lists what fits and counts the rest', async ($, on) => {
   const seen = await words(ui)
   expect(seen).toContain('Session 3')
   expect(seen.includes('Session 4')).toBe(false)
-  expect(seen).toContain('and 8 more')
+  expect(seen).toContain('1–4 of 12')
+  // The button walks through all of them, and then back to the first.
+  const found = new Set<string>()
+  for (let i = 0; i < 3; i++) {
+    for (const [name] of textOf(await ui.drawn()).matchAll(/Session \d+/g)) found.add(name)
+    await ui.press({ key: 'more' })
+  }
+  expect(found.size).toBe(12)
+  expect(textOf(await ui.drawn())).toContain('1–4 of 12')
+})
+
+test('Show quiet goes to the quiet ones, also when the others fill the list', async ($, on) => {
+  const many = JSON.stringify({ agents: Array.from({ length: 10 }, (_, i) => (
+    { id: 's' + i, name: (i < 7 ? 'Busy ' : 'Calm ') + i, tool: 'claude', state: i < 7 ? 1 : 3, group: i < 7 ? 1 : 2, live: true, started: 1 })) })
+  engine(on, 0, many)
+  await start($)
+  const ui = await $.ui.mount({ ...hint(120), viewport: { columns: 120, rows: 26, isFullscreen: true } })
+  await ui.press({ key: 'others' })
+  expect(textOf(await ui.drawn()).includes('Calm')).toBe(false)
+  await ui.press({ key: 'quiet' })
+  const seen = textOf(await ui.drawn())
+  for (const name of ['Calm 7', 'Calm 8', 'Calm 9', '8–10 of 10', 'Back to top']) expect(seen).toContain(name)
+  await ui.press({ key: 'quiet' })
+  expect(textOf(await ui.drawn())).toContain('Busy 0')
 })
 
 test('each turn that reports its use adds one line, a helper\'s too, under the repository of a worktree', async ($, on) => {
