@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import '../styles/site.css';
 import { trace as drawn, walk } from '../scripts/stage.js';
 import Stage from '../components/Stage.astro';
+import Clip from '../components/Clip.astro';
 
 // Resolved by Vite at build time, so a missing file (pre-first-release bootstrap) yields no entry
 // instead of an error. (import.meta.url would point into the bundle, not src/.)
@@ -31,15 +32,13 @@ function png(path: string) {
   return { src: path, w: Math.round(b.readUInt32BE(16) / 2), h: Math.round(b.readUInt32BE(20) / 2) };
 }
 const shots = [
-  { src: '/screens/cpu.png', caption: 'CPU', alt: 'The mtats panel with the CPU section open: a five-minute history graph, total usage, one column for each of eight cores, thermal state, load average, uptime and the busiest app; Network and Memory folded' },
-  { src: '/screens/memory.png', caption: 'Memory', alt: 'The mtats panel with the Memory section open: a history graph, used percentage, memory pressure, swap, app memory, cached files, wired, active, inactive, compressed and free bytes, and the apps using the most memory; CPU and Network folded' },
-  { src: '/screens/network.png', caption: 'Network', alt: 'The mtats panel with the Network section open: download and upload rates and the rate of each of two interfaces; CPU and Memory folded' },
+  { src: '/screens/cpu.png', caption: 'CPU', alt: 'The mtats panel with the CPU section open: a five-minute history graph, total usage, one column for each of eight cores, thermal state, load average, uptime and the busiest app' },
+  { src: '/screens/memory.png', caption: 'Memory', alt: 'The mtats panel with the Memory section open: a history graph, used percentage, memory pressure, swap, app memory, cached files, wired, active, inactive, compressed and free bytes, and the apps using the most memory' },
+  { src: '/screens/network.png', caption: 'Network', alt: 'The mtats panel with the Network section open: download and upload rates and the rate of each of two interfaces' },
 ];
 const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
 // The logo's line as a load trace; it ends in the M.
 const trace = drawn(walk().now().history);
-// The picture of the app's own list; the section does without it while there is none.
-const list = existsSync(publicFile('/screens/agents.png')) ? png('/screens/agents.png') : null;
 // The macOS of the Mac the wakeups were measured on, not the minimum (docs/budgets.md).
 const measuredOn = '26.6.2';
 const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, network and your coding agents on Apple silicon Macs.';
@@ -71,7 +70,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
       <header class="top">
         <a class="brand" href="/"><img src="/favicon.svg" width="44" height="44" alt="" />mtats</a>
         <nav aria-label="On this page">
-          <a class="navlink" href="#agents">Agents</a>
+          <a class="navlink" href="#agents">mAgents</a>
           <a class="navlink" href="#monitor">Monitor</a>
           <a class="navlink" href={repo}>Source on GitHub</a>
         </nav>
@@ -97,7 +96,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
             )}
           </section>
         </div>
-        <Stage scene="agents" caption="A working model with sample sessions. Click the one that waits." />
+        <Clip name="1-one-needs-you" label="A clip: four sample agents at work. The menu bar says 1 needs you, the panel shows how long that session has waited, and one click brings its terminal tab to the front." caption="The app’s own panel with sample sessions. The terminal is drawn." />
       </div>
       <svg class="trace" viewBox="0 0 1240 128" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
         <path class="outline" pathLength="1" d={trace} />
@@ -106,21 +105,18 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
     </div>
     <main>
       <section id="agents" aria-labelledby="agents-h">
-        <h2 id="agents-h">Agents: every session, one list</h2>
-        <p>Each session has a row: its name, what it is doing, its folder and how long it has run. The ones that need you come first, and the menu bar item shows a mark. Sessions that stopped and wait for an answer are listed apart, with what they wait for.</p>
+        <h2 id="agents-h">mAgents: every session, one list</h2>
+        <p>mtats is the app in the menu bar; mAgents is its part about coding agents, in the panel and, for Claude Code, under the prompt.</p>
+        <p>Each session has a row: its name, what it is doing, its folder and how long it has run; one that needs you shows how long it has waited. The ones that need you come first, and the menu bar says so in words: 1 needs you. Sessions that stopped and wait for an answer are listed apart, with what they wait for.</p>
         <p>It lists the sessions of Claude Code. The list needs no setup.</p>
         <p>A click finds tabs in Terminal, iTerm2 and Ghostty. On a first click, macOS asks whether mtats may control that app.</p>
-        {list && (
-          <figure class="shot">
-            <img src={list.src} width={list.w} height={list.h} alt="The mtats panel with the Agents section open: a list of sample sessions, each with its state, folder and age" loading="lazy" decoding="async" />
-            <figcaption>The list in the app's own panel, with sample sessions.</figcaption>
-          </figure>
-        )}
-        <p class="links"><a class="tap" href="/agents">More about the list of agents</a></p>
+        <Clip name="2-who-is-doing-what" label="A clip: the list of sample agents, some working, one idle, then one waiting, and the menu bar says 1 needs you." caption="The app’s own panel with sample sessions." />
+        <p class="links"><a class="tap" href="/agents">Try the list in a working model</a></p>
+        <p>The panel can also show how much of another tool’s plan is used, when something on your Mac writes that to a small file in <a href="/agents-format#limits-h">this format</a>.</p>
       </section>
       <section id="monitor" aria-labelledby="monitor-h">
         <h2 id="monitor-h">And everything a monitor should show</h2>
-        <Stage scene="monitor" caption="A working model with sample readings. Fold a section, or change how CPU shows in the menu bar." />
+        <Stage scene="monitor" caption="A working model with sample readings. Click CPU, Memory or Network in its menu bar, or change how CPU shows there." />
         <table>
           <tbody>
             <tr><th scope="row">CPU</th><td>In total and for each core, the thermal state, the load, the uptime and the five busiest apps</td></tr>
@@ -130,7 +126,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
             <tr><th scope="row">Disk</th><td>Free space, and read and write speeds while the panel is open. Off until you switch it on in Settings</td></tr>
             <tr><th scope="row">Battery</th><td>Charge, time left, health and cycle count, on a Mac with a battery. Off until you switch it on in Settings</td></tr>
             <tr><th scope="row">History</th><td>Graphs for CPU, memory and GPU, kept in memory only</td></tr>
-            <tr><th scope="row">Layout</th><td>A menu bar item for each reading, or a compact layout with all readings in one. CPU, memory and GPU as text, a bar or a small graph</td></tr>
+            <tr><th scope="row">Layout</th><td>A menu bar item for each reading, or a compact layout with all readings in one. CPU, memory and GPU as text, a bar or a small graph. A click on an item opens its reading alone, with Checkup below CPU</td></tr>
             <tr><th scope="row">Switches</th><td>Every reading, the agents included, can be switched off in Settings.</td></tr>
           </tbody>
         </table>
@@ -148,6 +144,12 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
           </>
         )}
       </section>
+      <section id="checkup" aria-labelledby="checkup-h">
+        <h2 id="checkup-h">Checkup: what your Mac is up to</h2>
+        <p>What keeps your Mac awake, which of your programs listen on a port, which developer tools have run for more than a day, and which app has written the most to your disk.</p>
+        <p>It reads only while the panel is open, and nothing leaves your Mac. It stands below CPU: click CPU in the menu bar.</p>
+        <Clip name="5-checkup" label="A clip: a click on CPU opens the panel with Checkup below it: what keeps the Mac awake, which programs listen on a port, what has run for days and what wrote the most to disk." caption="The app’s own panel with sample readings." />
+      </section>
       <section id="light" aria-labelledby="light-h">
         <h2 id="light-h">Light on your Mac</h2>
         <p>With its panel closed, mtats takes about half the processor time and half the memory it took before.</p>
@@ -159,7 +161,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
       </section>
       <section id="privacy" aria-labelledby="privacy-h">
         <h2 id="privacy-h">What it reads, and what leaves your Mac</h2>
-        <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac. The lists of busy apps and coding agents are read on your Mac and sent nowhere. The list of sessions comes from the Claude Code on your Mac, the running processes and a few small state files. Transcripts are not opened.</p>
+        <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac. The lists of busy apps, coding agents and what Checkup finds are read on your Mac and sent nowhere. The list of sessions comes from the Claude Code on your Mac, the running processes and a few small state files. Transcripts are not opened.</p>
         <p>The mtats add-on for your coding agent's terminal makes no network request. It reads what the agent tells an add-on (the session's id and folders, its helpers, the status and hint lines, the mode, token counts and, when you click to rename, the prompt box), the agent's files on sessions and installed plugins, the running processes, the files mtats keeps on your Mac and its own optional settings file. It opens no transcript and saves no prompt or answer. In Library/Application Support/mtats/agents it writes a line for each turn of a Claude model (time, session id, project folder name, model, token counts) and the token count of the running turn. The next time it runs, it removes those lines after 31 days and that count after a day.</p>
         <p>Like most websites, mtats.app's host keeps request logs (including IP address, time, path, and app or browser version) for 30 days; we keep only weekly totals.</p>
       </section>
@@ -168,7 +170,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
         <ol class="steps">
           <li>Open the disk image and drag mtats to Applications.</li>
           <li>Open mtats. macOS asks once whether to open an app downloaded from the internet; click Open. It appears in the menu bar.</li>
-          <li>Start your coding agent in a terminal, as you always do. Open the panel and the session is there.</li>
+          <li>Start your coding agent in a terminal, as you always do. Click its item in the menu bar and the session is there.</li>
         </ol>
         <p>mtats lives in the menu bar and has no Dock icon. Updates arrive through the app itself: Settings → Check for Updates…, or automatically once a day.</p>
         <p>To remove mtats, quit it and move it to the Trash.</p>

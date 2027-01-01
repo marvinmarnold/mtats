@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/write-firebase-json.mjs && astro build && node scripts/check-dist.mjs",
     "dev": "astro dev",
-    "test": "node --test scripts/lint-claims.test.mjs scripts/unsupported-mac.test.mjs scripts/stage.test.mjs"
+    "test": "node --test scripts/lint-claims.test.mjs scripts/unsupported-mac.test.mjs scripts/stage.test.mjs scripts/clip.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "6.0.1",
