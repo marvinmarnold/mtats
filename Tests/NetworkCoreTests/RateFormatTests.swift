@@ -11,6 +11,7 @@ final class RateFormatTests: XCTestCase {
 
     func test_unitsAreDecimal_andNothingPrintsAsAThousand() {
         XCTAssertEqual(RateFormat.string(1_000), "  1.0 KB/s ")
+        XCTAssertEqual(RateFormat.string(999.94), "999.9 B/s  ")
         XCTAssertEqual(RateFormat.string(999.96), "  1.0 KB/s ")
         XCTAssertEqual(RateFormat.string(999_960), "  1.0 MB/s ")
     }
