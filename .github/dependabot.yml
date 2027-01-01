@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A pull request from here is a notice, never merged as it is: redo its change on a branch of your own
 # (`git cherry-pick -n` its commit, then commit), open your own pull request and close the bot's.
-# A bump that touches release.yml changes the release: see "Releases" in CLAUDE.md.
+# A bump that touches release.yml changes the release: see docs/releasing.md.
 version: 2
 updates:
   - package-ecosystem: github-actions

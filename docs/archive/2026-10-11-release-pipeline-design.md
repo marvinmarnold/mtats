@@ -324,12 +324,7 @@ Every release: `Scripts/release-preflight.sh` is run locally before pushing a ta
 
 ### Runbook: publish failed halfway
 
-Symptom: job 2 (`publish`) failed after some objects reached the bucket (the rc.2 shape), or after the Hosting deploy but before the GitHub Release.
-
-1. Transient failure (GCS 5xx, network, Firebase timeout, missed approval): use **Re-run failed jobs** on the tag's run. Job 2 resumes: an identical DMG is skipped; the remaining uploads, the deploy and the GitHub Release are idempotent. If the cause is a bug in the workflow itself, a re-run cannot help (it runs the tagged commit's workflow); fix it on `main` and cut the next version, after rolling the channel back (step 4) if the half-published state is wrong.
-2. If `publish.sh` stops with "already exists with different bytes", do not delete anything; confirm byte identity by hand: `curl -fsSL https://storage.googleapis.com/mtats-releases/releases/mtats-X.Y.Z.dmg | shasum -a 256` and compare with `mtats-X.Y.Z.dmg.sha256` in the run's `release` artifact (`gh run download <run-id> -n release`). Identical → a stale read; re-run. Different → the name is burned; cut the next version.
-3. If "could not determine whether … exists": a transient or permission error; re-run once it clears.
-4. Rollback (a bad release must be pulled, or a half-published channel must be reverted): list generations with `gcloud storage ls -a gs://mtats-releases/appcast.xml` (or `beta/appcast.xml`, `latest.json`), restore the previous one with `gcloud storage cp gs://mtats-releases/appcast.xml#<generation> gs://mtats-releases/appcast.xml` (same for `latest.json`), then run `site.yml` from `main` via **Actions → site → Run workflow** (`gh workflow run site.yml --ref main`) so Hosting serves the restored objects. Verify with `curl -s https://mtats.app/appcast.xml` and `curl -sI https://mtats.app/download`. Object versioning keeps noncurrent generations for 90 days.
+Moved to [`docs/releasing.md`](../releasing.md#runbook-publish-failed-halfway).
 
 ## Risks
 
