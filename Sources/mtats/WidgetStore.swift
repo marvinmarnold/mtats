@@ -29,8 +29,7 @@ struct LabelContent: Equatable {
     fileprivate init(_ widget: MTatsWidget) { self.widget = widget }
 }
 
-/// Every widget, and the app's one sampling clock. All of it runs on the main thread: the clock is on the main
-/// run loop and the notices are delivered on the main queue.
+/// Every widget, and the app's one sampling clock. All of it runs on the main thread: the clock is on the main run loop and the notices are delivered on the main queue.
 final class WidgetStore {
     private(set) var states: [WidgetState] = []
     private(set) var tickCount = 0
