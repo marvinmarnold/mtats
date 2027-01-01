@@ -256,11 +256,30 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
 }
 
 // What each turn cost, for the app's daily summary: one line of JSON for each turn, helpers included, appended
-// to the day's file. Only counts, the model and the project's folder name; nothing of what was said.
+// to the day's file. Only counts, the model, the project's folder name, the helper's type and whether the turn
+// made a commit; nothing of what was said.
 // One `>>` of one short line: sessions that write at the same moment do not overwrite each other.
 const APPEND = 'umask 077; mkdir -p "$1" && cat >> "$1/$2"'
 
 const two = (n: number) => String(n).padStart(2, '0')
+
+// A commit is known by git's own summary line, so one that failed or went to the background counts nothing,
+// and a pipe or a later command that fails hides nothing. A quiet commit (-q) prints none and is missed.
+const COMMITS = /\bgit(?:\s+-[cC]\s+\S+)*\s+commit(?![\w-])/
+const COMMITTED = /^\[(?:detached HEAD|[^\]\s]+)(?: \(root-commit\))? [0-9a-f]{7,40}\] /m
+// The loops, '' for the main one, that committed since their last line.
+const committed = new Set<string>()
+
+// A helper's type as the list of agents has it. The main loop has none there, only what its launcher set. Nothing
+// where it cannot be told, and only a plain name, never a path or a sentence.
+async function kindOf($: EngineInterface, agent: string | undefined): Promise<string | undefined> {
+  try {
+    const type = agent ? (await $.agent.list()).find(a => a.id === agent)?.type : await $.env.get('MTATS_AGENT_TYPE')
+    return type && /^[\w:-]{1,40}$/.test(type) ? type : undefined
+  } catch {
+    return undefined
+  }
+}
 
 // The helper decides the group, the order and the words of each session; here they are only printed.
 const groupOf = (a: Session) => a.group ?? (a.live ? Math.min(a.state, 2) : 3)
@@ -605,6 +624,12 @@ export const register: Register = on => {
     return result
   })
 
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny === undefined && COMMITS.test(e.command) && COMMITTED.test(ran.text ?? '')) committed.add(e.agentId ?? '')
+    return ran
+  }).catch(($, e, next) => next(e)) // a command is never held up over its count
+
   on('session.state', async ($, e, next) => {
     if (e.status === 'idle') {
       ended = await $.clock.now()
@@ -628,7 +653,7 @@ export const register: Register = on => {
         const line = JSON.stringify({
           t: Math.floor(at / 1000), s: await $.session.id(), p: folder.replace(/\/+$/, '').split('/').pop(), m: u.model,
           i: u.input_tokens, o: u.output_tokens, w: u.cache_creation_input_tokens, h: u.ephemeral_1h_input_tokens ?? 0,
-          r: u.cache_read_input_tokens,
+          r: u.cache_read_input_tokens, a: await kindOf($, e.agentId), ok: committed.delete(e.agentId ?? '') ? 1 : undefined,
         })
         const home = (await $.env.get('HOME')) ?? ''
         await $.process.run(['/bin/sh', '-c', APPEND, 'sh', `${home}/Library/Application Support/mtats/agents`,
@@ -640,6 +665,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     stopRoll?.()
+    committed.clear()
     installed = { at: -LOOK_MS }
     counted = { day: '', sig: '', tally: null, total: 0, sessions: {} }
     older = null
