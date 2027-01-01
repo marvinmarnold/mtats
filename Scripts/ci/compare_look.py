@@ -31,7 +31,7 @@ KEEP = re.compile(r"^Core \d+$")  # a bar's name, not a reading
 WORDS = ("Thermal state", "Memory pressure")  # the value after these follows from a reading
 VERSION = re.compile(r"^Version \S+ \(\d+\)$")
 # Fixed steps that both sides must have, whatever the items are.
-REQUIRED = ["items", "settings", "settings-agents", "settings-general", "disk-on", "battery-on", "graph-on", "compact-on", "panel-compact", "compact-off",
+REQUIRED = ["items", "settings", "settings-agents", "settings-general", "settings-back", "disk-on", "battery-on", "graph-on", "compact-on", "panel-compact", "compact-off",
             "items-before-restart", "settings-before-restart", "quit-first", "items-after-restart",
             "settings-after-restart", "quit"]
 SURVIVE = [("settings-before-restart", "settings-after-restart"), ("items-before-restart", "items-after-restart")]
@@ -106,7 +106,7 @@ def readings(found):
         if any(h in line for h in APP_HEADINGS):
             out.append("<app rows>")
             apps = True
-        if line.endswith(" d=Checkup"):  # always the last section
+        if line.endswith(" d=Checkup"):  # always the last section (BarLayout.opened)
             out.append("<what it found>")
             checkup = True
         word = word or any(line.endswith("v=" + w) for w in WORDS)

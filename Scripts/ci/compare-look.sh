@@ -93,6 +93,13 @@ on() {
   ready "$1" settings || true
   items_step "items-$1"
 }
+# page <id> <name>: another page of Settings; its button comes first in the window, before a switch of the same name.
+page() {
+  find_click "$2" || { failed "$1" "nothing reads $2"; return; }
+  ax
+  [[ "$($PY "$HERE/compare_look.py" checked "$T/ax.json" "$2")" == 1 ]] || { failed "$1" "the page $2 did not open"; return; }
+  ready "$1" settings || true
+}
 # pick <id> <entry of the layout picker>
 pick() {
   "$T/menubar" choose "$PID" "$2" 2>"$T/why" || { failed "$1" "picking $2: $(cat "$T/why")"; return; }
@@ -140,9 +147,9 @@ done 3<"$T/first.tsv"
 press_item "$(head -1 "$T/first.tsv" | cut -f1)"; sleep 1; ax
 find_click "Settings…" || say "no Settings… in a panel"
 if ready settings settings; then
-  find_click mAgents && ready settings-agents settings || true
-  find_click General && ready settings-general settings || true
-  find_click "Menu Bar" || say "no way back to the first page"
+  page settings-agents mAgents
+  page settings-general General
+  page settings-back "Menu Bar"
   on disk-on Disk
   on battery-on Battery
   on graph-on Graph
