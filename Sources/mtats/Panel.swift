@@ -22,8 +22,8 @@ enum PanelPress: Equatable {
     var showsStopped = false
     /// The sections folded to their heading, by widget id, and where to keep them.
     var folded: Set<String> = []
-    /// The widgets the press was on, which are all the panel shows.
-    @ObservationIgnored var only: Set<String> = []
+    /// The widgets the press was on, which are all the panel shows, in its order.
+    @ObservationIgnored var only: [String] = []
     @ObservationIgnored var save: (Set<String>) -> Void = { _ in }
 
     func toggle(_ id: String) {

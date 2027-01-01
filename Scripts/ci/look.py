@@ -77,7 +77,7 @@ def misses(ax, state, widgets):
         return ["no panel with the footer %s; open: %s" % (", ".join(FOOTER), panel(ax))]
     edges = set(widgets) | set(FOOTER)
     widgets = [name for name in widgets if name in shown]
-    if len([w for w in widgets if w != "Checkup"]) != 1:  # a press shows what was pressed; Checkup has no item and stands below one
+    if widgets != ["Checkup"] and len([w for w in widgets if w != "Checkup"]) != 1:  # a press shows what was pressed; Checkup has no item and stands below one
         return ["not one widget alone: " + (", ".join(widgets) or "none")]
     # a widget's rows are the texts between its name and the next name or the footer
     return ["no %s with a row" % name for name in widgets

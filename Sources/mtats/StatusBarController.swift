@@ -26,7 +26,7 @@ public final class StatusBarController {
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
             (selection.link, selection.showsStopped) = (nil, false)
-            store.panel(isOpen: $0, only: selection.only)
+            store.panel(isOpen: $0, only: Set(selection.only))
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
@@ -122,13 +122,13 @@ public final class StatusBarController {
 
     // MARK: - What the panel and Settings show
 
-    private var inPanel: [WidgetState] { shown.filter { selection.only.contains($0.widget.id) } }
+    private var inPanel: [WidgetState] { selection.only.compactMap { id in shown.first { $0.widget.id == id } } }
 
     /// Before the panel of a pressed item is made: what it shows and what is folded. A widget alone is unfolded.
     private func openAt(_ button: NSStatusBarButton, _ pressed: String?) {
         let name = items.first { $0.value.item.button === button }?.key
         let ids = pressed.map { [$0] } ?? asked.first { $0.name == name }?.ids ?? []
-        selection.only = Set(BarLayout.opened(ids, shown: shown.map(\.widget.id)))
+        selection.only = BarLayout.opened(ids, shown: shown.map(\.widget.id))
         selection.folded = settings.foldedSections
         if ids.count == 1, selection.folded.contains(ids[0]) { selection.toggle(ids[0]) }
     }
