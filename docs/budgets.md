@@ -1,6 +1,6 @@
 # Budgets
 
-What the app may cost. Each proposal names the row it spends from, and rows 3 to 20 come on top of row 1. All figures are kernel counters read for the app's own process and averaged over at least 30 s after a 10 s warm-up, on Apple silicon. Wakeups are interrupt wakeups a second.
+What the app may cost. Each proposal names the row it spends from, and rows 3 to 20 come on top of row 1 (row 21 is a total). All figures are kernel counters read for the app's own process and averaged over at least 30 s after a 10 s warm-up, on Apple silicon. Wakeups are interrupt wakeups a second.
 
 CI ceiling: 5 interrupt wakeups a second. It is the ceiling at 1 s.
 
@@ -32,6 +32,7 @@ Both are the figures that were in force for the exit reading of phase 2, set on 
 | 18 | Third-party plugins | The same cadence classes; the app times each sample: over 5 ms is logged, over 50 ms three times running suspends the widget | A plugin runs in the app's process and spends its budget |
 | 19 | The local gate | A full local gate holds the build machine for under 180 s; the probe runs in CI | A slow gate gets skipped |
 | 20 | Checkup | Closed panel: no system call. Open: two scans 0.5 s apart on a background queue at the opening, then one every 5 s; at most 10 ms of CPU a scan and 2 ms a second with about 600 processes; never above 5 ms a second, as the gap grows to 200 times the last scan. Plus 2 MB of footprint | The build machine, about 670 processes, a release package with the panel open for 20 s, the section unfolded against folded (2027-01-01): 0.45 ms a second more, 12 ms more in the first 3 s, 1.9 MB more |
+| 21 | Memory after use: a compact copy, its panel opened and closed 6 times, read 10 s after the last close | Footprint 24 MB; at most 1 glass view of a popover left. Read before a release with `Scripts/check-panel-memory.sh <app>`, which prints the fresh figure beside it | A popover that was shown keeps its glass and two surfaces for good (macOS 26.6): 0.4.2, which made one per opening, read 32 to 33 MB, a trial with one kept popover 21 MB (2027-01-01, one run each) |
 
 ## The probe
 

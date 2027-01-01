@@ -35,13 +35,13 @@
     }
   },
   "menu_bar": [
-    "  1.0 MB/s ",
+    "  1.1 MB/s ",
     "512.0 B/s  "
   ],
   "dropdown": [
     [
       "Download",
-      "  1.0 MB/s "
+      "  1.1 MB/s "
     ],
     [
       "Upload",
