@@ -10,9 +10,6 @@ public final class PluginLoader: ObservableObject {
     /// By bundle filename, so that a repeated `loadAll` replaces a reason and piles none up.
     @Published private var diagnosticsByBundle: [String: String] = [:]
 
-    /// Bundles that passed the signature and version checks in this run. Each is handled once, so that
-    /// `loadAll` neither loads nor asks twice; a decline holds until the next launch.
-    private var handledBundlePaths: Set<String> = []
     private(set) var hasDeclined = false
 
     private let defaults: UserDefaults
@@ -87,7 +84,6 @@ public final class PluginLoader: ObservableObject {
     /// `warnBeforeFirstThirdPartyLoad` returns whether to proceed.
     private func load(bundleAt path: URL, isThirdParty: Bool, warnBeforeFirstThirdPartyLoad: (String) -> Bool) -> [MTatsWidget] {
         let name = path.lastPathComponent
-        guard !handledBundlePaths.contains(path.path) else { return [] }
         guard hasValidSignature(bundlePath: path) else {
             diagnosticsByBundle[name] = "Skipped \(name): invalid or missing signature"
             return []
@@ -97,7 +93,6 @@ public final class PluginLoader: ObservableObject {
             diagnosticsByBundle[name] = "Skipped \(name): incompatible or unreadable plugin API version"
             return []
         }
-        handledBundlePaths.insert(path.path)
         if isThirdParty {
             // Keyed on the code's hash (see codeUniqueIdentifier). The identifier is only a fallback for signing
             // information that cannot be read, which hasValidSignature above has ruled out.
