@@ -256,13 +256,13 @@ has "$(start CI= RUNNING=none)" "runs in CI only"
 has "$(start CI=true RUNNING=com.mtats.probe-test)" "com.mtats.probe-test is already running here"
 is "$(start CI=true RUNNING=none)" "got to the compiler"
 
-# The workflow: the three job names, one build for both launches, no secret, may only read, actions pinned.
+# The workflow: the four job names, one build for both launches, no secret, may only read, actions pinned.
 W=.github/workflows/hosted-look.yml
 is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]' | tr -d ' ' | paste -sd' ' -)" "pull_request: push: workflow_dispatch:"
-is "$(grep -cE '^  (probe-build|probe-launch|probe-lookup-quiet):$' "$W")" 3
+is "$(grep -cE '^  (probe-build|probe-launch|probe-lookup-quiet|intel):$' "$W")" 4
 is "$(grep -oE 'job: probe-macos-[0-9]+, image: [a-z0-9-]+' "$W" | paste -sd';' -)" \
   "job: probe-macos-15, image: macos-15;job: probe-macos-26, image: macos-26;job: probe-macos-27, image: xcode-27"
-is "$(grep -cF 'needs: probe-build' "$W")" 2
+is "$(grep -cF 'needs: probe-build' "$W")" 3
 grep -qF "inputs.speed || '2 1'" "$W" || fail "a pull request records both speeds, 2 s first"
 is "$(grep -ciE 'secrets|environment:|pull_request_target' "$W")" 0
 is "$(grep -c 'permissions:' "$W")" 1

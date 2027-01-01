@@ -27,7 +27,7 @@ KEY=$(swift -e 'import CryptoKit; import Foundation; let k = Curve25519.Signing.
 OTHER_KEY=$(head -c 32 /dev/urandom | base64) # any 32 bytes are a private key; this one is not the app's
 printf 'int main(void){return 0;}\n' >"$T/main.c"
 MIN=$(cat Scripts/min-macos.txt)
-clang -arch arm64 "-mmacosx-version-min=$MIN" -o "$T/Dummy" "$T/main.c"
+clang -arch arm64 -arch x86_64 "-mmacosx-version-min=$MIN" -o "$T/Dummy" "$T/main.c"
 
 image() { # <version> <build>: $T/images/<version>.zip, a signed dummy app with the public key
   local app="$T/apps/$1/Dummy.app"

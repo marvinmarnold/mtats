@@ -13,7 +13,7 @@ A small system monitor for the Mac's menu bar. Swift, AppKit and SwiftUI, one de
 - The build machine is shared. A build, a test run or the gate is a heavy job: take the machine lock first and drop it right after (the lock's path is in the project memory).
 
 ## Toolchain
-CI and releases run on the hosted `xcode-27` image (macOS 27) with the Xcode that `ci.yml` and `release.yml` name by path; no unit test runs on macOS 26 there. The floor of what ships is 15.0 (`Scripts/min-macos.txt`) and its SDK stamp 26.0 (`Scripts/sdk-stamp.txt`, set by `Scripts/stamp-sdk.sh` before signing). `check-bundle.sh --release` also pins the linker (`Scripts/linker-version.txt`), so the gate needs that Xcode, and a later one moves both paths, the one in `hosted-look.yml` and the constant together, in a candidate of its own.
+CI and releases run on the hosted `xcode-27` image (macOS 27) with the Xcode that `ci.yml` and `release.yml` name by path; no unit test runs on macOS 26 there. What ships is universal, arm64 and x86_64 (ADR-0011). The floor of what ships is 15.0 (`Scripts/min-macos.txt`) and its SDK stamp 26.0 (`Scripts/sdk-stamp.txt`, set by `Scripts/stamp-sdk.sh` before signing). `check-bundle.sh --release` also pins the linker (`Scripts/linker-version.txt`), so the gate needs that Xcode, and a later one moves both paths, the one in `hosted-look.yml` and the constant together, in a candidate of its own.
 
 ## Product code and its budget
 Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and the `Plugins/*/Info.plist`: 2,069 lines when the revival began. The built-in widgets stay bundles (ADR-0001). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`.

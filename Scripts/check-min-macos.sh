@@ -3,7 +3,7 @@
 # Usage: check-min-macos.sh [--release] <binary>...
 # Fails unless every slice of every binary is stamped with exactly the minimum macOS that
 # Scripts/min-macos.txt states and with an SDK no older than Scripts/sdk-stamp.txt, and the binary is
-# arm64 and nothing else. With --release the SDK stamp must be exactly that one (macOS reads it, and
+# universal: arm64 and x86_64 and nothing else. With --release the SDK stamp must be exactly that one (macOS reads it, and
 # draws the app of an SDK newer than that by newer rules) and the linker exactly the one of Scripts/linker-version.txt,
 # which says that the pinned Xcode built it. Prints one line for each binary that passes.
 set -euo pipefail
@@ -41,6 +41,6 @@ for bin in "$@"; do
     fi
     sdks+="${sdks:+ }$sdk"
   done
-  [[ "$archs" == arm64 ]] || fail "$bin is built for $archs, not arm64 alone"
+  [[ "$archs" == "x86_64 arm64" || "$archs" == "arm64 x86_64" ]] || fail "$bin is built for $archs, not arm64 and x86_64"
   echo "check-min-macos: ${bin##*/}: $archs, minos $MIN_MACOS, sdk $sdks"
 done

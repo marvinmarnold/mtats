@@ -31,7 +31,7 @@ agree() ( # in the copy; prints the first place that disagrees
   same "$EXAMPLE" "$(json "$EXAMPLE")"
   same README.md "$(sed -nE 's/^Requires macOS ([0-9.]+) or later.*/\1/p' README.md)" "${MIN%.0}"
 
-  same "$DMG" "$(sed -nE 's/.*"Needs macOS ([0-9.]+) or later and Apple silicon".*/\1/p' "$DMG")" "${MIN%.0}"
+  same "$DMG" "$(sed -nE 's/.*"Needs macOS ([0-9.]+) or later".*/\1/p' "$DMG")" "${MIN%.0}"
 
   MTATS_VERSION=1.2.3 MTATS_BUILD=4 Scripts/render-info-plist.sh "$T/repo/Info.plist" release
   same "the rendered Info.plist" "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Info.plist)"

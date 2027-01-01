@@ -38,6 +38,13 @@ restamped() { # <sdk> <ld version> <expected words>
 }
 restamped 27.0 "$(<Scripts/linker-version.txt)" "is stamped sdk 27.0"
 restamped "$SDK_STAMP" 1267.0 "was linked by ld 1267.0"
+# One architecture missing, in a binary of ours and in a part of Sparkle.
+for f in "${OURS[0]}" Frameworks/Sparkle.framework/Versions/B/Autoupdate; do
+  ditto "$APP" "$T/mtats.app"
+  lipo "$T/mtats.app/Contents/$f" -thin arm64 -output "$T/old"
+  cat "$T/old" >"$T/mtats.app/Contents/$f"
+  rejects "$f is built for arm64, not arm64 and x86_64"
+done
 ditto "$APP" "$T/mtats.app"; rm -r "$T/mtats.app/Contents/Resources/Plugins/GPUWidget.bundle"
 rejects "found 8"
 # A copy for the smoke test can never ship.

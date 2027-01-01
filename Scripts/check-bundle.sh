@@ -22,7 +22,9 @@ HOST="$APP/Contents/MacOS/mtats"
 
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
 ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
-otool -L "$HOST" | grep -q "@rpath/libMTatsPluginKit.dylib" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
+# Read first: `grep -q` leaving early would end otool, which prints one list for each architecture, under pipefail.
+HOST_LIBS=$(otool -L "$HOST")
+grep -q "@rpath/libMTatsPluginKit.dylib" <<<"$HOST_LIBS" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
 source Scripts/lib-binary.sh
 # Assigned first: a `for` list swallows the failure of a command substitution.
 HOST_ARCHS=$(archs "$HOST")
@@ -40,6 +42,26 @@ done
 STAMPS=(); if (( RELEASE )); then STAMPS=(--release); fi
 Scripts/check-min-macos.sh ${STAMPS[@]+"${STAMPS[@]}"} "${OURS[@]}" \
   || fail "a binary is not built as Scripts/min-macos.txt, Scripts/linker-version.txt and ADR-0003 state"
+# Every Mach-O file in the bundle, Sparkle's parts too: both architectures, and none needs a later macOS
+# than Scripts/min-macos.txt. Sparkle's name an older one.
+MIN_MACOS=$(Scripts/min-macos.sh)
+MACHOS=0
+while IFS= read -r -d '' f; do
+  found=$(lipo -archs "$f" 2>/dev/null) || continue
+  MACHOS=$((MACHOS + 1))
+  [[ "$found" == "x86_64 arm64" || "$found" == "arm64 x86_64" ]] || fail "$f is built for $found, not arm64 and x86_64"
+  for arch in $found; do
+    # LC_BUILD_VERSION says minos; the older LC_VERSION_MIN_MACOSX, which Intel slices may carry, says version.
+    minos=$(vtool -arch "$arch" -show-build "$f" | awk '$1 == "cmd" { old = $2 == "LC_VERSION_MIN_MACOSX" }
+      $1 == "minos" || (old && $1 == "version") { print $2 }')
+    [[ -n "$minos" ]] || fail "$f has no minimum macOS ($arch)"
+    awk -v a="$minos" -v b="$MIN_MACOS" 'BEGIN { split(a, x, "."); split(b, y, ".")
+      exit !(x[1] + 0 < y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 <= y[2] + 0)) }' \
+      || fail "$f needs macOS $minos ($arch), later than $MIN_MACOS"
+  done
+done < <(find "$APP" -type f -print0)
+# Our nine, and with Sparkle its library, Autoupdate and Updater.
+(( MACHOS >= (SPARKLE ? 12 : 9) )) || fail "found only $MACHOS Mach-O files in the bundle"
 # No load path into a build or toolchain folder, in any of the nine.
 for bin in "${OURS[@]}"; do
   for arch in $(archs "$bin"); do
@@ -67,7 +89,7 @@ fi
 if (( SPARKLE )); then
   [[ -d "$APP/Contents/Frameworks/Sparkle.framework" ]] || fail "Sparkle.framework missing"
   check_updater_version "$APP/Contents/Frameworks/Sparkle.framework"
-  otool -L "$HOST" | grep -q "@rpath/Sparkle.framework/Versions/B/Sparkle" || fail "Host does not link Sparkle"
+  grep -q "@rpath/Sparkle.framework/Versions/B/Sparkle" <<<"$HOST_LIBS" || fail "Host does not link Sparkle"
 fi
 if (( SIGNED )); then
   codesign --verify --deep --strict "$APP" || fail "codesign --verify --deep --strict failed"
