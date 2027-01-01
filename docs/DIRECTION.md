@@ -24,6 +24,8 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - General ends in a plain row, the version and Quit, not a box of its own.
 
 ## Agents and names
+- Agents other people use show too, as running: aider, amp, Copilot, Crush, Cursor's agent, Gemini, goose, opencode, Qwen, and any name the person writes in `~/.config/mtats/agents`, one a line. Only listed names, never a guess from what a process looks like (an editor or a pager must not show). No reporting and no fetched list.
+- A stopped Codex session is not kept: Codex documents no file that says it waits.
 - mAgents is installed by default, with its own Settings page.
 - The extras of mAgents are free for the first month, then paid; when the month ends unpaid, only the extras stop. A developer option ends the trial after one minute. **(wanted, not released)**
 - Better agent names are one of the paid extras. **(wanted, not released)**

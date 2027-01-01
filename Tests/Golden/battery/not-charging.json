@@ -1,0 +1,33 @@
+{
+  "input": {
+    "percent": 80,
+    "charging": false,
+    "charged": false,
+    "on_adapter": true,
+    "minutes": null,
+    "health": "Fair",
+    "cycles": null,
+    "adapter_watts": 30
+  },
+  "menu_bar": [
+    "80%"
+  ],
+  "dropdown": [
+    [
+      "Charge",
+      "80%"
+    ],
+    [
+      "State",
+      "Not charging"
+    ],
+    [
+      "Health",
+      "Fair"
+    ],
+    [
+      "Power adapter",
+      "30 W"
+    ]
+  ]
+}

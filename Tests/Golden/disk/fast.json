@@ -1,0 +1,36 @@
+{
+  "input": {
+    "volumes": [
+      {
+        "name": "Data",
+        "free": 8200000000,
+        "total": 64000000000
+      }
+    ],
+    "rates": {
+      "read": 2300000000,
+      "written": 0
+    }
+  },
+  "menu_bar": [
+    "8.2 GB"
+  ],
+  "dropdown": [
+    [
+      "Data",
+      "8.2 GB free"
+    ],
+    [
+      "",
+      "55.8 GB used of 64.0 GB"
+    ],
+    [
+      "Read",
+      "2.3 GB/s"
+    ],
+    [
+      "Write",
+      "0 KB/s"
+    ]
+  ]
+}
