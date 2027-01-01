@@ -209,11 +209,12 @@ const saysOf = (a: Session, now: number) => {
 // May this tab be closed? Red: something in it would stop. Yellow: nothing would stop, but something is still open and
 // easy to lose sight of. Green: neither, and only a note written after the last reply can say so. Any doubt is not green.
 export type Verdict = { text: string; why: string; color?: string }
-export const canClose = (doing: string, helpers: number, tasks: number, note: Note | null): Verdict => {
+export const canClose = (doing: string, helpers: number, tasks: number, note: Note | null, held = 0): Verdict => {
   const keep = (why: string) => ({ text: 'Keep open', why, color: 'error' })
   if (doing === 'waiting') return keep('waiting for your answer')
   if (helpers > 0) return keep(`${helpers} helper${helpers === 1 ? '' : 's'} at work`)
   if (doing === 'busy') return keep('in a turn')
+  if (held > 0) return keep(`${held} finished helper${held === 1 ? ' has a job' : 's have jobs'} running`)
   if (tasks > 0) return keep(`${tasks} background task${tasks === 1 ? '' : 's'} running`)
   if (note?.state === 'watching') return keep('timer, ' + note.words)
   if (note?.state === 'waiting') return keep('waiting for ' + note.words)
@@ -528,9 +529,10 @@ export const register: Register = on => {
         } catch {}
       }
       const helpers: Helper[] = agentsNow
-        // One that ended its turn can still read as waiting, for as long as something of its own holds it.
+        // One that ended its turn still reads as waiting for as long as something of its own holds it.
         .filter((a: AgentInfo) => ['pending', 'running', 'waiting'].includes(a.status)
-          && !['completed', 'failed', 'killed', 'paused'].includes(a.taskStatus))
+          && !['failed', 'killed', 'paused'].includes(a.taskStatus)
+          && (a.taskStatus !== 'completed' || a.status === 'waiting'))
         .map((a: AgentInfo) => ({
           id: a.id,
           name: (a.description || a.name || a.type).replace(/\s+/g, ' '),
@@ -538,7 +540,9 @@ export const register: Register = on => {
           model: modelName(a.model),
           startTime: a.startTime,
           tokens: 0, // printed nowhere
+          held: a.taskStatus === 'completed',
         }))
+        .sort((a, b) => Number(a.held) - Number(b.held))
       const now = await $.clock.now()
       // Its context size is printed nowhere and changes all the time: kept, it would redraw the lines for nothing.
       const sessions: Session[] | null = Array.isArray(file?.agents) ? file.agents.map(({ tokens, ...a }: Session) => a) : null
@@ -550,7 +554,7 @@ export const register: Register = on => {
         id,
         top: firstLine(status),
         helpers,
-        tasks: Math.max(0, tasks - helpers.length),
+        tasks: Math.max(0, tasks - helpers.filter(a => !a.held).length),
         sessions,
         unrun: Number(file?.unrun) || 0,
         points: counted.sessions,
@@ -646,11 +650,10 @@ export const register: Register = on => {
     return general
   })
 
-  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
-    const { helpers } = await read($, snap)
-    if (!helpers.slice(0, MAX_HELPERS).some(a => a.id === e.props.id)) return next(e)
-    return next({ ...e, props: { ...e.props, isHidden: true } })
-  })
+  // Every row of Claude Code's own, whatever its state: our list says what runs. With all of them hidden its
+  // `main` row, which no mod is asked about, is not drawn either. Elsewhere there is no list of ours.
+  on('ui.render', { component: 'AgentRow' }, ($, e, next) =>
+    next(e.surface === 'terminal' ? { ...e, props: { ...e.props, isHidden: true } } : e))
 
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     tasks = [...e.props.hint.matchAll(/(\d+) (?:background tasks?|shells?|monitors?)\b/g)].reduce((n, m) => n + Number(m[1]), 0)
@@ -707,8 +710,9 @@ export const register: Register = on => {
       const n = l.shown[id] ?? 0
       return n > 0 ? `\u25cf ${tokensText(n)} tok` : '\u25cf'
     }
-    const helperMoves = (a: Helper) => isMoving(l.helpers[a.id], l.now)
+    const helperMoves = (a: Helper) => !a.held && isMoving(l.helpers[a.id], l.now)
     const helperWord = (a: Helper) => {
+      if (a.held) return 'finished, job still runs'
       const moved = l.helpers[a.id]?.moved
       return helperMoves(a) ? 'working' : moved ? `no tokens ${ago(drawnAt - moved)}` : 'no tokens'
     }
@@ -767,7 +771,8 @@ export const register: Register = on => {
     const own = s.sessions?.find(a => a.id === s.id)
     // Until this load of the mod has seen the session change, the list says what it does.
     const now = (await read($, doing)) || (own && groupOf(own) < 2 ? (groupOf(own) ? 'busy' : 'waiting') : 'idle')
-    const close = canClose(now, s.helpers.length, Math.max(0, tasks - s.helpers.length), s.note)
+    const atWork = s.helpers.filter(a => !a.held).length
+    const close = canClose(now, atWork, Math.max(0, tasks - atWork), s.note, s.helpers.length - atWork)
     const sign = `● ${close.text}`
     const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, 40)}` : '')
     const first = waiting[0]
