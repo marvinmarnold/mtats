@@ -19,12 +19,12 @@ const m = output.moth;
         <>
           <p>{m.asked.join('\n')}</p>
           <p class="c before">{m.before.join('\n')}</p>
+          <input class="visually-hidden answer-box" type="checkbox" id="answer" aria-label="Answer" />
           <div class="w">
             <p class="ask">{m.waiting.join(' ')}</p>
-            <input class="visually-hidden answer-box" type="checkbox" id="answer" />
             <label class="answer" for="answer">Answer</label>
           </div>
-          <p class="after">{m.after.join('\n')}</p>
+          <div aria-live="polite"><p class="after">{m.after.join('\n')}</p></div>
         </>
       ) : (
         <p>{output[name].join('\n')}</p>

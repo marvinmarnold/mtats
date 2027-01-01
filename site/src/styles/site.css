@@ -204,7 +204,7 @@ table + .shots-note { margin-block-start: var(--s-8); }
   td { border: 0; padding-block-start: 0; }
   th { padding-block-end: var(--s-1); }
 }
-@media (max-width: 56rem) {
+@media (max-width: 64rem) {
   .intro { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -279,7 +279,8 @@ details:not([open]) > summary .chev { rotate: -90deg; }
 .stage:has(#tab-tide:checked) .tab[data-s="tide"], .stage:has(#tab-moth:checked) .tab[data-s="moth"], .stage:has(#tab-fern:checked) .tab[data-s="fern"], .stage:has(#tab-kite:checked) .tab[data-s="kite"] { background: var(--text); color: var(--bg); }
 .stage:has(#tab-moth:checked) .row[data-s="moth"], .stage:has(#tab-fern:checked) .row[data-s="fern"], .stage:has(#tab-kite:checked) .row[data-s="kite"], .stage:has(#tab-tide:checked) .row[data-s="tide"] { background: rgb(10 132 255 / .3); }
 .stage:has(#tab-tide:focus-visible) .tab[data-s="tide"], .stage:has(#tab-moth:focus-visible) .tab[data-s="moth"], .stage:has(#tab-fern:focus-visible) .tab[data-s="fern"], .stage:has(#tab-kite:focus-visible) .tab[data-s="kite"] { outline: 3px solid var(--logo-red); outline-offset: -5px; }
-.stage:has(#answer:focus-visible) .answer { outline: 3px solid var(--logo-red); outline-offset: 2px; }
+.stage[data-state="calm"] .answer-box { display: none; }
+.stage:has(#answer:focus-visible) :is(.answer, .after) { outline: 3px solid var(--logo-red); outline-offset: 2px; }
 
 /* What shows only while somebody waits (.w), and only while nobody does (.c). */
 .stage .w { display: none; }

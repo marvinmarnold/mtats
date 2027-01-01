@@ -9,6 +9,7 @@
     { "id": "plugins", "description": "Third-party plugins, loaded from a folder after mtats has asked you and running with the app's privileges", "release": "0.1.0" },
     { "id": "compact", "description": "A compact layout, with all readings in one menu bar item", "release": "0.1.1" },
     { "id": "fewer-wakeups", "description": "All widgets update together; at the same speed mtats wakes the Mac about a third as often as 0.1.5 did, or less (figures and conditions in docs/budgets.md)", "release": "0.2.0" },
+    { "id": "half-the-cost", "description": "With its panel closed, mtats takes about half the processor time and half the memory it took before (figures and conditions in docs/budgets.md)", "release": "0.4.2" },
     { "id": "free-open-source", "description": "The app is free and open source under the MIT licence", "release": "0.1.0" },
     { "id": "agents", "description": "Lists the coding agents running on this Mac, with what each waits for", "release": "0.4.0" },
     { "id": "agents-open", "description": "A click on an agent in the panel brings its terminal tab to the front", "release": "0.4.0" },

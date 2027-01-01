@@ -150,12 +150,12 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
       </section>
       <section id="light" aria-labelledby="light-h">
         <h2 id="light-h">Light on your Mac</h2>
-        <p>Since 0.2.0 all widgets update together instead of each on its own timer. At the same speed, mtats wakes the Mac about a third as often as 0.1.5 did, or less:</p>
+        <p>With its panel closed, mtats takes about half the processor time and half the memory it took before.</p>
         <ul>
-          <li>Updating every second: 2.38 wakeups a second (0.1.5: 9.17).</li>
-          <li>Updating every 2 seconds: 1.36 wakeups a second (0.1.5: 4.37).</li>
+          <li>4.4 ms of processor time a second (before: 10.3 ms).</li>
+          <li>9.6 MB of memory (before: 19.4 MB of memory).</li>
         </ul>
-        <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS {measuredOn}: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
+        <p class="meta">0.4.2-rc.3 against 0.4.2-rc.1, before the change, side by side on a virtual Mac with macOS {measuredOn} and eight cores: panels closed, median of three 60-second runs each, with the command that lists the agents. An open panel takes more. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
       </section>
       <section id="privacy" aria-labelledby="privacy-h">
         <h2 id="privacy-h">What it reads, and what leaves your Mac</h2>
