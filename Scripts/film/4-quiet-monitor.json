@@ -7,10 +7,7 @@
   "cpu",
   "agents"
  ],
- "sections": [
-  "agents",
-  "cpu"
- ],
+ "sections": ["cpu", "checkup"],
  "omit": [
   "Thermal state",
   "Apps",

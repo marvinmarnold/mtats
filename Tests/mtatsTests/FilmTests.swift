@@ -7,9 +7,11 @@ import SwiftUI
 import XCTest
 @testable import AgentsCore
 @testable import AgentsWidget
+@testable import CheckupCore
 @testable import CPUCore
 @testable import GPUCore
 @testable import NetworkCore
+@testable import ProcessCore
 @testable import RAMCore
 @testable import mtats
 
@@ -42,9 +44,23 @@ private struct Board: Decodable {
         var name, folder, state: String
         var waitingFor: String?
         var minutes: Double?
+        /// How long it has waited for an answer, in minutes.
+        var waited: Double?
         var subtasks: Int?
     }
     struct App: Decodable { var name: String; var cpu: Double }
+    /// One process of the sample Mac, as Checkup would read it from the system.
+    struct Process: Decodable {
+        var path: String
+        /// How long it has run, and held the Mac awake if it does.
+        var minutes: Double
+        var awake, network: Bool?
+        var folder: String?
+        var port: UInt16?
+        var memoryMB, writtenGB: Double?
+    }
+    /// One line of the day file the score is counted from: its session's name, its project and its token counts.
+    struct Turn: Codable { var s, p: String; var o, r, w: Double }
     /// Where the pointer arrives at the step's time, and how long it takes to get there.
     struct Cursor: Decodable { var item: String?; var panel, tab, frame: [Double]?; var hidden: Bool?; var move: Double? }
     struct Step: Decodable {
@@ -57,10 +73,15 @@ private struct Board: Decodable {
         /// The section the panel shows, "" when it is closed.
         var panel: String?
         var showsTab: Bool?
+        /// What the terminal tab reads from here on, in place of the board's lines.
+        var tabLines: [String]?
         /// The session whose row is chosen.
         var chosen: String?
         var apps: [App]?
         var cursor: Cursor?
+        var processes: [Process]?
+        /// Turns that finish at this step, on top of the day's turns so far.
+        var turns: [Turn]?
 
         /// This step on top of the state before it.
         func over(_ old: Step) -> Step {
@@ -68,9 +89,35 @@ private struct Board: Decodable {
             s.at = at; s.cursor = cursor
             s.caption = caption ?? s.caption; s.cpu = cpu ?? s.cpu; s.ram = ram ?? s.ram; s.gpu = gpu ?? s.gpu
             s.down = down ?? s.down; s.up = up ?? s.up; s.look = look ?? s.look; s.sessions = sessions ?? s.sessions
-            s.panel = panel ?? s.panel; s.showsTab = showsTab ?? s.showsTab; s.chosen = chosen ?? s.chosen; s.apps = apps ?? s.apps
+            s.panel = panel ?? s.panel; s.showsTab = showsTab ?? s.showsTab; s.tabLines = tabLines ?? s.tabLines; s.chosen = chosen ?? s.chosen; s.apps = apps ?? s.apps
+            s.processes = processes ?? s.processes; s.turns = turns.map { (s.turns ?? []) + $0 } ?? s.turns
             return s
         }
+    }
+}
+
+/// The processes a board names, as the system calls would give them.
+private struct SampleMac: CheckupSource {
+    static let user: UInt32 = 501
+    var processes: [Board.Process]
+    var now: Date
+
+    private func process(_ pid: Int32) -> Board.Process { processes[Int(pid) - 1] }
+    private func born(_ p: Board.Process) -> Date { now.addingTimeInterval(-p.minutes * 60) }
+    func table() -> [ProcessRecord] {
+        processes.enumerated().map { i, p in
+            ProcessRecord(pid: Int32(i + 1), ppid: 1, start: Int64(born(p).timeIntervalSince1970 * 1e6), uid: Self.user,
+                          name: String(p.path.split(separator: "/").last ?? ""))
+        }
+    }
+    func path(_ pid: Int32) -> String { process(pid).path }
+    func workingDirectory(_ pid: Int32) -> String? { process(pid).folder.map { "/sample/" + $0 } }
+    func usage(_ pid: Int32) -> Usage? {
+        Usage(footprint: UInt64((process(pid).memoryMB ?? 0) * 1048576), written: UInt64((process(pid).writtenGB ?? 0) * 1e9))
+    }
+    func listeners(_ pid: Int32) -> [Listener] { process(pid).port.map { [Listener($0, isLocal: process(pid).network != true)] } ?? [] }
+    func holds() -> [Hold] {
+        processes.enumerated().filter { $0.element.awake == true }.map { Hold(pid: Int32($0.offset + 1), since: born($0.element)) }
     }
 }
 
@@ -126,8 +173,10 @@ final class FilmTests: XCTestCase {
     func test_drawTheFilm() throws {
         let all = try boards()
         let apps = Set(all.flatMap { $0.board.steps.compactMap(\.apps).joined().map(\.name) })
-        XCTAssertEqual(apps.subtracting(SitePicturesTests.nameable), [], "may not be named")
-        guard apps.isSubset(of: SitePicturesTests.nameable) else { return }
+        let bundles = Set(all.flatMap { $0.board.steps.compactMap(\.processes).joined() }.filter { $0.path.contains(".app/") }
+            .map { BusyApps.appName(path: $0.path, process: "") })
+        XCTAssertEqual(apps.union(bundles).subtracting(SitePicturesTests.nameable), [], "may not be named")
+        guard apps.union(bundles).isSubset(of: SitePicturesTests.nameable) else { return }
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["MTATS_FILM"], !path.isEmpty else { return }
         folder = URL(fileURLWithPath: path)
@@ -170,7 +219,27 @@ final class FilmTests: XCTestCase {
             entry.started = now.timeIntervalSince1970 - (s.minutes ?? 5) * 60
             return entry
         }
-        return AgentsWidget.reading(AgentSummary(agents: AgentList.sorted(entries), busiest: nil), weekly: .notSetUp, now: now)
+        let waiting = Dictionary(uniqueKeysWithValues: (step.sessions ?? []).filter { $0.state == "needsYou" }.map { s in
+            (id(s.name), s.waited.map { now.timeIntervalSince1970 - $0 * 60 })
+        })
+        let names = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.name) })
+        let board = step.turns.map { turns -> ScoreBoard in
+            var tally = ScoreTally()
+            for var turn in turns {
+                turn.s = id(turn.s)
+                tally.add(try! JSONEncoder().encode(turn))
+            }
+            return ScoreBoard(today: tally, older: [:], read: true, names: names, now: now, calendar: TokenScore.days)
+        }
+        return AgentsWidget.reading(AgentSummary(agents: AgentList.sorted(entries), busiest: nil), weekly: .notSetUp, score: board?.today.all.score,
+                                    board: board, waiting: waiting, now: now)
+    }
+
+    /// Checkup's own scan and rows, over a Mac as the board describes it.
+    private func checkup(_ step: Board.Step, now: Date) -> [Row] {
+        var names: [String: String] = [:]
+        let scan = Checkup.scan(SampleMac(processes: step.processes ?? [], now: now), names: &names, user: SampleMac.user, now: now)
+        return Checkup.rows(from: nil, to: scan, home: "/sample")
     }
 
     /// The loads up to and including state `index`: the board's history, then one for each second of the clip so far.
@@ -272,6 +341,7 @@ final class FilmTests: XCTestCase {
             case "cpu": (CPUWidget().displayName, CPUWidget().icon, kept(cpuRows(step), board), Severity(fraction: (step.cpu ?? 0) / 100))
             case "network": (NetworkWidget().displayName, NetworkWidget().icon, [], .normal)
             case "gpu": (GPUWidget().displayName, GPUWidget().icon, [], .normal)
+            case "checkup": (CheckupWidget().displayName, CheckupWidget().icon, kept(checkup(step, now: now), board), .normal)
             default: (RAMWidget().displayName, RAMWidget().icon, [], Severity(fraction: (step.ram ?? 0) / 100))
             }
             return PanelSection(title: title, icon: icon, rows: rows, graph: id == "cpu" ? graph : [], id: id, severity: severity)
@@ -351,14 +421,15 @@ final class FilmTests: XCTestCase {
             fill(CGRect(x: 0, y: 0, width: CGFloat(layout.width), height: layout.barHeight), NSColor(white: 0.17, alpha: 1))
             for (index, id) in items.enumerated() {
                 let rect = itemRect(index, scene, layout), label = scene.labels[index]
-                if step.panel == id { fill(rect.insetBy(dx: -3 * s, dy: 2 * s), NSColor(white: 1, alpha: 0.18), radius: 5 * s) }
+                // Checkup has no item: it opens with CPU's.
+                if (step.panel == "checkup" ? "cpu" : step.panel) == id { fill(rect.insetBy(dx: -3 * s, dy: 2 * s), NSColor(white: 1, alpha: 0.18), radius: 5 * s) }
                 context.saveGState()
                 context.scaleBy(x: s, y: s)
                 label.draw(at: CGPoint(x: rect.minX / s + (rect.width / s - label.size.width) / 2, y: (24 - label.size.height) / 2), scale: s)
                 context.restoreGState()
             }
             let showsTab = step.showsTab == true
-            if showsTab, let tab = board.tab { draw(tab, layout) }
+            if showsTab, var tab = board.tab { tab.lines = step.tabLines ?? tab.lines; draw(tab, layout) }
             else if let panel = scene.panel {
                 let rect = CGRect(origin: layout.panelOrigin, size: CGSize(width: panel.width, height: panel.height))
                 place(panel, rect)

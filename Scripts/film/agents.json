@@ -15,7 +15,8 @@
      "folder": "docs",
      "state": "needsYou",
      "minutes": 18,
-     "waitingFor": "input needed"
+     "waitingFor": "input needed",
+     "waited": 2
     },
     {
      "name": "fern",

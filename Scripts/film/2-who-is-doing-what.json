@@ -1,6 +1,5 @@
 {
  "kind": "clip",
- "later": true,
  "seconds": 7,
  "items": [
   "ram",
@@ -8,11 +7,7 @@
   "cpu",
   "agents"
  ],
- "sections": [
-  "agents",
-  "cpu",
-  "network"
- ],
+ "sections": ["agents"],
  "omit": [
   "Weekly limit"
  ],
@@ -185,7 +180,8 @@
      "folder": "docs",
      "state": "needsYou",
      "minutes": 18,
-     "waitingFor": "input needed"
+     "waitingFor": "input needed",
+     "waited": 1
     },
     {
      "name": "fern",

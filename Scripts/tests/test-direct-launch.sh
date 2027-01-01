@@ -36,6 +36,7 @@ Scripts/tests/test-probe.sh|for w in Agents Battery CPU Checkup Disk GPU Network
 Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Plugins/More.bundle/@More'
 Scripts/check-panel-memory.sh|for _ in $(seq 20); do PID=$(pgrep -f "$COPY/@mtats" | head -1) && break; sleep 0.3; done
 Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
+Scripts/film/5-checkup.json|"path": "/Applications/Xcode.app/@Xcode",
 LIST
 }
 named() ( # <repo>: "<file>|<line>" for every line that names the folder
