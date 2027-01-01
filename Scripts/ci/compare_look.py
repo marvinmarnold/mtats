@@ -5,7 +5,7 @@
   compare_look.py compare <base dir> <head dir> [<base's expected file> <head's expected file>]
   compare_look.py items <windows.json>                  name, x, y, w, h of each menu bar item, left to right
   compare_look.py ready panel|settings <ax.json> <ax.json before it>   fails unless open, filled and unchanged
-  compare_look.py checked <ax.json> <label>             the checkbox's state, or "none"
+  compare_look.py checked <ax.json> <label>             the state of the first checkbox or segment named so, or "none"
 
 A step is one file in <dir>/steps: <id>.json (what `menubar items` printed), <id>.note (plain facts) or <id>.fail
 (no result). The id's prefix says what is read from the json: panel or settings. Accessibility gives a status item
@@ -31,7 +31,7 @@ KEEP = re.compile(r"^Core \d+$")  # a bar's name, not a reading
 WORDS = ("Thermal state", "Memory pressure")  # the value after these follows from a reading
 VERSION = re.compile(r"^Version \S+ \(\d+\)$")
 # Fixed steps that both sides must have, whatever the items are.
-REQUIRED = ["items", "settings", "disk-on", "battery-on", "graph-on", "compact-on", "panel-compact", "compact-off",
+REQUIRED = ["items", "settings", "settings-agents", "settings-general", "disk-on", "battery-on", "graph-on", "compact-on", "panel-compact", "compact-off",
             "items-before-restart", "settings-before-restart", "quit-first", "items-after-restart",
             "settings-after-restart", "quit"]
 SURVIVE = [("settings-before-restart", "settings-after-restart"), ("items-before-restart", "items-after-restart")]
@@ -53,7 +53,7 @@ def window(ax, kind):
         content = p.get("content", {})
         seen = texts(content)
         panel = all(t in seen for t in FOOTER)
-        if (kind == "panel" and panel) or (kind == "settings" and not panel and "Launch at login" in seen):
+        if (kind == "panel" and panel) or (kind == "settings" and not panel and "mtats Settings" in seen):
             return content
     return None
 
@@ -90,9 +90,12 @@ def lines(node, settings=False, depth=0):
 
 
 def readings(found):
-    """App names and their rows become one line; a word that follows from a reading is masked."""
-    out, apps, word = [], False, False
+    """App names and their rows become one line, and so does what Checkup found; a word that follows from a reading is masked."""
+    out, apps, word, checkup = [], False, False, False
     for line in found:
+        checkup = checkup and not line.endswith("d=" + FOOTER[0])
+        if checkup:
+            continue
         if apps:
             if APP_NOTE not in line:
                 continue
@@ -103,6 +106,9 @@ def readings(found):
         if any(h in line for h in APP_HEADINGS):
             out.append("<app rows>")
             apps = True
+        if line.endswith(" d=Checkup"):  # always the last section
+            out.append("<what it found>")
+            checkup = True
         word = word or any(line.endswith("v=" + w) for w in WORDS)
     return out
 
@@ -197,7 +203,7 @@ def main(argv):
     elif len(argv) == 3 and argv[0] == "checked":
         content = window(json.load(open(argv[1])), "settings") or {}
         print(next((n.get("state", "none") for n in walk(content)
-                    if n.get("role") == "AXCheckBox" and argv[2] in (n.get("title"), n.get("description"))), "none"))
+                    if n.get("role") in ("AXCheckBox", "AXRadioButton") and argv[2] in (n.get("title"), n.get("description"))), "none"))
     else:
         sys.exit(__doc__)
 
