@@ -54,7 +54,7 @@ final class SelfRestartTests: XCTestCase {
         func answer(after asks: Int) -> Bool? {
             let heard = expectation(description: "answered")
             var (left, result) = (asks, Bool?.none)
-            SelfRestart.await({ left -= 1; return left < 0 }, tries: 3, pause: 0) { result = $0; heard.fulfill() }
+            SelfRestart.poll({ left -= 1; return left < 0 }, tries: 3, pause: 0) { result = $0; heard.fulfill() }
             wait(for: [heard], timeout: 1)
             return result
         }

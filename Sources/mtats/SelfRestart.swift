@@ -33,9 +33,9 @@ final class SelfRestart {
     }
 
     /// Asks `finished` twice a second, 10 s long. `done` hears whether it came true.
-    static func await(_ finished: @escaping () -> Bool, tries: Int = 20, pause: TimeInterval = 0.5, done: @escaping (Bool) -> Void) {
+    static func poll(_ finished: @escaping () -> Bool, tries: Int = 20, pause: TimeInterval = 0.5, done: @escaping (Bool) -> Void) {
         if finished() || tries == 0 { return done(finished()) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + pause) { Self.await(finished, tries: tries - 1, pause: pause, done: done) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause) { Self.poll(finished, tries: tries - 1, pause: pause, done: done) }
     }
 
     /// Starts the new copy. The process ends once that has finished launching, or else ends it and calls `failed`.
@@ -47,7 +47,7 @@ final class SelfRestart {
         (configuration.createsNewApplicationInstance, configuration.activates, configuration.arguments) = (true, false, Array(CommandLine.arguments.dropFirst()))
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, _ in
             DispatchQueue.main.async {
-                Self.await({ app?.isFinishedLaunching == true && app?.isTerminated == false }, tries: app == nil ? 0 : 20) { launched in
+                Self.poll({ app?.isFinishedLaunching == true && app?.isTerminated == false }, tries: app == nil ? 0 : 20) { launched in
                     if launched { exit(0) }
                     app?.forceTerminate()
                     try? FileManager.default.removeItem(at: file)

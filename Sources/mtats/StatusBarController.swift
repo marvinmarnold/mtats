@@ -76,7 +76,7 @@ public final class StatusBarController {
     private func restart() {
         guard !isLeaving else { return }
         leaveMenuBar { [self] in
-            SelfRestart.startAnew(handing: store.samples) { (isLeaving, asked) = (false, []); layOut() }
+            SelfRestart.startAnew(handing: store.samples) { [self] in (isLeaving, asked) = (false, []); layOut() }
         }
     }
 
