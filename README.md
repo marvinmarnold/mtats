@@ -20,6 +20,8 @@ mtats lives in the menu bar and has no Dock icon. It checks for updates once a d
 
 mtats has no telemetry, no crash reporting and no accounts; what it sends, and to whom, is listed at https://mtats.app/#privacy. Like most websites, mtats.app's host keeps request logs (including IP address, time, path, and app or browser version) for 30 days; we keep only weekly totals.
 
+The mtats add-on for your coding agent's terminal makes no network request and saves no prompt or answer. It keeps token counts, with session ids and project folder names, on your Mac. What it reads, writes and deletes: [`mods/mtats/README.md`](mods/mtats/README.md).
+
 ## Build from source
 
 You need Xcode 27.1 or later. Build, run the tests, package the app as a debug build, then start it:

@@ -5,7 +5,7 @@ import PackageDescription
 let kit: Target.Dependency = .product(name: "MTatsPluginKit", package: "MTatsPluginKit")
 /// Each built-in widget is a library with its tests and a bundle on top; `needs` is what the library uses besides the kit.
 let widgets: [(name: String, needs: [Target.Dependency])] = [
-    ("CPU", ["ProcessCore"]), ("RAM", ["ProcessCore"]), ("Network", []), ("GPU", []), ("Disk", []), ("Battery", []),
+    ("CPU", ["ProcessCore"]), ("RAM", ["ProcessCore"]), ("Network", []), ("GPU", []), ("Disk", []), ("Battery", []), ("Checkup", ["ProcessCore"]),
 ]
 let package = Package(
     name: "mtats",

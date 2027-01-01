@@ -10,6 +10,10 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.isEnabled(widgetID: "cpu"))
     }
 
+    func test_checkupIsOnByDefault() {
+        XCTAssertTrue(SettingsStore(defaults: temporaryDefaults()).isEnabled(widgetID: "checkup"))
+    }
+
     func test_diskAndBatteryAreOffUntilSwitchedOn() {
         let store = SettingsStore(defaults: temporaryDefaults())
         XCTAssertFalse(store.isEnabled(widgetID: "disk"))

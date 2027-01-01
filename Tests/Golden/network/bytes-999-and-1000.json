@@ -12,8 +12,8 @@
             "tx_bytes": 0
           },
           "after": {
-            "rx_bytes": 1023,
-            "tx_bytes": 1024
+            "rx_bytes": 999,
+            "tx_bytes": 1000
           }
         }
       ],
@@ -24,13 +24,13 @@
     }
   },
   "menu_bar": [
-    "1023.0 B/s  ",
+    "999.0 B/s  ",
     "  1.0 KB/s "
   ],
   "dropdown": [
     [
       "Download",
-      "1023.0 B/s  "
+      "999.0 B/s  "
     ],
     [
       "Upload",

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT
 // The mtats lines under the prompt: the general line in the status line's place, the sessions in the hint
-// line's. It reads Claude Code's own list of helpers and the list the mtats
-// helper writes. It makes no request, and its one process is `open`, on a click, with the link of a session.
+// line's.
+// It makes no network request. It reads what Claude Code tells a mod, Claude Code's files on each session and its
+// list of installed plugins, the process list, its own manifest, ~/.config/mtats/agent.json if there is one, and
+// the files in the mtats agents folder. It runs four programs: /bin/ps to see what a session's commands are doing,
+// /bin/sh to write its two kinds of file there and to remove live counts a day old, /bin/rm to remove day files
+// older than 31 days, and /usr/bin/open on a click, with the link of a session. On a press it also writes the
+// clipboard (Copy card) or puts /rename into an empty prompt box.
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types'
-import { BOARD_DAYS, boardOf, cardOf, cut, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
+import { BOARD_DAYS, boardOf, cardOf, cut, dayName, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
 import { isNewer, newerThanRunning, VERSION } from './version'
@@ -65,6 +70,10 @@ let isScoreOpen = false
 let older: { today: string; days: Record<string, Tally>; hasFile: boolean; hasOlder: boolean } | null = null
 // An older file larger than this is left out.
 const OLDER_MAX = 4 * 1024 * 1024
+// A day file older than this is removed, here and by the app (DailySummary.swift).
+export const KEPT_DAYS = 31
+// The day the old files were last looked for.
+let cleaned = ''
 let stopRoll: (() => void) | undefined
 // The turn this session is in: its helpers' requests are counted with its own.
 let mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
@@ -370,6 +379,21 @@ async function readOlder($: EngineInterface, today: string) {
   older = { today, days, hasFile, hasOlder }
 }
 
+// Once a day at most. Only an ordinary file named exactly as a day file, judged by the date in its name.
+async function clean($: EngineInterface, today: string) {
+  if (!house || today === cleaned) return
+  cleaned = today
+  try {
+    const folder = agentsFolder()
+    const oldest = daysBefore(today, KEPT_DAYS)
+    const gone = (await $.fs.list(folder)).filter(f => {
+      const day = /^usage-(\d{4}-\d\d-\d\d)\.jsonl$/.exec(f.name)?.[1]
+      return !!day && day < oldest && f.kind === 'file' && !f.isLink
+    })
+    if (gone.length) await $.process.run(['/bin/rm', '-f', '--', ...gone.map(f => `${folder}/${f.name}`)])
+  } catch {} // no folder, or it cannot be looked at: tomorrow will do
+}
+
 async function showBoard($: EngineInterface) {
   const today = counted.day
   if (!isScoreOpen || !today) return
@@ -572,7 +596,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const u = e.usage
-    if (u) {
+    // The score and the daily summary count every line, so another maker's model adds none.
+    if (u && /claude/i.test(u.model)) {
       try {
         const at = await $.clock.now()
         const d = new Date(at)
@@ -595,6 +620,7 @@ export const register: Register = on => {
     installed = { at: -LOOK_MS }
     counted = { day: '', sig: '', tally: null, total: 0, sessions: {} }
     older = null
+    cleaned = ''
     isScoreOpen = false
     mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
     agents = new Map()
@@ -671,6 +697,7 @@ export const register: Register = on => {
       house ||= (await $.env.get('HOME')) ?? ''
       const folder = agentsFolder()
       await countDay()
+      await clean($, dayName(new Date(await $.clock.now())))
       const id = await $.session.id()
       const read_ = async (name: string): Promise<any> => load($, `${folder}/${name}`, await mark($, `${folder}/${name}`), JSON.parse)
       const file = await read_('agents.cache')
@@ -737,14 +764,13 @@ export const register: Register = on => {
       }
       // A list left open by the load before has no clock yet.
       if (isListOpen) wake()
-      // With the list closed there is no fast clock and no `ps`.
+      // With the list closed there is no fast clock. The counts still need to know who uses the processor, so
+      // `ps` is asked from here, no more often than with the list open.
       else {
-        cpu = {}
-        commands = {}
-        processes = undefined
-        known = new Map()
         lastBeat = now
         await readOthers($)
+        const isAny = listed_.some(a => a.live && a.pid && a.id !== id)
+        if (isAny && (!processes || now - processes.at >= (isLively() ? 5000 : 15_000))) await sample($, now)
       }
       await paint($, now)
       if (isScoreOpen) {
@@ -869,8 +895,10 @@ export const register: Register = on => {
 
     const others = (s.sessions ?? []).filter(a => a.id !== s.id)
     const live = others.filter(a => groupOf(a) < 3)
-    // Working is tokens moving, the session's helpers included, and nothing else.
-    const moves = (a: Session) => groupOf(a) !== 0 && isMoving(l.others[a.id], l.now)
+    const percent = (a: Session) => l.cpu[a.id] ?? 0
+    // The one definition of moving, for counts, rows and words: tokens arrived (its helpers' included), or its
+    // processes used the processor in the last look.
+    const moves = (a: Session) => groupOf(a) !== 0 && (isMoving(l.others[a.id], l.now) || percent(a) >= RUNNING_CPU)
     // Claude Code's own word on the session, or else what the list's group means.
     const statusOf = (a: Session) => l.states[a.id]?.status ?? (groupOf(a) >= 2 ? 'idle' : 'busy')
     const verdictOf = (a: Session): Verdict | null => {
@@ -923,16 +951,15 @@ export const register: Register = on => {
       const moved = l.helpers[a.id]?.moved
       return helperMoves(a) ? 'working' : moved ? `no tokens ${ago(drawnAt - moved)}` : 'no tokens'
     }
-    const percent = (a: Session) => l.cpu[a.id] ?? 0
     const stateOf = (a: Session) => {
       if (moves(a)) return 'working'
       if (groupOf(a) === 0 || groupOf(a) === 3) return saysOf(a, s.now)
-      if (percent(a) >= RUNNING_CPU) return 'running'
       const command = l.commands[a.id]
       const isEnded = /^(idle|shell)$/.test(statusOf(a))
       if (command?.kind === 'waiting') return `waiting: ${command.name}`
       if (command && isEnded) return `${command.name} probably stuck ${ago(command.age * 1000)}`
-      if (isEnded) return groupOf(a) === 2 ? saysOf(a, s.now) : 'at its prompt'
+      // The list's own word may be "running", which would say it moves: only the time of a reply is taken from it.
+      if (isEnded) return news.has(a.id) ? 'new' : a.replied ? saysOf(a, s.now) : a.tool === 'claude' ? 'at its prompt' : 'not moving'
       const beat = l.others[a.id]
       if (!beat) return 'in a turn'
       return beat.moved ? `no tokens ${ago(drawnAt - beat.moved)}` : 'no tokens'
@@ -1008,7 +1035,7 @@ export const register: Register = on => {
     }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
       groupOf(a) === 0 ? { color: 'warning', bold: true } : moves(a) ? glow
-        : stateOf(a).includes('probably stuck') ? { color: 'warning' } : /^(running|waiting:)/.test(stateOf(a)) ? {} : { dim: true }
+        : stateOf(a).includes('probably stuck') ? { color: 'warning' } : stateOf(a).startsWith('waiting:') ? {} : { dim: true }
 
     const otherRow = (a: Session, i: number) => {
       const cells = otherRows[i]!
@@ -1022,7 +1049,7 @@ export const register: Register = on => {
         <Text wrap="truncate">
           <Text color={style.color} bold={style.bold} dimColor={style.dim}>{word}</Text>
           <Text color={glow.color} bold>{tokens}</Text><Text color={closeColor} dimColor={!closeColor}>{verdict}</Text><Text dimColor>{time}{model}</Text>
-          {moves(a) ? name : <Text dimColor={groupOf(a) !== 0 && stateOf(a) !== 'running'}>{name}</Text>}<Text dimColor>{rest.join('')}</Text>
+          {moves(a) ? name : <Text dimColor={groupOf(a) !== 0}>{name}</Text>}<Text dimColor>{rest.join('')}</Text>
         </Text>
       )
       return (
@@ -1070,10 +1097,13 @@ export const register: Register = on => {
           </Box>
         ))}
         {s.helpers.length > MAX_HELPERS && <Text dimColor>{`  and ${s.helpers.length - MAX_HELPERS} more`}</Text>}
+        {/* The button comes first, and both its words are as wide: nothing on the line can move it from under a click. */}
         {others.length > 0 && (
-          <Box gap={2}>
-            <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}{' '.repeat(Math.max(0, covered - summary.length - (tail ? tail.length + 3 : 0)))}</Text>
-            <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
+          <Box key="others-line" gap={2}>
+            <Box key="others-button" flexShrink={0}>
+              <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
+            </Box>
+            <Text wrap="truncate">{summary}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}</Text>
           </Box>
         )}
         {open && listed.slice(0, busy).map(otherRow)}

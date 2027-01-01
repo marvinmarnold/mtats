@@ -125,7 +125,7 @@ public enum AgentList {
 
 /// The names in a folder, each with the open folder to ask about it. Foundation's listings and attributes read far
 /// more than is asked for, extended attributes among it.
-func scan(_ path: String, _ body: (Int32, String) -> Void) {
+public func scan(_ path: String, _ body: (Int32, String) -> Void) {
     guard let dir = opendir(path) else { return }
     defer { closedir(dir) }
     while let entry = readdir(dir) {
@@ -135,7 +135,7 @@ func scan(_ path: String, _ body: (Int32, String) -> Void) {
 }
 
 /// Of a link itself, not of what it points at.
-func status(_ folder: Int32, _ name: String) -> (size: Int, mode: mode_t, modified: Date)? {
+public func status(_ folder: Int32, _ name: String) -> (size: Int, mode: mode_t, modified: Date)? {
     var s = stat()
     guard fstatat(folder, name, &s, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
     return (Int(s.st_size), s.st_mode, Date(timeIntervalSince1970: Double(s.st_mtimespec.tv_sec) + Double(s.st_mtimespec.tv_nsec) / 1e9))

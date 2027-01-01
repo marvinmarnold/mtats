@@ -45,34 +45,62 @@ final class PanelWiringTests: XCTestCase {
         XCTAssertEqual(store.states[0].rows, [Row("r", "1")], "rows were written after the panel closed")
     }
 
-    /// A press while the old popover still fades opens a new one.
-    func test_aSecondOpening_isANewPopover() throws {
+    /// One popover for every opening. Its close is reported at once, so none of it can reach the next opening.
+    func test_everyOpening_isTheSamePopover() throws {
         guard ProcessInfo.processInfo.environment["MTATS_PANEL_CLICKS"] != nil else { return }
-        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "nothing fades with Reduce Motion on")
         _ = NSApplication.shared
         var changes: [Bool] = []
         let panel = Panel(content: { AnyView(Text("panel").padding()) }, onChange: { changes.append($0) })
+        let items = (0..<2).map { _ in NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
+        defer { items.forEach(NSStatusBar.system.removeStatusItem) }
+        items.forEach { $0.button?.title = "x" }
+        wait(0.5)
+        let (a, b) = (try XCTUnwrap(items[0].button), try XCTUnwrap(items[1].button))
+        panel.press(a)
+        let popover = try XCTUnwrap(panel.open)
+        XCTAssertTrue(popover.isShown)
+        wait(0.6)
+        panel.press(a) // the same item closes
+        XCTAssertNil(panel.open)
+        XCTAssertFalse(popover.isShown, "it still fades")
+        XCTAssertNil(popover.contentViewController, "the close was not reported at once")
+        wait(0.26) // just past `PanelPress.samePress`
+        panel.press(a)
+        XCTAssertTrue(panel.open === popover)
+        wait(1)
+        XCTAssertTrue(popover.isShown, "something of the first opening closed the second")
+        XCTAssertNotNil(popover.contentViewController)
+        panel.press(b) // the second item while open moves it
+        XCTAssertTrue(panel.open === popover)
+        wait(1)
+        XCTAssertTrue(popover.isShown)
+        XCTAssertNotNil(popover.contentViewController)
+        panel.close()
+        panel.press(a) // closed and opened with nothing between
+        wait(1)
+        XCTAssertTrue(popover.isShown)
+        panel.close()
+        XCTAssertEqual(changes, [true, false, true, false, true, false, true, false])
+    }
+
+    /// AppKit may ask, for the very press that moved the panel, whether the popover should close.
+    func test_thePressThatOpened_doesNotCloseIt() throws {
+        guard ProcessInfo.processInfo.environment["MTATS_PANEL_CLICKS"] != nil else { return }
+        _ = NSApplication.shared
+        let panel = Panel(content: { AnyView(Text("panel").padding()) }, onChange: { _ in })
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         defer { NSStatusBar.system.removeStatusItem(item) }
         item.button?.title = "x"
         wait(0.5)
         let button = try XCTUnwrap(item.button)
+        let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: try XCTUnwrap(button.window).windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        NSApp.postEvent(down, atStart: true)
+        XCTAssertNotNil(NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(1), inMode: .default, dequeue: true))
         panel.press(button)
-        let first = try XCTUnwrap(panel.open)
-        XCTAssertTrue(first.isShown)
-        wait(0.5)
-        panel.press(button)
-        XCTAssertNil(panel.open)
-        wait(0.26) // just past `PanelPress.samePress`, inside the closing animation
-        // macOS now and then drops a fade (13 ms measured, about 0.53 s as a rule): then nothing was tried.
-        try XCTSkipIf(!first.isShown, "the first popover was already gone at the second press")
-        panel.press(button)
-        let second = try XCTUnwrap(panel.open)
-        XCTAssertFalse(first === second)
-        XCTAssertTrue(second.isShown)
-        wait(1)
+        let popover = try XCTUnwrap(panel.open)
+        XCTAssertFalse(panel.popoverShouldClose(popover))
+        XCTAssertTrue(panel.open === popover)
         panel.close()
-        wait(1)
-        XCTAssertEqual(changes, [true, false, true, false])
     }
 }

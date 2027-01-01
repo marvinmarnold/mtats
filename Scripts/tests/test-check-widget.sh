@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 MIN_MACOS=$(Scripts/min-macos.sh)
+# shellcheck disable=SC2016  # a Swift symbol name, with a literal $
 DESCRIPTOR='_$s14MTatsPluginKit0B5EntryMp'
 
 echo "const int descriptor __asm__(\"$DESCRIPTOR\") = 1;" >"$T/kit.c"

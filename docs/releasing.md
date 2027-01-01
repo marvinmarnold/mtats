@@ -2,6 +2,7 @@
 
 ## Cutting a release
 - Tag-only. Pushing `vX.Y.Z` or `vX.Y.Z-rc.N` runs [`release.yml`](../.github/workflows/release.yml): build, sign, notarise, feed, publish. `Releases/<version>.md` must be on `main` first. Run `Scripts/release-preflight.sh <version>` before tagging.
+- Before tagging, on a Mac: `Scripts/check-panel-memory.sh <packaged mtats.app>` (row 21 of [`budgets.md`](budgets.md)); it shows the panel 6 times.
 - A release candidate first, and one change to release behaviour per candidate. A change to what a tag run does, including an action version bump in `release.yml`, is such a change: it waits for a candidate with no other such change, or takes its own.
 - Never move or delete a `v*` tag. A failed candidate takes the next rc number; a failed stable release takes the next patch number. A run that failed for a cause outside the repo is re-run on the same tag and is not a failed candidate.
 - A stable release is cut from the newest candidate, one that an installed copy took: the stable tag sits on a later commit and differs from that candidate only by notes under `Releases/` (`git diff --quiet <rc> <stable> -- . ':(exclude)Releases'`; the preflight and the tag run both check it with `Scripts/stable-guard.sh`). Anything else that merges after a candidate means a new candidate comes first. At most one stable release a day.
@@ -11,7 +12,7 @@
 
 ## Feeds
 - There is one feed, `/appcast.xml`. A candidate's item carries the `beta` channel tag and a stable item carries none; `Scripts/check-feed.sh` fails the release otherwise.
-- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer is the version in `MTATS_LAST_OLD_BETA_VERSION` (`Scripts/release-env.sh`), and it is never written again. No other candidate is released before that version is in `/beta/appcast.xml`.
+- `/beta/appcast.xml` is the feed of installs from before update channels. Its last writer was 0.1.5-rc.2, and it is never written again: `Scripts/publish.sh` refuses a release that has one. The site goes on serving the published file.
 
 ## Site
 - `site/` is Astro on Firebase Hosting. It deploys from `main` when `site/**` changes, and with every release.

@@ -58,8 +58,9 @@ final class AgentOpener {
             var found = Self.look(for: id)
             let client = found.flatMap(Self.selectInTerm)
             found?.termClient = client
-            DispatchQueue.main.async { [self, found] in
-                if let found { act(found, source: source) }
+            let said = found.map { act($0, source: source) }
+            DispatchQueue.main.async { [self] in
+                if let said { notice = said }
                 else if AgentLink.process(id) != nil { notice = "mtats found no terminal tab for this agent." }
                 gate.finished(at: now)
                 busy = false
@@ -127,8 +128,8 @@ final class AgentOpener {
         Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// What a command wrote, or nil when it failed or took more than 15 s.
-    private static func run(_ path: String, _ arguments: [String]) -> Data? {
+    /// What a command wrote, or nil when it failed or took more than `limit` seconds.
+    private static func run(_ path: String, _ arguments: [String], limit: TimeInterval = 15) -> Data? {
         let process = Process(), pipe = Pipe(), done = DispatchSemaphore(value: 0)
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -137,6 +138,7 @@ final class AgentOpener {
                                environment["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
         environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
         environment["DISABLE_AUTOUPDATER"] = "1"
+        environment["CLAUDE_CODE_SIMPLE"] = "1"
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
@@ -147,15 +149,15 @@ final class AgentOpener {
             output = pipe.fileHandleForReading.readDataToEndOfFile()
             done.signal()
         }
-        guard done.wait(timeout: .now() + 15) == .success else { process.terminate(); return nil }
+        guard done.wait(timeout: .now() + limit) == .success else { process.terminate(); return nil }
         process.waitUntilExit()
         return process.terminationStatus == 0 ? output : nil
     }
 
     // MARK: - The order: a window of mtats term, an open tab, a new tab that attaches, the terminal
 
-    private func act(_ found: Found, source: LinkSource) {
-        notice = nil
+    private func act(_ found: Found, source: LinkSource) -> String? {
+        var said: String?
         let agent = found.agent, processes = found.processes
         let job = agent.job
         let attach = processes.first { pid, p in
@@ -166,9 +168,9 @@ final class AgentOpener {
         do {
             if let client = found.termClient {
                 try showTerm(client, found)
-                return
+                return nil
             }
-            if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return }
+            if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return nil }
             let app = pids.lazy.compactMap { self.owner($0, processes) }.first
             // Another tool's tab has no name to go by, so Ghostty is searched only when the agent runs in it.
             var choice: TabMatch.Choice?
@@ -181,9 +183,9 @@ final class AgentOpener {
             }
             if let choice {
                 try focusGhostty(choice.id)
-                if choice.ambiguous { notice = "Two tabs look like this agent, so mtats showed the first one." }
+                if choice.ambiguous { said = "Two tabs look like this agent, so mtats showed the first one." }
             } else if found.toolWords != nil {
-                notice = "mtats found no terminal tab for this agent."
+                said = "mtats found no terminal tab for this agent."
                 raise(app)
             } else if agent.kind == "background" || agent.pid == nil, let job,
                       let claude = OpenPolicy.binary(running: agent.pid.map(SystemProcesses().path), found: found.claude) {
@@ -192,7 +194,7 @@ final class AgentOpener {
                                                  tabPresent: attach != nil || gate.justOpened(job, at: now))
                 if decision == .focus {
                     raise(app ?? running().first)
-                } else if decision == .open || confirmed(agent, stopped: decision == .askToStart) {
+                } else if decision == .open || DispatchQueue.main.sync(execute: { confirmed(agent, stopped: decision == .askToStart) }) {
                     try newTab(claude: claude, job: job)
                     gate.opened(job, at: now)
                 }
@@ -200,9 +202,10 @@ final class AgentOpener {
                 raise(app ?? running().first)
             }
         } catch let refused as Refused {
-            notice = "To let mtats show your agent's tab, allow it in System Settings, Privacy & Security, Automation."
+            said = "To let mtats show your agent's tab, allow it in System Settings, Privacy & Security, Automation."
             raise(NSRunningApplication.runningApplications(withBundleIdentifier: refused.app).first)
         } catch {}
+        return said
     }
 
     private func confirmed(_ agent: ListedSession, stopped: Bool) -> Bool {
@@ -259,7 +262,7 @@ final class AgentOpener {
 
     private func raise(_ app: NSRunningApplication?) {
         guard let url = app?.bundleURL else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        DispatchQueue.main.async { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
     }
 
     // MARK: - Apple events
@@ -269,13 +272,13 @@ final class AgentOpener {
         "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
+    /// `NSAppleScript` is for the main thread only. The long limit: macOS's permission question waits for the person.
     @discardableResult
-    private func script(_ app: String, _ body: String) throws -> NSAppleEventDescriptor? {
-        var error: NSDictionary?
-        let source = "with timeout of 10 seconds\ntell application id \(literal(app))\n\(body)\nend tell\nend timeout"
-        let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
-        if error?[NSAppleScript.errorNumber] as? Int == -1743 { throw Refused(app: app) }
-        return error == nil ? result : nil
+    private func script(_ app: String, _ body: String) throws -> String? {
+        let source = "try\nwith timeout of 10 seconds\ntell application id \(literal(app))\n\(body)\nend tell\nend timeout\non error number -1743\nreturn \"mtats: refused\"\nend try"
+        let output = Self.run("/usr/bin/osascript", ["-e", source], limit: 60).map { String(decoding: $0, as: UTF8.self) }
+        if output == "mtats: refused\n" { throw Refused(app: app) }
+        return output.map { $0.hasSuffix("\n") ? String($0.dropLast()) : $0 }
     }
 
     private func show(ttys: [String]) throws -> Bool {
@@ -291,7 +294,7 @@ final class AgentOpener {
                 end if
                 end repeat
                 end repeat
-                """)?.stringValue == "shown" { return true }
+                """) == "shown" { return true }
             if isRunning(Self.iterm), try script(Self.iterm, """
                 repeat with w in windows
                 repeat with t in tabs of w
@@ -306,23 +309,20 @@ final class AgentOpener {
                 end repeat
                 end repeat
                 end repeat
-                """)?.stringValue == "shown" { return true }
+                """) == "shown" { return true }
         }
         return false
     }
 
     private func ghosttyTabs() throws -> [TerminalTab]? {
         guard isRunning(Self.ghostty), let list = try script(Self.ghostty, """
-            set found to {}
+            set found to ""
             repeat with t in terminals
-            set end of found to {id of t, name of t, working directory of t}
+            set found to found & (id of t as text) & "\u{1F}" & (name of t as text) & "\u{1F}" & (working directory of t as text) & "\u{1E}"
             end repeat
             return found
-            """), list.numberOfItems > 0 else { return nil }
-        return (1...list.numberOfItems).compactMap { n in
-            guard let item = list.atIndex(n), let id = item.atIndex(1)?.stringValue else { return nil }
-            return TerminalTab(id: id, title: item.atIndex(2)?.stringValue ?? "", folder: item.atIndex(3)?.stringValue ?? "")
-        }
+            """) else { return nil }
+        return TabMatch.tabs(list)
     }
 
     private func focusGhostty(_ id: String) throws {
@@ -332,7 +332,7 @@ final class AgentOpener {
     /// A new tab of the terminal in use that attaches to a background session.
     private func newTab(claude: String, job: String) throws {
         let command = literal("'" + claude.replacingOccurrences(of: "'", with: "'\\''") + "' attach " + job)
-        let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.ghostty) != nil
+        let installed = DispatchQueue.main.sync { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.ghostty) != nil }
         switch running().first?.bundleIdentifier ?? (installed ? Self.ghostty : Self.terminal) {
         case Self.ghostty:
             try script(Self.ghostty, """

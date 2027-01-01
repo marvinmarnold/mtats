@@ -5,6 +5,7 @@
 # has its Core inside it and holds the class its Info.plist names. Each of these fails without an error.
 set -euo pipefail
 fail() { echo "check-widget: $*" >&2; exit 1; }
+# shellcheck source=Scripts/lib-binary.sh
 source "$(dirname "$0")/lib-binary.sh"
 b="$1"; name=$(basename "$b")
 PLIST="$b/Contents/Info.plist"
