@@ -38,7 +38,7 @@ final class TopTests: XCTestCase {
     func testNoLineTooWideAndNoScreenTooHigh() {
         for (width, height) in [30, 40, 45, 55, 100].flatMap({ w in [12, 20, 24, 30].map { (w, $0) } }) {
             var s = screen(rows(2, 6, 12))
-            for message in [nil, "checkout runs in a window on the Mac. Start agents in mtats term, or send one to the background with /bg, to reach them from here."] {
+            for message in [nil, "checkout runs in a window on the Mac. Send it to the background with /bg to reach it from here."] {
                 s.message = message
                 let lines = TopLayout.lines(s, width: width, height: height, now: now)
                 XCTAssertLessThanOrEqual(lines.count, height, "\(width)x\(height)")

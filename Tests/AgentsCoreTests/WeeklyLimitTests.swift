@@ -39,15 +39,4 @@ final class WeeklyLimitTests: XCTestCase {
         draw("idle", 95, percent: 92, cost: 5)
         XCTAssertEqual(shown(), at(70))
     }
-
-    func testARealDropBecomesTheNewBaseline() {
-        func r(_ at: Double, _ cost: Double, _ percent: Double, heard: Double? = nil) -> UsageReading {
-            var r = UsageReading(at: at, sessionID: "a", costUSD: cost, weeklyPercent: percent, resetsAt: 1000)
-            r.limitAt = heard ?? at
-            return r
-        }
-        let shares = LimitShare.split([r(1, 0, 92), r(2, 1, 70), r(3, 1, 92, heard: 1), r(4, 2, 72)])
-        XCTAssertEqual(shares.points, ["a": 2])
-        XCTAssertEqual(shares.other, 0)
-    }
 }

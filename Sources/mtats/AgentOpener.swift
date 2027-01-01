@@ -29,8 +29,6 @@ private struct Found {
     var born: [Int32: Int64]
     /// Set for an agent of another tool: the words its tab's title may hold.
     var toolWords: [String]?
-    /// The terminal client of `mtats-agent term` that now shows the agent's window.
-    var termClient: Int32?
 }
 
 final class AgentOpener {
@@ -55,10 +53,8 @@ final class AgentOpener {
             : AgentLink.isSigned(id, link.signature, key: LinkKey.load(folder: folder)) ? .signed : .unsigned
         queue.async { [self] in
             // Everything that waits for another program happens here, never on the main thread.
-            var found = Self.look(for: id)
-            let client = found.flatMap(Self.selectInTerm)
-            found?.termClient = client
-            DispatchQueue.main.async { [self, found] in
+            let found = Self.look(for: id)
+            DispatchQueue.main.async { [self] in
                 if let found { act(found, source: source) }
                 else if AgentLink.process(id) != nil { notice = "mtats found no terminal tab for this agent." }
                 gate.finished(at: now)
@@ -152,7 +148,7 @@ final class AgentOpener {
         return process.terminationStatus == 0 ? output : nil
     }
 
-    // MARK: - The order: a window of mtats term, an open tab, a new tab that attaches, the terminal
+    // MARK: - The order: an open tab, a new tab that attaches, the terminal
 
     private func act(_ found: Found, source: LinkSource) {
         notice = nil
@@ -164,10 +160,6 @@ final class AgentOpener {
         }?.key
         let pids = [attach, agent.pid].compactMap { $0 }
         do {
-            if let client = found.termClient {
-                try showTerm(client, found)
-                return
-            }
             if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return }
             let app = pids.lazy.compactMap { self.owner($0, processes) }.first
             // Another tool's tab has no name to go by, so Ghostty is searched only when the agent runs in it.
@@ -220,30 +212,6 @@ final class AgentOpener {
         alert.buttons[1].keyEquivalent = ""
         alert.window.initialFirstResponder = alert.buttons[0]
         return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    /// Selects the agent's window of `mtats-agent term`. The client looking at it, or nil. It waits for tmux.
-    private static func selectInTerm(_ found: Found) -> Int32? {
-        let job = found.agent.job
-        guard let tmux = tool("tmux", in: ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]) else { return nil }
-        func ask(_ words: [String]) -> [[String]] {
-            String(decoding: run(tmux, ["-u", "-L", "mtats"] + words) ?? Data(), as: UTF8.self)
-                .split(separator: "\n").map { $0.split(separator: "|", omittingEmptySubsequences: false).map(String.init) }
-        }
-        let above = Set(ancestors(found.agent.pid ?? 0, found.processes))
-        let window = ask(["list-windows", "-a", "-F", "#{window_id}|#{@job}|#{pane_pid}"]).first {
-            $0.count == 3 && (($0[1] == job && job != nil) || Int32($0[2]).map(above.contains) == true)
-        }
-        guard let window, let client = ask(["list-clients", "-F", "#{client_pid}"]).first?.first.flatMap({ Int32($0) }),
-              run(tmux, ["-u", "-L", "mtats", "select-window", "-t", window[0]]) != nil else { return nil }
-        return client
-    }
-
-    private func showTerm(_ client: Int32, _ found: Found) throws {
-        if try show(ttys: [found.processes[client]?.tty].compactMap { $0 }) { return }
-        // Ghostty tells no tty: the tab of a client is titled "mtats" (the settings `mtats-agent term` writes).
-        if let tab = try ghosttyTabs()?.first(where: { $0.title == "mtats" }) { try focusGhostty(tab.id) }
-        else { raise(owner(client, found.processes)) }
     }
 
     /// The terminal app a process runs in.
