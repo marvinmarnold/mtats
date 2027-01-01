@@ -124,6 +124,9 @@ final class FilmTests: XCTestCase {
 
     func test_drawTheFilm() throws {
         let all = try boards()
+        let apps = Set(all.flatMap { $0.board.steps.compactMap(\.apps).joined().map(\.name) })
+        XCTAssertEqual(apps.subtracting(SitePicturesTests.nameable), [], "may not be named")
+        guard apps.isSubset(of: SitePicturesTests.nameable) else { return }
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["MTATS_FILM"], !path.isEmpty else { return }
         folder = URL(fileURLWithPath: path)
@@ -135,9 +138,8 @@ final class FilmTests: XCTestCase {
         let named = environment["MTATS_FILM_BOARDS"].map { $0.split(separator: ",").map(String.init) } ?? []
         for name in named { XCTAssert(all.contains { $0.name == name }, "no storyboard \(name)") }
         for (name, board) in all where named.isEmpty ? board.later != true : named.contains(name) {
-            for app in board.steps.compactMap(\.apps).joined() { XCTAssert(SitePicturesTests.nameable.contains(app.name), "\(app.name) may not be named") }
             switch board.kind {
-            case "section": try write(try section(board, scale: 2), to: folder.appendingPathComponent("\(name).png"))
+            case "section": try write(try section(board, scale: 4), to: folder.appendingPathComponent("\(name).png"))
             case "card": try write(try card(board), to: folder.appendingPathComponent("\(name).png"))
             default:
                 for size in board.sizes ?? ["1920x1080", "1080x1350"] {
