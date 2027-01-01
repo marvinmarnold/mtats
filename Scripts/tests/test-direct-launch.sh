@@ -46,6 +46,7 @@ OUT=$(unlisted "$ROOT")
 [[ -z "$OUT" ]] || fail "lines that this test does not list (start the app with open, or a smoke-copy.sh copy):"$'\n'"$OUT"
 (( $(named "$ROOT" | wc -l) >= 7 )) || fail "the search does not find the lines that are there"
 # The two lines that run something run a copy, in smoke-test.sh's temporary folder.
+# shellcheck disable=SC2016  # text of smoke-test.sh, not expanded here
 grep -qF 'T=$(mktemp -d); LOG="$T/log"; COPY="$T/mtats.app"; PID=""' "$ROOT/Scripts/smoke-test.sh" || fail "smoke-test.sh must run its copy in \$T"
 
 # A new line fails wherever it is: in a script, in a file of its own, in the Makefile, in a workflow.

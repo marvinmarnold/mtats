@@ -16,7 +16,6 @@ printf '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></chann
 GOOD="file://$T/feed.xml"
 # The update guard (M-1) reads the channel appcast; tests feed it a local file instead of the bucket.
 export APPCAST_FILE="$T/feed.xml"
-run() { PREFLIGHT_SKIP_BUILD=1 "$@" ; }
 
 # Positive: valid version, notes exist, feed serves an appcast.
 OUT=$(PREFLIGHT_SKIP_BUILD=1 PREFLIGHT_FEED_URL="$GOOD" Scripts/release-preflight.sh 9.9.8) || fail "valid case should pass"

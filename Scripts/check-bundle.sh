@@ -21,7 +21,7 @@ for a in "$@"; do case "$a" in --release) RELEASE=1;; --sparkle) SPARKLE=1;; --s
 HOST="$APP/Contents/MacOS/mtats"
 
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
-ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
+find "$APP/Contents/MacOS" -maxdepth 1 -name '*.dylib' 2>/dev/null | grep -q . && fail "a dylib is still in Contents/MacOS"
 otool -L "$HOST" | grep -q "@rpath/libMTatsPluginKit.dylib" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
 source Scripts/lib-binary.sh
 # Assigned first: a `for` list swallows the failure of a command substitution.

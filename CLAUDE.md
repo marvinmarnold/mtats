@@ -6,7 +6,7 @@ A small system monitor for the Mac's menu bar, for macOS 15.0 and later (`Script
 `Sources/` app and libraries. `Plugins/` the built-in widgets, which stay bundles (ADR-0001). `Tools/mtats-agent` helper. `mods/mtats` Claude Code mod. `Tests/`. `Scripts/` build, gate, release. `site/` web site. `Releases/` notes per version. `docs/` rules, decisions, plans.
 
 ## Commands
-- `make gate`: line ceiling, unit tests, one release package and its DMG checked, smoke test on a copy, shell tests. CI (`build-test`), the release run and the preflight call it. A new check goes into one of its steps, never into a caller; a check that must not be able to stop a release is a step of `ci.yml` alone.
+- `make gate`: line ceiling, unit tests, one release package and its DMG checked, smoke test on a copy, shellcheck (`Scripts/check-shell.sh`, which pins its version), shell tests. CI (`build-test`), the release run and the preflight call it. A new check goes into one of its steps, never into a caller; a check that must not be able to stop a release is a step of `ci.yml` alone.
 - `Scripts/tests/run.sh`: the shell tests alone. Builds nothing, starts no app. They run side by side; one that reads the version or a tag is also listed in that script, as the rehearsal runs only those again.
 - After a change to the README or `site/`: `(cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build && npm test) && node site/scripts/lint-claims.mjs`. Build first: the check reads `site/dist`. It is a CI step, not part of the gate, so that it can never stop a release.
 

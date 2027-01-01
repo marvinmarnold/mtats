@@ -3,7 +3,8 @@
 # Sourced by look.sh when it has an older build (0.2.0): the old saved keys (step 7 of "The look" in
 # docs/plans/phase-3-status-items.md), the upgrade from it (8) and the places a person gave (9). Uses look.sh's
 # functions and variables. It replaces the app at one path, as an update does, and writes its preferences.
-# shellcheck disable=SC2154,SC2086
+# look.sh sets what is used and not set here, and reads EXE.
+# shellcheck disable=SC2154,SC2153,SC2086
 
 NEW="$APP"
 REAL=$(cd "$T" && pwd -P) # a process shows its path without the link in /var
@@ -132,7 +133,7 @@ between() {
   shot "$1"
   { defaults read $MARK; defaults read "$ID" | grep 'NSStatusItem'; } >"$OUT/data/$1-places.txt" 2>&1 || true
   say "$2: left marker x $left, mtats x $here, right marker x $right"
-  [[ -n "$left" && -n "$right" && -n "$here" ]] && ((left < here && here < right)) || miss "$2: mtats is not between the markers"
+  if ! { [[ -n "$left" && -n "$right" && -n "$here" ]] && ((left < here && here < right)); }; then miss "$2: mtats is not between the markers"; fi
 }
 places() { # the older build's places: each widget and the gear between the markers
   local i=0 name
@@ -200,4 +201,6 @@ say "Escape leaves, in the older build: $left"
 [[ $opened == nothing || $opened == "click refused"* || $left != nothing || $ESCAPE == nothing ]] ||
   miss "Escape closes the older build's panel and not this one's"
 quit_app
-APP="$NEW"; EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"
+APP="$NEW"
+# shellcheck disable=SC2034  # look.sh, which sources this file, reads EXE
+EXE="$APP/Contents/MacOS/$(plist CFBundleExecutable)"

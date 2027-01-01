@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Structural assertions on release.yml and site.yml (no YAML parser needed: plain line order).
+# The single-quoted patterns are text of other files. In `[[ ]] && (( )) || fail` either miss must fail.
+# shellcheck disable=SC2016,SC2015
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 R="$ROOT/.github/workflows/release.yml"; S="$ROOT/.github/workflows/site.yml"
