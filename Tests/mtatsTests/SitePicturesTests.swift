@@ -102,14 +102,16 @@ final class SitePicturesTests: XCTestCase {
         let driver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
         let updates = UpdateControls(updater: SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil), reminder: reminder)
         for (state, name) in zip(states, ["cpu", "network", "memory"]) {
+            // As one press in the app: the widget alone, and under CPU also Checkup, folded.
             let selection = PanelSelection()
-            selection.folded = Set(states.map(\.widget.id).filter { $0 != state.widget.id })
+            selection.folded = ["checkup"]
+            let opened = BarLayout.opened([state.widget.id], shown: states.map(\.widget.id) + ["checkup"])
             print("PICTURE \(name): " + state.rows.map { "\($0.label)=\($0.value)" }.joined(separator: " | "))
             try write(PanelFrame(updates: updates, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: 1000, selection: selection) {
-                ForEach(states, id: \.widget.id) { state in
-                    PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph,
-                                 id: state.widget.id, severity: state.label.severity)
-                }
+                PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph,
+                             id: state.widget.id, severity: state.label.severity)
+                // Only its heading: Checkup is never made here, so that nothing of this Mac's is scanned.
+                if opened.contains("checkup") { PanelSection(title: "Checkup", icon: "stethoscope", rows: [], id: "checkup") }
             }, to: folder.appendingPathComponent("\(name).png"))
         }
 
