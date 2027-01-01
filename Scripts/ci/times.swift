@@ -3,10 +3,10 @@
 //   times <mtats.app> <its executable> [<app argument>...]
 // Starts the app with `open` and prints, each in whole milliseconds:
 //   time launch_items_ms          process start (the kernel's) until accessibility lists a status item of the app
-//   time first_cpu_figure_ms      process start until the CPU label reads other than "0%", which is what stands there
-//                                 before there are two samples to compare (a true 0% counts one sample late)
-//   time panel_open_ms            left button down on the CPU label until the panel's window is on screen and
-//                                 accessibility reads a text in it
+//   time panel_open_ms            left button down on the CPU item until the panel's window is on screen and
+//                                 accessibility reads the CPU's first core in it
+// The first CPU figure is not timed: accessibility gives a status item no text on any macOS (see compare_look.py), so
+// what a label reads cannot be asked from outside the app.
 // A wait it cannot see is a line "untimed <name> <why>". Each is read by polling, every 10 ms plus what the question
 // takes, so it is late by that much and never early. It does not quit the app.
 import AppKit
@@ -53,8 +53,8 @@ func started(_ pid: pid_t) -> UInt64? {
     return result == 0 ? usage.ri_proc_start_abstime : nil
 }
 
-/// Whether a panel of the app is on screen and a text in it can be read.
-func panelShown(_ pid: pid_t, _ app: AXUIElement) -> Bool {
+/// Whether a panel of the app is on screen and `matches` an element in it.
+func panelShown(_ pid: pid_t, _ app: AXUIElement, _ matches: (AXUIElement) -> Bool = { _ in true }) -> Bool {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
     return list.contains { info in
         guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
@@ -66,7 +66,7 @@ func panelShown(_ pid: pid_t, _ app: AXUIElement) -> Bool {
               let parent = attribute(top, kAXParentAttribute) { top = parent as! AXUIElement }
         // A walk that ran out of parents is not a panel, and the menu bar below it has text of its own.
         guard ["AXPopover", kAXWindowRole].contains(attribute(top, kAXRoleAttribute) as? String ?? "") else { return false }
-        return find(top) { attribute($0, kAXRoleAttribute) as? String == kAXStaticTextRole && (attribute($0, kAXValueAttribute) as? String)?.isEmpty == false } != nil
+        return find(top, matches) != nil
     }
 }
 
@@ -78,7 +78,8 @@ guard args.count >= 2 else {
 let (bundle, named) = (args.removeFirst(), args.removeFirst())
 // proc_pidpath answers with the real path.
 let executable = realpath(named, nil).map { String(cString: $0) } ?? named
-let all = ["launch_items_ms", "first_cpu_figure_ms", "panel_open_ms"]
+print("untimed first_cpu_figure_ms accessibility gives a status item no text")
+let all = ["launch_items_ms", "panel_open_ms"]
 guard AXIsProcessTrusted() else { untimed(all, "accessibility is not granted on this machine") }
 guard process(running: executable) == nil else { untimed(all, "a copy was already running") }
 
@@ -96,28 +97,26 @@ guard let pid = found, let start = started(pid) else { untimed(all, "the app's p
 
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 1)
-var items: Int?, figure: Int?, label: AXUIElement?
-while figure == nil, Double(milliseconds(since: start)) < limit * 1000 {
+var items: [AXUIElement] = []
+while items.isEmpty, Double(milliseconds(since: start)) < limit * 1000 {
     var bar: CFTypeRef?
-    if AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &bar) == .success,
-       let children = attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement], !children.isEmpty {
-        if items == nil { items = milliseconds(since: start) }
-        label = children.lazy.compactMap { find($0) { attribute($0, kAXDescriptionAttribute) as? String == "CPU" } }.first
-        if let value = label.flatMap({ attribute($0, kAXValueAttribute) as? String }), !value.isEmpty,
-           value != "0%", !value.hasPrefix("0%,") { figure = milliseconds(since: start) }
+    if AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &bar) == .success {
+        items = attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? []
     }
-    if figure == nil { usleep(10_000) }
+    if items.isEmpty { usleep(10_000) }
 }
-if let items { print("time launch_items_ms \(items)") } else { untimed(all, "no status item within \(Int(limit)) s") }
-if let figure { print("time first_cpu_figure_ms \(figure)") } else { print("untimed first_cpu_figure_ms no CPU figure within \(Int(limit)) s") }
+guard !items.isEmpty else { untimed(all, "no status item within \(Int(limit)) s") }
+print("time launch_items_ms \(milliseconds(since: start))")
 
-sleep(3) // the start's own work is over
+sleep(5) // the start's own work is over, and the CPU has two samples to compare at either speed
 guard CGPreflightPostEventAccess() else { untimed(["panel_open_ms"], "posting a click is not granted on this machine") }
-guard let label, let value = attribute(label, "AXFrame"), CFGetTypeID(value) == AXValueGetTypeID() else { untimed(["panel_open_ms"], "no CPU label to click") }
+// The items are listed in the order they were made, the CPU's second. Nothing names them, so the panel has to show that
+// it is the CPU's, or the wait stays untimed.
+guard items.count > 1, let value = attribute(items[1], "AXFrame"), CFGetTypeID(value) == AXValueGetTypeID() else { untimed(["panel_open_ms"], "no second item to click") }
 var frame = CGRect.zero
 AXValueGetValue(value as! AXValue, .cgRect, &frame)
 let point = CGPoint(x: frame.midX, y: frame.midY)
-guard CGDisplayBounds(CGMainDisplayID()).contains(point) else { untimed(["panel_open_ms"], "the CPU label is not on the screen") }
+guard CGDisplayBounds(CGMainDisplayID()).contains(point) else { untimed(["panel_open_ms"], "the CPU item is not on the screen") }
 guard !panelShown(pid, app) else { untimed(["panel_open_ms"], "a panel was open before the click") }
 let source = CGEventSource(stateID: .hidSystemState)
 func post(_ type: CGEventType) {
@@ -132,7 +131,7 @@ post(.leftMouseDown)
 var shown: Int?, released = false
 while shown == nil, milliseconds(since: pressed) < 5_000 {
     if !released, milliseconds(since: pressed) >= 80 { post(.leftMouseUp); released = true }
-    if panelShown(pid, app) { shown = milliseconds(since: pressed) } else { usleep(10_000) }
+    if panelShown(pid, app, { attribute($0, kAXDescriptionAttribute) as? String == "Core 1" }) { shown = milliseconds(since: pressed) } else { usleep(10_000) }
 }
 if !released { usleep(80_000); post(.leftMouseUp) }
-if let shown { print("time panel_open_ms \(shown)") } else { print("untimed panel_open_ms no panel with text within 5 s of the click") }
+if let shown { print("time panel_open_ms \(shown)") } else { print("untimed panel_open_ms no panel showing the CPU's cores within 5 s of the click") }
