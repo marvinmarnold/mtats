@@ -4,7 +4,7 @@ import AppKit
 import MTatsPluginKit
 
 let spikeActivate = UserDefaults.standard.bool(forKey: "spikeActivate")
-private let spikeLinks = UserDefaults.standard.bool(forKey: "spikeLinks")
+let spikeLinks = UserDefaults.standard.bool(forKey: "spikeLinks")
 private let spikeLogPath = UserDefaults.standard.string(forKey: "spikeLog")
 
 func spikeLog(_ event: String) {

@@ -2,6 +2,7 @@
 // Looks at the menu bar from outside the app and clicks it. Used by look.sh; prints JSON.
 //   menubar system            displays, notch, Reduce Motion as any app reads it, and what this process is allowed to do
 //   menubar windows           every window the window server knows, front to back
+//   menubar onscreen          the windows on screen alone, whose order is the order front to back
 //   menubar items <pid>       the app's status items and its open windows and panels, through accessibility
 //   menubar click <x> <y> <pid> [<ms> [<x0> <y0>]]   one left click (points, origin top left), the button held 80 ms or
 //                             <ms>, then what the app's panels did until 1.5 s after the release. With x0 y0, a click
@@ -47,8 +48,8 @@ func system() {
                "postEvents": CGPreflightPostEventAccess(), "accessibility": AXIsProcessTrusted()])
 }
 
-func windows() {
-    let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+func windows(_ option: CGWindowListOption = .optionAll) {
+    let list = CGWindowListCopyWindowInfo([option], kCGNullWindowID) as? [[String: Any]] ?? []
     printJSON(list.map { info -> [String: Any] in
         let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
         return ["id": info[kCGWindowNumber as String] ?? 0, "pid": info[kCGWindowOwnerPID as String] ?? 0,
@@ -277,6 +278,7 @@ switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("widen", _): widen()
 case ("windows", _): windows()
+case ("onscreen", _): windows(.optionOnScreenOnly)
 case ("front", _): front()
 case ("text", let n) where n.count == 1: text(pid_t(n[0]))
 case ("fullscreen", let n) where n.count == 2: fullscreen(pid_t(n[0]), n[1] != 0)

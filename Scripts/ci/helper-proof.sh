@@ -56,8 +56,8 @@ def walk(node):
         yield from walk(child)
 
 cmd, path = sys.argv[1], sys.argv[2]
-if cmd == "panel":  # a window of the pid on screen, over 60 high, not on layer 0
-    sys.exit(0 if any(w["pid"] == int(sys.argv[3]) and visible(w) and w["layer"] != 0 for w in windows(path)) else 1)
+if cmd == "panel":  # a window of the pid on screen, over 60 high, at menu bar level or above (an alert, layer 8, is none)
+    sys.exit(0 if any(w["pid"] == int(sys.argv[3]) and visible(w) and w["layer"] >= 20 for w in windows(path)) else 1)
 if cmd == "front":  # the first plain window is the pid's
     first = next((w for w in windows(path) if plain(w)), None)
     sys.exit(0 if first and first["pid"] == int(sys.argv[3]) else 1)
@@ -90,7 +90,7 @@ defaults write "$ID" welcomed -bool true || exit 1
 
 ROUND=control; SPIKE=0; LOG=""; PID=""; TPID=""; NOTE=""; MARK=0
 shot() { screencapture -x "$OUT/shots/$ROUND-$1.png" || true; }
-wins() { "$T/menubar" windows >"$T/w.json" 2>/dev/null || echo '[]' >"$T/w.json"; }
+wins() { "$T/menubar" onscreen >"$T/w.json" 2>/dev/null || echo '[]' >"$T/w.json"; }
 front() { "$T/menubar" front 2>/dev/null || echo "0 -"; }
 front_id() { local f; f=$(front); echo "${f#* }"; }
 # The process that draws the panel: the app, or its helper.
@@ -106,7 +106,7 @@ start() {
   sleep 10
 }
 stop() {
-  if [[ -n "$PID" ]]; then quit_app; fi
+  if [[ -n "$PID" ]]; then quit_app; kill -9 "$PID" 2>/dev/null || true; fi
   pkill -f "$APP/Contents/Helpers/Panel.app" 2>/dev/null || true
   PID=""
 }
@@ -129,7 +129,8 @@ textedit() {
   done
   return 1
 }
-content() { "$T/menubar" text "$TPID" 2>/dev/null; }
+# The text with an x behind it, so that the shell does not cut the last newline off.
+content() { "$T/menubar" text "$TPID" 2>/dev/null && echo x; }
 
 # Reads the item's place into IX, IY (16 points from its left end).
 item() {
@@ -178,18 +179,24 @@ test_a() {
   begin a || return 0
   local before after d links l36 opened=no ok=yes why=""
   before=$(content) || { result a NONE "TextEdit's text not read"; return; }
+  before=${before%x}
   open_panel; local rc=$?; shot a-1-open
   [[ $rc == 0 ]] || { cannot_open a $rc; return; }
   key 125; key 125; shot a-2-down; key 36; sleep 3; shot a-3-return
   wins
-  if "$PY" "$T/q.py" has "$T/w.json" "$PID"; then key 53; sleep 1; fi
+  if "$PY" "$T/q.py" has "$T/w.json" "$PID"; then
+    key 53; sleep 1; wins
+    # Sparkle's window stays after Escape: a fresh start, so that no button of it is ever pressed.
+    if "$PY" "$T/q.py" has "$T/w.json" "$PID"; then restart; fi
+  fi
   textedit || true
   open_panel; rc=$?; shot a-4-again
   if [[ $rc != 0 ]]; then ok=no; why="second opening: $NOTE;"; else key 53; sleep 1.5; fi
   shot a-5-escape
   if shown; then ok=no; why="$why panel still shown after Escape;"; fi
   textedit || true
-  after=$(content) || after="?"
+  after=$(content) || after="?x"
+  after=${after%x}
   links=$(since | grep -E "^$(prefix) [0-9]+ key 125 link=mtats" | wc -l | tr -d ' ')
   l36=$(since | sed -nE "s/^$(prefix) [0-9]+ key 36 link=(mtats[^ ]*)$/\1/p" | head -1)
   [[ "$links" -ge 2 ]] || { ok=no; why="$why $links Down keys with a link logged;"; }
@@ -225,12 +232,14 @@ test_c() {
   begin c || return 0
   local rc before after f
   before=$(content) || { result c NONE "TextEdit's text not read"; return; }
+  before=${before%x}
   open_panel; rc=$?; shot c-1-open
   [[ $rc == 0 ]] || { cannot_open c $rc; return; }
   key 53; sleep 1; shot c-2-escape
   key 0; sleep 1; shot c-3-letter
   f=$(front_id)
-  after=$(content) || after="?"
+  after=$(content) || after="?x"
+  after=${after%x}
   if $PY -c 'import sys
 b, a = sys.argv[1].lower(), sys.argv[2].lower()
 sys.exit(0 if len(a) == len(b) + 1 and any(a[:i] + a[i+1:] == b and a[i] == "a" for i in range(len(a))) else 1)' "$before" "$after" && [[ "$f" == com.apple.TextEdit ]]; then
@@ -252,7 +261,10 @@ test_d() {
   elif ! item; then
     result d NONE "the item's place was not read in full screen"
   else
-    "$T/menubar" move "$IX" 0; sleep 1.5; shot d-2-bar
+    # In several steps: one jump to the edge does not bring the menu bar out everywhere.
+    local to
+    for to in 300 40 6 1 0; do "$T/menubar" move "$IX" "$to"; sleep 0.2; done
+    sleep 1.5; shot d-2-bar
     if ! item; then
       result d NONE "the item's place was not read at the top edge"
     else

@@ -245,7 +245,8 @@ public final class StatusBarController {
     private func openAt(_ button: NSStatusBarButton, _ pressed: String?) {
         let name = items.first { $0.value.item.button === button }?.key
         let ids = pressed.map { [$0] } ?? asked.first { $0.name == name }?.ids ?? []
-        selection.only = BarLayout.opened(ids, shown: shown.map(\.widget.id))
+        // SPIKE: the proof's popover shows every widget, as the helper's panel does, whatever label was pressed.
+        selection.only = spikeLinks ? shown.map(\.widget.id) : BarLayout.opened(ids, shown: shown.map(\.widget.id))
         selection.folded = settings.foldedSections
         if ids.count == 1, selection.folded.contains(ids[0]) { selection.toggle(ids[0]) }
     }
