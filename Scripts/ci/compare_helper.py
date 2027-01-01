@@ -35,7 +35,7 @@ STEPS = [
     "setup-undo", "setup-undo-again", "setup-wrap", "setup-wrap-again", "setup-wrap-undo", "setup-changed-undo",
     "setup-broken", "setup-bad-flag", "help", "no-command", "unknown-command", "watch", "receipt-empty", "receipt",
     "term-start", "term-attach", "term-draw", "term-list", "term-go-next", "term-go-number", "term-new",
-    "term-quit-refused", "term-quit-forced", "term-quit-gone", "term-unknown",
+    "term-quit-refused", "term-quit-forced", "term-quit-gone", "term-unknown", "mod-old-tests",
 ]
 
 
