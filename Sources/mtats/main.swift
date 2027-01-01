@@ -49,11 +49,6 @@ func warnBeforeFirstThirdPartyLoad(identity: String) -> Bool {
 }
 
 let widgets = loader.loadAll(builtInDirectory: builtInDirectory, userDirectory: userDirectory, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
-if widgets.isEmpty {
-    // Also the symptom of a second copy of the kit: the PluginEntry cast fails without an error (ADR-0005,
-    // held by Scripts/check-bundle.sh). A plain `swift build` shares the kit but assembles no bundle.
-    FileHandle.standardError.write("mtats: loaded zero widgets — the built-in widgets are bundles inside the app: build it with Scripts/package-app.sh (see ADR-0005).\n".data(using: .utf8)!)
-}
 // Held at top level for the process lifetime.
 let updaterDelegate = UpdaterDelegate(defaults: .standard)
 let userDriverDelegate = UserDriverDelegate()
