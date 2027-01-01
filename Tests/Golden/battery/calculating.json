@@ -1,0 +1,33 @@
+{
+  "input": {
+    "percent": 55,
+    "charging": false,
+    "charged": false,
+    "on_adapter": false,
+    "minutes": null,
+    "health": null,
+    "cycles": null,
+    "adapter_watts": null
+  },
+  "menu_bar": [
+    "55%"
+  ],
+  "dropdown": [
+    [
+      "Charge",
+      "55%"
+    ],
+    [
+      "State",
+      "On battery"
+    ],
+    [
+      "Time left",
+      "Calculating…"
+    ],
+    [
+      "Power adapter",
+      "Not connected"
+    ]
+  ]
+}

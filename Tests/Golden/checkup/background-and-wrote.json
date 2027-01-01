@@ -1,0 +1,59 @@
+{
+  "input": {
+    "holds": [
+      {
+        "program": "Music",
+        "seconds": 90
+      }
+    ],
+    "background": [
+      "Time Machine is at work",
+      "macOS is working on an update"
+    ],
+    "processes": [
+      {
+        "program": "Arc",
+        "tool": false,
+        "age_seconds": 7200,
+        "written": 3000000000,
+        "folder": null,
+        "ports": []
+      },
+      {
+        "program": "Arc",
+        "tool": false,
+        "age_seconds": 18000,
+        "written": 2500000000,
+        "folder": null,
+        "ports": []
+      },
+      {
+        "program": "node",
+        "tool": true,
+        "age_seconds": 600,
+        "written": 1200000000,
+        "folder": null,
+        "ports": []
+      }
+    ]
+  },
+  "menu_bar": [],
+  "dropdown": [
+    [
+      "Kept awake by",
+      "Music · 1 min"
+    ],
+    [
+      "Background",
+      "Time Machine is at work · macOS is working on an update"
+    ],
+    [
+      "Wrote most",
+      "Arc · over 5 GB in 5 h"
+    ],
+    [
+      "Ports",
+      "none of your programs listens"
+    ]
+  ]
+}
