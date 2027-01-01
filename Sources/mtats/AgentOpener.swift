@@ -174,7 +174,7 @@ final class AgentOpener {
                 choice = TabMatch.choose(tabs, name: agent.name, folder: agent.cwd, folderAlone: found.folderAlone)
             }
             if let choice {
-                try focusGhostty(choice.id)
+                try script(Self.ghostty, "focus terminal id \(literal(choice.id))\nactivate")
                 if choice.ambiguous { said = "Two tabs look like this agent, so mtats showed the first one." }
             } else if found.toolWords != nil {
                 said = "mtats found no terminal tab for this agent."
@@ -291,10 +291,6 @@ final class AgentOpener {
             return found
             """) else { return nil }
         return TabMatch.tabs(list)
-    }
-
-    private func focusGhostty(_ id: String) throws {
-        try script(Self.ghostty, "focus terminal id \(literal(id))\nactivate")
     }
 
     /// A new tab of the terminal in use that attaches to a background session.
