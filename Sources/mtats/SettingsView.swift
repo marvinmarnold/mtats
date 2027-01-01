@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import AppKit
 import SwiftUI
+import UserNotifications
 import MTatsPluginKit
 
 public struct SettingsView: View {
@@ -13,6 +14,7 @@ public struct SettingsView: View {
     var onMove: (String, Int) -> Void = { _, _ in }
     @State var page = "" // "" is Menu Bar, "general" is General, "agents" is that plugin's
     @AppStorage("agentsDailySummary") private var dailySummary = true // DailySummary reads it
+    @State private var notificationsDenied = false
 
     private var ordered: [WidgetState] { settings.ordered(store.states) { $0.widget.id } }
 
@@ -115,8 +117,10 @@ public struct SettingsView: View {
             }
             Toggle(isOn: $dailySummary) {
                 Text("Daily summary")
-                Text("A notification at 9:00: which projects used the most tokens yesterday.")
+                Text(notificationsDenied ? "Off in macOS. Allow mtats under System Settings, Notifications."
+                     : "A notification at 9:00: which projects used the most tokens yesterday.")
             }
+            .task { if Bundle.main.bundleURL.pathExtension == "app" { notificationsDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied } }
         }
     }
 

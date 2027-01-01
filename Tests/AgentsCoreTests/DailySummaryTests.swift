@@ -9,6 +9,7 @@ final class DailySummaryTests: XCTestCase {
     private var defaults: UserDefaults!
     private var sent: [String] = []
     private var daily = DailySummary()
+    private var delivery = DailySummary.Delivery.accepted
     private let calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }()
 
     override func setUpWithError() throws {
@@ -31,7 +32,10 @@ final class DailySummaryTests: XCTestCase {
         try Data(lines.joined(separator: "\n").utf8).write(to: folder.appendingPathComponent("usage-2031-03-\(String(format: "%02d", day)).jsonl"))
     }
     @discardableResult private func check(_ now: Date) -> [DailySummary.Project] {
-        daily.check(now: now, calendar: calendar, folder: folder, defaults: defaults) { sent.append($0) }
+        daily.check(now: now, calendar: calendar, folder: folder, defaults: defaults) {
+            if delivery == .accepted { sent.append($0) }
+            return delivery
+        }
     }
 
     func testTheWeights() throws {
@@ -63,6 +67,28 @@ final class DailySummaryTests: XCTestCase {
         check(date(11, 9))
         XCTAssertEqual(sent.last, "Yesterday: api 100%")
         XCTAssertEqual(sent.count, 2)
+    }
+
+    func testWhileTheQuestionIsOpenTheSummaryWaitsAndThenGoesOnce() throws {
+        try write(9, [line("website", i: 1)])
+        delivery = .open
+        check(date(10, 9))
+        XCTAssertNil(defaults.string(forKey: DailySummary.sentKey), "not sent, so not counted")
+        daily = DailySummary() // also after a restart
+        check(date(10, 9, 1))
+        delivery = .accepted
+        check(date(10, 11))
+        check(date(10, 11, 1))
+        XCTAssertEqual(sent, ["Yesterday: website 100%"])
+    }
+
+    func testDeniedIsNotTriedAgainThatDay() throws {
+        try write(9, [line("website", i: 1)])
+        delivery = .denied
+        check(date(10, 9))
+        delivery = .accepted
+        check(date(10, 15))
+        XCTAssertEqual(sent, [])
     }
 
     func testADayWithNoUseSendsNothing() {

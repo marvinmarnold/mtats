@@ -71,6 +71,40 @@ public struct SessionStore {
             new.reading.limitAt = 0
         }
         write(new, to: url)
+        // Only news says something of the limit: a redraw or a first sight does not.
+        if file.tool == "claude", file.reading.weeklyPercent != nil, new.reading.limitAt == file.reading.at { hear(file.reading) }
+    }
+
+    /// The week's figure, in week.state. Within one week it never goes down: a session that resumes says an old,
+    /// lower percent with a new time. A later reset time starts over. A real correction by Anthropic is believed
+    /// once two sessions or more have said less for ten minutes with nobody saying the higher figure in between.
+    private struct Week: Codable {
+        struct Figure: Codable { var weeklyPercent, resetsAt: Double }
+        var reading: Figure
+        var lower: [String: Double] = [:]
+        var since = 0.0
+    }
+
+    private func hear(_ r: UsageReading) {
+        guard let percent = r.weeklyPercent, let resets = r.resetsAt else { return }
+        // One session at a time, or a late write could take the figure back down.
+        let lock = open(folder.appendingPathComponent("week.lock").path, O_CREAT | O_RDWR, 0o600)
+        defer { if lock >= 0 { close(lock) } }
+        if lock >= 0 { flock(lock, LOCK_EX) }
+        let url = folder.appendingPathComponent("week.state")
+        var week = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Week.self, from: $0) }
+            ?? Week(reading: .init(weeklyPercent: percent, resetsAt: resets))
+        if resets < week.reading.resetsAt { return }
+        if resets > week.reading.resetsAt || percent >= week.reading.weeklyPercent {
+            week = Week(reading: .init(weeklyPercent: percent, resetsAt: resets))
+        } else {
+            if week.lower.count < 2 { week.since = r.at } // the ten minutes start when a second one joins
+            week.lower[r.sessionID] = percent
+            if week.lower.count >= 2, r.at - week.since >= 600, let highest = week.lower.values.max() {
+                week = Week(reading: .init(weeklyPercent: highest, resetsAt: resets))
+            }
+        }
+        write(week, to: url)
     }
 
     private func write(_ value: some Encodable, to url: URL) {

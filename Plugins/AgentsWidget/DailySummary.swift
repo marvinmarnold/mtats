@@ -26,28 +26,32 @@ public struct DailySummary {
     /// What each kind of token weighs against an input token.
     static let output = 5.0, write = 1.25, writeHour = 2.0
 
-    private var day = ""
+    /// What macOS did with one: `open` while the person has not answered its question about notifications.
+    public enum Delivery { case accepted, denied, open }
+
+    private var day = "", tried = ""
     private var projects: [Project] = []
 
     public init() {}
 
-    /// Yesterday's projects, the heaviest first. From 9:00 on, once a day, `notify` gets the summary in words.
+    /// Yesterday's projects, the heaviest first. From 9:00 on, `notify` gets the summary in words, at each
+    /// check until it was accepted or denied: once a day.
     public mutating func check(now: Date, calendar: Calendar = TokenScore.days, folder: URL = WeeklyLimit.folder,
-                               defaults: UserDefaults = .standard, notify: (String) -> Void) -> [Project] {
+                               defaults: UserDefaults = .standard, notify: (String) -> Delivery) -> [Project] {
         let today = TokenScore.day(now, calendar)
         let on = defaults.object(forKey: Self.onKey) as? Bool ?? true
         // A later day than the last one sent: a flight westwards must not bring a day round again.
         let due = on && calendar.component(.hour, from: now) >= Self.hour && today > defaults.string(forKey: Self.sentKey) ?? ""
         // Read again when the summary goes out, for a line that came in after midnight.
-        if day != today || due {
+        if day != today || due && tried != today {
             let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
             let file = folder.appendingPathComponent("usage-\(TokenScore.day(yesterday, calendar)).jsonl")
             (day, projects) = (today, Self.projects(Self.isOrdinary(file) ? (try? Data(contentsOf: file)) ?? Data() : Data()))
             Self.clean(folder, before: TokenScore.day(calendar.date(byAdding: .day, value: -Self.keptDays, to: now) ?? now, calendar))
         }
         if due {
-            defaults.set(today, forKey: Self.sentKey)
-            if let text = Self.text(projects) { notify(text) }
+            tried = today
+            if Self.text(projects).map(notify) != .open { defaults.set(today, forKey: Self.sentKey) }
         }
         return projects
     }
