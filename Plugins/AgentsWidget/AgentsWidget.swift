@@ -163,17 +163,37 @@ public final class AgentsWidget: MTatsWidget {
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
     }
 
+    private static var askedOn = ""
+
     /// One notification. macOS asks the person for permission the first time one is due, never before.
-    private static func post(_ text: String) {
+    private static func post(_ text: String) -> DailySummary.Delivery {
         // Not from a test or the smoke copy, which must not put a question on the screen.
-        guard let id = Bundle.main.bundleIdentifier, !id.hasSuffix(".smoke"), Bundle.main.bundleURL.pathExtension == "app" else { return }
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: .alert) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.body = text
-            center.add(UNNotificationRequest(identifier: "com.mtats.agents.daily", content: content, trigger: nil))
+        guard let id = Bundle.main.bundleIdentifier, !id.hasSuffix(".smoke"), Bundle.main.bundleURL.pathExtension == "app" else { return .accepted }
+        let center = UNUserNotificationCenter.current(), done = DispatchSemaphore(value: 0)
+        var result = DailySummary.Delivery.open
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .denied:
+                result = .denied
+                done.signal()
+            case .notDetermined:
+                // Asked once a day; the answer is looked for at the next checks.
+                let today = TokenScore.day(Date(), TokenScore.days)
+                if askedOn != today { center.requestAuthorization(options: .alert) { _, _ in } }
+                askedOn = today
+                done.signal()
+            default:
+                let content = UNMutableNotificationContent()
+                content.body = text
+                center.add(UNNotificationRequest(identifier: "com.mtats.agents.daily", content: content, trigger: nil)) { error in
+                    if error == nil { result = .accepted }
+                    done.signal()
+                }
+            }
         }
+        // This runs on the gathering queue, never the main one.
+        // Read only once signalled: a callback that comes later may still be writing it.
+        return done.wait(timeout: .now() + 5) == .success ? result : .open
     }
 
     /// The share of the week gone by, which is the use at a steady pace; nil once the reset is past.

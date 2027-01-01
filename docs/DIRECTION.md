@@ -2,12 +2,13 @@
 
 Update this file in every change that alters it. It holds what mtats should be; a later decision replaces an earlier one. **(wanted)** = wanted, not built yet.
 
-A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**.
+A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**. The status line helper that setup copied follows the app's updates by itself.
 
 ## Menu bar
 - The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.
 - One colour code with the terminal: red limit or danger, yellow waits for you, green at work, blue room to spare, gray normal **(wanted in the app)**.
 - Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over. The app has the yellow; the rest is **(wanted)**.
+- Within one week the used percent never goes down: a resumed session repeats an old one. It goes down only when two sessions or more have said less for ten minutes (a correction), or the reset time has moved on.
 - Little space inside and between items. Ours is only what keeps a number from moving its neighbours: a figure has the room of two digits ("100%" is set narrow), a dash only its own. macOS puts 8 pt on each side of every item, which no app can change.
 - What iStat Menus has and what we take of it: `docs/ISTAT.md`.
 
@@ -40,7 +41,7 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - A phone over SSH is a use: narrow screens work; a `top`-like view **(wanted)**.
 
 ## Daily summary
-- One notification each morning: which projects used the most tokens the day before. A switch turns it off.
+- One notification each morning: which projects used the most tokens the day before. A switch turns it off. A day counts as sent only once macOS accepted it; where notifications are denied, Settings says what to do.
 
 ## Releases and testing
 - Run on as many Macs as an 80/20 effort allows: Intel **(wanted)**; older than macOS 15, no.

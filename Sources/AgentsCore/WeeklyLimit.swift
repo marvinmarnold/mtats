@@ -61,8 +61,14 @@ public enum WeeklyLimit: Equatable, Sendable {
         }
         cache.files = next
         let readings = next.values.compactMap(\.reading)
+        // The helper's own figure for the week, which does not go down (see SessionStore.hear), comes first.
+        if let data = try? Data(contentsOf: folder.appendingPathComponent("week.state")),
+           let week = try? JSONDecoder().decode(File.self, from: data).reading, let percent = week.weeklyPercent,
+           let resets = week.resetsAt, resets > now.timeIntervalSince1970 {
+            return .at(percent: min(max(percent, 0), 100), resets: Date(timeIntervalSince1970: resets))
+        }
         guard !readings.isEmpty else { return .notSetUp }
-        // The one heard last. Those with no proof of when lose to any with proof; among them the newest window
+        // Without one, the one heard last. Those with no proof of when lose to any with proof; among them the newest window
         // counts and then the lower figure, as an idle session keeps an old and higher one.
         guard let newest = readings.filter({ $0.resets > now.timeIntervalSince1970 })
             .max(by: { ($0.heard, $0.resets, -$0.percent) < ($1.heard, $1.resets, -$1.percent) }) else { return .stale }
