@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # What can read the version or a tag. With MTATS_SHELL_TESTS=versioned only these run: make gate-light and
 # the rehearsal in ci.yml, both beside a run of all of them. test-shell-groups.sh keeps the list complete.
-VERSIONED="feed-step min-macos publish release-env release-preflight release-workflow render-info-plist stable-guard version"
+VERSIONED="feed-step min-macos publish release-preflight release-workflow render-info-plist stable-guard version"
 if [[ "${1:-}" == --list ]]; then
   case "${2:-}" in
     versioned) list=$VERSIONED ;; *) echo "usage: run.sh --list versioned" >&2; exit 2 ;;
@@ -20,7 +20,7 @@ if [[ "${1:-}" == --list ]]; then
 fi
 which="${MTATS_SHELL_TESTS:-all}"
 # CI exports release variables into the job environment; tests must control them.
-unset MTATS_VERSION MTATS_BUILD MTATS_CHANNEL MTATS_IDENTITY MTATS_LAST_OLD_BETA_VERSION MTATS_SHELL_TESTS
+unset MTATS_VERSION MTATS_BUILD MTATS_CHANNEL MTATS_IDENTITY MTATS_SHELL_TESTS
 if (($# == 0)); then
   case "$which" in
     all) set -- Scripts/tests/test-*.sh ;;

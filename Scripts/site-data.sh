@@ -5,8 +5,8 @@
 # public/latest.json (stable), public/appcast.xml, public/beta/appcast.xml. Anonymous reads from the
 # public bucket; no credentials needed (run it before any auth step). With an artifact dir (release
 # job), what is being released comes from the artifact instead of the bucket: appcast.xml (the one
-# feed, for both kinds of release), latest.json for a stable release, and beta/appcast.xml when the
-# artifact has one. It refuses an artifact older than what is published (appcast-guard.sh): the release
+# feed, for both kinds of release) and latest.json for a stable release. beta/appcast.xml is always
+# the published one. It refuses an artifact older than what is published (appcast-guard.sh): the release
 # job runs this before it builds the site and before it uploads anything, also when only it is re-run.
 # Prints "bootstrap" when no stable release exists yet (latest.json is a 404). Only a 404 counts as
 # "not published yet"; any other fetch failure exits non-zero so a transient error never deploys an
@@ -40,9 +40,5 @@ else
   fetch appcast.xml "$SITE/public/appcast.xml" || true # 3: keep the committed placeholder
 fi
 [[ -f "$SITE/src/data/latest.json" ]] && cp "$SITE/src/data/latest.json" "$SITE/public/latest.json"
-if [[ -n "$ART" && -f "$ART/beta/appcast.xml" ]]; then
-  cp "$ART/beta/appcast.xml" "$SITE/public/beta/appcast.xml"
-else
-  fetch beta/appcast.xml "$SITE/public/beta/appcast.xml" || true # 3: keep the committed placeholder
-fi
+fetch beta/appcast.xml "$SITE/public/beta/appcast.xml" || true # 3: keep the committed placeholder
 exit 0

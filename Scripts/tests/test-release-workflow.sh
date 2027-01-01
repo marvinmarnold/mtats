@@ -37,8 +37,6 @@ grep -q 'Scripts/fetch-published.sh .*appcast.xml" "$W/appcast.xml"' "$R" || fai
 # The feeds are checked inside the step that makes them, before each is copied into the artifact.
 o=$(line "$R" 'Scripts/check-feed.sh "$W/appcast.xml" "$MTATS_VERSION"'); c=$(line "$R" 'cp "$W/appcast.xml" out/appcast.xml')
 [[ -n "$o" && -n "$c" ]] && (( o < c )) || fail "release.yml must run Scripts/check-feed.sh before the feed reaches out/"
-o=$(line "$R" 'Scripts/check-feed.sh --old-beta "$OLD/appcast.xml"'); c=$(line "$R" 'cp "$OLD/appcast.xml" out/beta/appcast.xml')
-[[ -n "$o" && -n "$c" ]] && (( o < c )) || fail "release.yml must check the old beta feed before it reaches out/"
 
 # The publish job refuses a release older than what is published (site-data.sh with the artifact) in the
 # step that builds the site, which comes before anything is uploaded or deployed.

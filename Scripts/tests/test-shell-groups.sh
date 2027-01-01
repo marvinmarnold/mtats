@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # Written so that the pattern does not match its own line.
-READS='MTATS_(VERSION|BUILD|CHANNEL|LAST_OLD_BETA_VERSION)|GITHUB_[R]EF|git (-C [^ ]+ )?(tag|describe)|release[-]env|version[.]sh|Releases[/]'
+READS='MTATS_(VERSION|BUILD|CHANNEL)|GITHUB_[R]EF|git (-C [^ ]+ )?(tag|describe)|release[-]env|version[.]sh|Releases[/]'
 unlisted() { grep -lE "$READS" "$@" | grep -vxF -f <(Scripts/tests/run.sh --list versioned) -e Scripts/tests/test-shell-groups.sh || true; }
 # This file holds samples of what the pattern finds, so it is left out.
 OUT=$(unlisted Scripts/tests/test-*.sh Scripts/tests/lib-*.sh)

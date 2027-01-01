@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT
 // The mtats lines under the prompt: the general line in the status line's place, the sessions in the hint
-// line's. It reads Claude Code's own list of helpers and the list the mtats
-// helper writes. It makes no request, and its one process is `open`, on a click, with the link of a session.
+// line's.
+// It makes no network request. It reads what Claude Code tells a mod, Claude Code's files on each session and its
+// list of installed plugins, the process list, its own manifest, ~/.config/mtats/agent.json if there is one, and
+// the files in the mtats agents folder. It runs four programs: /bin/ps to see what a session's commands are doing,
+// /bin/sh to write its two kinds of file there and to remove live counts a day old, /bin/rm to remove day files
+// older than 31 days, and /usr/bin/open on a click, with the link of a session. On a press it also writes the
+// clipboard (Copy card) or puts /rename into an empty prompt box.
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types'
-import { BOARD_DAYS, boardOf, cardOf, cut, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
+import { BOARD_DAYS, boardOf, cardOf, cut, dayName, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
 import { isNewer, newerThanRunning, VERSION } from './version'
@@ -65,6 +70,10 @@ let isScoreOpen = false
 let older: { today: string; days: Record<string, Tally>; hasFile: boolean; hasOlder: boolean } | null = null
 // An older file larger than this is left out.
 const OLDER_MAX = 4 * 1024 * 1024
+// A day file older than this is removed, here and by the app (DailySummary.swift).
+export const KEPT_DAYS = 31
+// The day the old files were last looked for.
+let cleaned = ''
 let stopRoll: (() => void) | undefined
 // The turn this session is in: its helpers' requests are counted with its own.
 let mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
@@ -370,6 +379,21 @@ async function readOlder($: EngineInterface, today: string) {
   older = { today, days, hasFile, hasOlder }
 }
 
+// Once a day at most. Only an ordinary file named exactly as a day file, judged by the date in its name.
+async function clean($: EngineInterface, today: string) {
+  if (!house || today === cleaned) return
+  cleaned = today
+  try {
+    const folder = agentsFolder()
+    const oldest = daysBefore(today, KEPT_DAYS)
+    const gone = (await $.fs.list(folder)).filter(f => {
+      const day = /^usage-(\d{4}-\d\d-\d\d)\.jsonl$/.exec(f.name)?.[1]
+      return !!day && day < oldest && f.kind === 'file' && !f.isLink
+    })
+    if (gone.length) await $.process.run(['/bin/rm', '-f', '--', ...gone.map(f => `${folder}/${f.name}`)])
+  } catch {} // no folder, or it cannot be looked at: tomorrow will do
+}
+
 async function showBoard($: EngineInterface) {
   const today = counted.day
   if (!isScoreOpen || !today) return
@@ -596,6 +620,7 @@ export const register: Register = on => {
     installed = { at: -LOOK_MS }
     counted = { day: '', sig: '', tally: null, total: 0, sessions: {} }
     older = null
+    cleaned = ''
     isScoreOpen = false
     mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
     agents = new Map()
@@ -672,6 +697,7 @@ export const register: Register = on => {
       house ||= (await $.env.get('HOME')) ?? ''
       const folder = agentsFolder()
       await countDay()
+      await clean($, dayName(new Date(await $.clock.now())))
       const id = await $.session.id()
       const read_ = async (name: string): Promise<any> => load($, `${folder}/${name}`, await mark($, `${folder}/${name}`), JSON.parse)
       const file = await read_('agents.cache')

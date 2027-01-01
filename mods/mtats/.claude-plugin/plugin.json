@@ -1,9 +1,16 @@
 {
   "name": "mtats",
-  "version": "0.14.4",
-  "description": "Your agents under the prompt: this session, its helpers and the other sessions.",
+  "version": "0.14.5",
+  "displayName": "mtats",
+  "description": "Lines under the prompt: this session, its helpers and a token score. With the mtats app, your other sessions too.",
   "author": { "name": "mtats" },
   "license": "MIT",
+  "homepage": "https://mtats.app",
+  "repository": "https://github.com/marvinmarnold/mtats",
+  "documentationUrl": "https://github.com/marvinmarnold/mtats/tree/main/mods/mtats",
+  "supportUrl": "https://github.com/marvinmarnold/mtats/issues",
+  "privacyPolicyUrl": "https://mtats.app/#privacy",
+  "network": { "hosts": [] },
   "engines": { "claude-code": ">=2.1.333" },
   "types": "./types/index.d.ts"
 }
