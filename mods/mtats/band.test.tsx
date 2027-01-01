@@ -331,6 +331,15 @@ test('Show quiet goes to the quiet ones, also when the others fill the list', as
   for (const name of ['Calm 7', 'Calm 8', 'Calm 9', '8–10 of 10', 'Back to top']) expect(seen).toContain(name)
   await ui.press({ key: 'quiet' })
   expect(textOf(await ui.drawn())).toContain('Busy 0')
+  await ui.unmount()
+  // Too short for a row of their own: one session and one row with both buttons.
+  const short = await $.ui.mount({ ...hint(120), viewport: { columns: 120, rows: 20, isFullscreen: true } })
+  const tight = textOf(await short.drawn())
+  expect(tight).toContain('1–1 of 7')
+  expect(tight).toContain('MoreShow quiet')
+  expect(tight.includes('3 quiet  ')).toBe(false)
+  await short.press({ key: 'quiet' })
+  expect(textOf(await short.drawn())).toContain('Calm 7')
 })
 
 test('each turn that reports its use adds one line, a helper\'s too, under the repository of a worktree', async ($, on) => {

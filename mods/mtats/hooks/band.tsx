@@ -768,7 +768,9 @@ export const register: Register = on => {
     const all = quietOpen ? [...open_, ...live.filter(a => !open_.includes(a))] : open_
     const fold = quiet > 0 ? 1 : 0
     const isWhole = all.length + fold + (stopped ? 1 : 0) <= room
-    const size = isWhole ? all.length : Math.max(1, room - 1 - fold)
+    // With no row to spare for the quiet ones, their button stands beside the other.
+    const isTight = !isWhole && fold === 1 && room < 3
+    const size = isWhole ? all.length : Math.max(1, room - 1 - (isTight ? 0 : fold))
     // The last rows fill the list too, so that the button stays where it is.
     const first_ = Math.min(await read($, from), Math.max(0, all.length - size))
     const listed = all.slice(first_, first_ + size)
@@ -893,6 +895,13 @@ export const register: Register = on => {
         </Box>
       )
     }
+    const quietButton = (
+      <Button key="quiet" label={quietOpen ? 'Hide quiet' : 'Show quiet'} onPress={async () => {
+        // Straight to the quiet ones, which come last.
+        await update($, from, () => (quietOpen ? 0 : open_.length))
+        await update($, isQuietOpen, v => !v)
+      }} />
+    )
     const busy = listed.filter(a => open_.includes(a)).length
 
     return (
@@ -924,14 +933,10 @@ export const register: Register = on => {
           </Box>
         )}
         {open && listed.slice(0, busy).map(otherRow)}
-        {open && quiet > 0 && (
+        {open && quiet > 0 && !isTight && (
           <Box gap={2}>
             <Text dimColor>{`  ${quiet} quiet`.padEnd(covered)}</Text>
-            <Button key="quiet" label={quietOpen ? 'Hide quiet' : 'Show quiet'} onPress={async () => {
-              // Straight to the quiet ones, which come last.
-              await update($, from, () => (quietOpen ? 0 : open_.length))
-              await update($, isQuietOpen, v => !v)
-            }} />
+            {quietButton}
           </Box>
         )}
         {open && listed.slice(busy).map((a, i) => otherRow(a, busy + i))}
@@ -939,6 +944,7 @@ export const register: Register = on => {
           <Box gap={2}>
             <Text dimColor>{`  ${unlisted}`.padEnd(covered)}</Text>
             <Button key="more" label={isLast ? 'Back to top' : 'More'} onPress={() => update($, from, () => (isLast ? 0 : first_ + size))} />
+            {isTight && quietButton}
           </Box>
         ))}
       </Box>
