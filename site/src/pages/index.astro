@@ -124,11 +124,10 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
         <Clip name="5-checkup" label="A clip: a click on CPU opens the panel with Checkup below it: what keeps the Mac awake, which programs listen on a port, what has run for days and what wrote the most to disk." caption="The app’s own panel with sample readings." />
       </section>
       <section id="light" aria-labelledby="light-h">
-        <h2 id="light-h">Light on your Mac</h2>
-        <p>With its panel closed, mtats takes about half the processor time and half the memory it took before.</p>
+        <h2 id="light-h">Light on the processor</h2>
+        <p>With its panel closed, mtats takes about half the processor time it took before.</p>
         <ul>
           <li>4.4 ms of processor time a second (before: 10.3 ms).</li>
-          <li>9.6 MB of memory (before: 19.4 MB of memory).</li>
         </ul>
         <p class="meta">0.4.2-rc.3 against 0.4.2-rc.1, before the change, side by side on a virtual Mac with macOS {measuredOn} and eight cores: panels closed, median of three 60-second runs each, with the command that lists the agents. An open panel takes more. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
       </section>
