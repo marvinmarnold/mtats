@@ -14,4 +14,7 @@ fi
 if [[ -f Tests/Fixtures/score.json ]]; then
   sed '1s/^export default //' mods/mtats/fixtures/score.ts | cmp - Tests/Fixtures/score.json >&2 || { echo "  copy Tests/Fixtures/score.json into the mod" >&2; exit 1; }
 fi
+# The version the code says it is, which the lines compare with the one on disk.
+v=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' mods/mtats/.claude-plugin/plugin.json)
+grep -qx "export const VERSION = '$v'" mods/mtats/hooks/version.ts || { echo "  set VERSION in mods/mtats/hooks/version.ts to $v" >&2; exit 1; }
 grep -q 'register' mods/mtats/hooks/band.tsx || { echo "  mods/mtats/hooks/band.tsx is missing" >&2; exit 1; }

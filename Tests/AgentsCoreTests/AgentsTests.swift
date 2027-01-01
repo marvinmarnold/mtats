@@ -72,18 +72,49 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(cache.opened, 1)
     }
 
+    func testTheWeekIsJudgedByItsPace() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func out(_ percent: Double, left hours: Double) -> Bool {
+            WeeklyLimit.at(percent: percent, resets: now + hours * 3600).runsOut(now: now)
+        }
+        XCTAssertFalse(out(84, left: 3.8), "86% at the end")
+        XCTAssertTrue(out(84, left: 48))
+        XCTAssertFalse(out(49, left: 84))
+        XCTAssertTrue(out(50, left: 84))
+        XCTAssertFalse(out(10, left: 167), "one busy hour is no pace")
+        XCTAssertTrue(out(15, left: 167))
+        XCTAssertTrue(out(100, left: 1))
+        XCTAssertFalse(WeeklyLimit.stale.runsOut(now: now))
+        for (hours, value) in [(84.0, "84%, runs short, on track 50%"), (3.36, "84%, on track 98%")] {
+            let rows = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + hours * 3600), now: now).rows
+            XCTAssertTrue(rows.contains(Row("Claude week", value, fraction: 0.84)), value)
+        }
+    }
+
     func testTheLabelMarksASessionThatNeedsYou() {
         var waiting = AgentEntry(id: "a", name: "tide", state: .needsYou, subtasks: 2)
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         let reading = AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .at(percent: 37, resets: Date()),
                                            now: Date(timeIntervalSince1970: 7300))
-        XCTAssertEqual(reading.lines, [Line("1 · 37%", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(reading.lines, [Line("1 needs you", icon: "exclamationmark.circle.fill")])
         XCTAssertEqual(reading.severity, .warning)
         XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
         XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
         let none = AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp)
         XCTAssertEqual(none.lines, [])
         XCTAssertFalse(none.rows.contains { $0.value.contains("%") })
+        XCTAssertFalse(none.rows.contains { $0.value.contains("Weekly limit") })
+        XCTAssertTrue(AgentsWidget.reading(AgentSummary(agents: []), weekly: .stale).rows.contains { $0.value.hasPrefix("Weekly limit: a new week") })
+    }
+
+    func testTheBarSaysHowManyNeedYouAndNothingElseThen() {
+        func lines(_ states: [AgentState]) -> [Line] {
+            let agents = states.enumerated().map { AgentEntry(id: "a\($0.offset)", name: "tide", state: $0.element) }
+            return AgentsWidget.reading(AgentSummary(agents: agents), weekly: .at(percent: 37, resets: Date()), score: 5).lines
+        }
+        XCTAssertEqual(lines([.working, .idle]), [Line("2 · 37% · " + TokenScore.short(5))])
+        XCTAssertEqual(lines([.needsYou, .idle]), [Line("1 needs you", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(lines([.needsYou, .needsYou, .idle]), [Line("2 need you", icon: "exclamationmark.circle.fill")])
     }
 
     /// A stand-in for `claude`: a script with this body.
@@ -134,6 +165,72 @@ final class AgentsTests: XCTestCase {
         XCTAssertNotEqual(one, two)
         try Data("{}".utf8).write(to: claude.appendingPathComponent("jobs/ab/state.json"))
         XCTAssertEqual(ClaudeAgents.stamp(claude: claude).count, 2)
+    }
+
+    func testOnlyTheRunningSessionsFilesAreReadAndOnlyAWaitingOneCounts() throws {
+        let claude = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: claude) }
+        let sessions = claude.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        var opened: [String] = []
+        func waiting() -> [String: Double?] {
+            ClaudeAgents.waiting(claude: claude) {
+                opened.append(($0 as NSString).lastPathComponent)
+                return FileManager.default.contents(atPath: $0)
+            }
+        }
+        XCTAssertEqual(waiting(), [:])
+        // Typed by hand, never a copy of a real file.
+        let mine = "\(getpid()).json", parent = "\(getppid()).json"
+        func write(_ name: String, _ text: String) throws {
+            try Data(text.utf8).write(to: sessions.appendingPathComponent(name))
+        }
+        try write(mine, #"{"sessionId":"made-up","status":"waiting","statusUpdatedAt":5000}"#)
+        try write(parent, #"{"sessionId":"other","status":"busy","statusUpdatedAt":5000}"#)
+        for name in ["999999999.json", "\(getpid()).key", "notes.json"] { try write(name, #"{"sessionId":"x","status":"waiting"}"#) }
+        XCTAssertEqual(waiting(), ["made-up": 5])
+        XCTAssertEqual(opened.sorted(), [mine, parent].sorted())
+        try write(mine, #"{"sessionId":"made-up","status":"waiting"}"#)
+        XCTAssertEqual(waiting(), ["made-up": nil])
+        for broken in ["{", #"{"sessionId":"made-up"}"#, #"{"sessionId":"made-up","status":"waiting","statusUpdatedAt":"x"}"#] {
+            try write(mine, broken)
+            XCTAssertEqual(waiting(), [:], broken)
+        }
+        // One caught half written is read once more.
+        var halves = ["{", #"{"sessionId":"made-up","status":"waiting","statusUpdatedAt":5000}"#]
+        try FileManager.default.removeItem(at: sessions.appendingPathComponent(parent))
+        XCTAssertEqual(ClaudeAgents.waiting(claude: claude) { _ in Data(halves.removeFirst().utf8) }, ["made-up": 5])
+    }
+
+    func testAChangeInWhoWaitsAsksAtOnceAndNothingElseDoes() {
+        var gate = ClaudeAgents.Gate()
+        func asks(_ waiting: Set<String>?, _ at: Double, due: Bool = false) -> Bool {
+            gate.asks(due: due, waiting: waiting, stamp: ["a"], at: Date(timeIntervalSince1970: at), anyway: false)
+        }
+        XCTAssertTrue(asks([], 0, due: true))
+        XCTAssertFalse(asks([], 5))
+        XCTAssertTrue(asks(["s"], 10))
+        XCTAssertFalse(asks(["s"], 15))
+        XCTAssertFalse(asks(["s"], 40, due: true))
+        XCTAssertFalse(asks(nil, 45))
+        XCTAssertTrue(asks([], 50))
+        XCTAssertFalse(asks(["t"], 55), "held: one such ask in 10 s")
+        XCTAssertTrue(asks(["t"], 61))
+        gate.seen = ["old"]
+        XCTAssertTrue(asks([], 90, due: true), "asked at the widget's own pace")
+        XCTAssertTrue(asks(["u"], 95), "which holds no change back")
+    }
+
+    func testAWaitingRowSaysHowLongItHasWaited() {
+        var waiting = AgentEntry(id: "a", name: "tide", state: .needsYou)
+        (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
+        func row(_ since: [String: Double?]) -> String {
+            AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .notSetUp, waiting: since,
+                                 now: Date(timeIntervalSince1970: 7300)).rows[1].value
+        }
+        XCTAssertEqual(row(["a": 7060]), "needs you: input needed · waiting 4m · Claude Code · hill")
+        XCTAssertEqual(row(["a": nil]), "needs you: input needed · Claude Code · hill · 2h")
+        XCTAssertEqual(row([:]), "needs you: input needed · Claude Code · hill · 2h")
     }
 
     func testAListThatFailsIsDropped() {

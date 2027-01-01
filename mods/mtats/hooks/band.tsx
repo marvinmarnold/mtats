@@ -9,6 +9,7 @@ import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types
 import { BOARD_DAYS, boardOf, cardOf, cut, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
+import { isNewer, newerThanRunning, VERSION } from './version'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
@@ -50,6 +51,9 @@ const MAX_HELPERS = 5
 // What the status line and the hint line said: render hooks may not write state.
 let status = ''
 let tasks = 0
+// The disk is looked at for a newer mod this often.
+const LOOK_MS = 5 * 60_000
+let installed: { at: number; newer?: string } = { at: -LOOK_MS }
 // When this session last stopped, as far as this load of the mod has seen.
 let ended = 0
 // The day file as last read, so that it is read again only when it changes.
@@ -166,14 +170,17 @@ const count = (n: number) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n > 0 ? S
 
 // Whole columns go, the one with the highest `drop` first; only then is a name cut.
 type Column = { drop?: number; name?: true; cells: string[] }
+// A name is counted as no wider than this when columns are dropped, and then takes what room there is.
+const NAME = 20
 const table = (columns: Column[], width: number) => {
   let kept = columns.filter(c => c.name || c.drop === undefined || c.cells.some(Boolean))
   const wide = (c: Column) => Math.max(...c.cells.map(x => x.length))
-  const total = () => kept.reduce((n, c) => n + wide(c) + 2, -2)
+  const held = (c: Column) => (c.name ? Math.min(wide(c), NAME) : wide(c))
+  const total = () => kept.reduce((n, c) => n + held(c) + 2, -2)
   for (const drop of [3, 2, 1]) if (total() > width) kept = kept.filter(c => c.drop !== drop)
   const sizes = kept.map(wide)
   const at = kept.findIndex(c => c.name)
-  if (at >= 0) sizes[at] = Math.max(8, Math.min(sizes[at]!, width - (total() - sizes[at]!)))
+  if (at >= 0) sizes[at] = Math.max(8, Math.min(sizes[at]!, width - (total() - held(kept[at]!))))
   return (kept[0]?.cells ?? []).map((_, row) =>
     kept.map((c, i) => cut(c.cells[row]!, sizes[i]!).padEnd(sizes[i]!) + '  '))
 }
@@ -565,7 +572,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const u = e.usage
-    if (u) {
+    // The score and the daily summary count every line, so another maker's model adds none.
+    if (u && /claude/i.test(u.model)) {
       try {
         const at = await $.clock.now()
         const d = new Date(at)
@@ -585,6 +593,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     stopRoll?.()
+    installed = { at: -LOOK_MS }
     counted = { day: '', sig: '', tally: null, total: 0, sessions: {} }
     older = null
     isScoreOpen = false
@@ -698,10 +707,13 @@ export const register: Register = on => {
       const own = await read_(`claude-${id}.json`)
       const resetsAt: number | undefined = typeof own?.reading?.resetsAt === 'number' ? own.reading.resetsAt : undefined
       const files = await readNew($)
+      const cwd = await $.session.cwd()
+      if (now - installed.at >= LOOK_MS) installed = { at: now, newer: await newerThanRunning($, cwd) }
       const value: Snap = {
+        newer: installed.newer,
         now,
         id,
-        cwd: homely(await $.session.cwd()),
+        cwd: homely(cwd),
         top: firstLine(status),
         helpers,
         tasks: Math.max(0, tasks - helpers.filter(a => !a.held).length),
@@ -886,7 +898,8 @@ export const register: Register = on => {
     const waiting = active.filter(a => groupOf(a) === 0)
     const since = (a: Session) => (a.started ? age(s.now - a.started * 1000) : '-')
     // Claude Code gives the lines under the prompt less than half the window and cuts the rest without a word.
-    const room = Math.max(1, Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - Math.min(s.helpers.length, MAX_HELPERS + 1))
+    const newer = isNewer(s.newer, VERSION) ? s.newer : undefined
+    const room = Math.max(1, Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - (newer ? 1 : 0) - Math.min(s.helpers.length, MAX_HELPERS + 1))
     const open_ = [...active, ...closable]
     const all = quietOpen ? [...open_, ...live.filter(a => !open_.includes(a))] : open_
     const fold = quiet > 0 ? 1 : 0
@@ -949,8 +962,7 @@ export const register: Register = on => {
     const otherRows = table([
       ...lead(listed.map(stateOf), liveCells.slice(shown.length), verdicts.map(v => v?.text ?? ''), listed.map(since),
         listed.map(a => a.model ?? TOOLS[a.tool] ?? '-')),
-      // Long names are cut before the columns after them go.
-      { name: true, cells: listed.map(a => cut(a.name, Math.max(20, width - 110))) },
+      { name: true, cells: listed.map(a => a.name) },
       // Why, where the state does not already say it.
       { drop: 2, cells: listed.map((a, i) => {
         const why = verdicts[i]?.why ?? ''
@@ -971,13 +983,15 @@ export const register: Register = on => {
     const sign = `● ${close.text}`
     // First, as it says what this terminal is for; cut in the middle, so that a worktree keeps its name.
     const place = (isNarrow ? '' : 'This session · ') + (s.cwd ? cut(s.cwd, Math.max(12, Math.min(40, width - 60))) + ' · ' : '')
-    const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, 40)}` : '')
+    const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, Math.max(40, width - place.length - sign.length - close.why.length - 15))}` : '')
     const first = waiting[0]
     const summary = isNarrow ? 'Others' : 'Other sessions'
     const working = active.filter(moves).length
-    const still = active.length - waiting.length - working
+    // Without word of its tokens, a turn is not one that has stopped.
+    const inTurn = active.filter(a => stateOf(a) === 'in a turn').length
+    const still = active.length - waiting.length - working - inTurn
     const safe = live.filter(a => verdictOf(a)?.text === 'Safe to close').length
-    const counts = [working > 0 && `${working} working`, still > 0 && `${still} not moving`, quiet > 0 && `${quiet} quiet`,
+    const counts = [working > 0 && `${working} working`, inTurn > 0 && `${inTurn} in a turn`, still > 0 && `${still} not moving`, quiet > 0 && `${quiet} quiet`,
       safe > 0 && `${safe} safe to close`]
       .filter(Boolean).join(' · ') || (first ? '' : '0 working')
     let need = first ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
@@ -1043,6 +1057,7 @@ export const register: Register = on => {
             }}><Text dimColor>score?</Text></Button>
           )}
         </Box>
+        {newer && <Text dimColor wrap="truncate">{`mtats ${newer} is here: /reload-plugins`}</Text>}
         {shown.map((helper, i) => (
           <Box paddingLeft={2} key={helper.id}>
             <Button key={'helper-' + helper.id} plain label={helper.name} onPress={async () => { await $.ui.view({ agentId: helper.id }) }}>
