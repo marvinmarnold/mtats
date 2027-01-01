@@ -175,6 +175,8 @@ private func hand(to command: [String], folder: String? = nil) -> String? {
     defer { posix_spawn_file_actions_destroy(&actions) }
     if let folder, FileManager.default.fileExists(atPath: folder) { posix_spawn_file_actions_addchdir_np(&actions, folder) }
     var pid = pid_t(), status: Int32 = 0
+    // Nothing typed before the other program shows is meant for it.
+    tcflush(0, TCIFLUSH)
     guard posix_spawn(&pid, command[0], &actions, nil, argv, envp) == 0 else { return "could not be started" }
     while waitpid(pid, &status, 0) < 0, errno == EINTR {}
     return status == 0 ? nil : "did not work"
@@ -222,7 +224,8 @@ private func show(_ agent: AgentEntry) -> String? {
         return hand(to: select + ["attach-session", "-t", found.session]).map { "tmux \($0)." }
     }
     if let job = agent.job {
-        guard let claude = program("claude") ?? ClaudeAgents.find(home: home) else { return "claude was not found." }
+        // The list may come from the shared file: never a word that reads as an option.
+        guard isPlainID(job), let claude = program("claude") ?? ClaudeAgents.find(home: home) else { return "claude was not found." }
         return hand(to: [claude, "attach", job], folder: agent.cwd).map { "claude attach \($0)." }
     }
     let name = Bar.cut(Bar.clean(agent.name), 24)
@@ -233,7 +236,7 @@ private func show(_ agent: AgentEntry) -> String? {
 // MARK: the command
 
 func top(_ arguments: [String]) {
-    let interval = max(1, arguments.first.flatMap(Double.init) ?? 2)
+    let interval = min(max(1, arguments.first.flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil } ?? 2), 3600)
     let terminal = isatty(0) == 1 && isatty(1) == 1 && !["", "dumb"].contains(environment["TERM"] ?? "")
     var model = TopModel(plain: !terminal)
     guard terminal else {
@@ -242,7 +245,7 @@ func top(_ arguments: [String]) {
         Thread.sleep(forTimeInterval: 1)
         let width = environment["COLUMNS"].flatMap(Int.init) ?? (isatty(1) == 1 ? size().width : 80)
         model.sample(agentsToo: false)
-        print(TopLayout.lines(model.screen, width: max(20, width), height: nil, now: Date()).joined(separator: "\n"))
+        print(TopLayout.lines(model.screen, width: min(max(20, width), 500), height: nil, now: Date()).joined(separator: "\n"))
         return
     }
     tcgetattr(0, &topSaved)
@@ -278,8 +281,12 @@ func top(_ arguments: [String]) {
         let n = read(0, &bytes, bytes.count)
         if n < 0, errno == EINTR { continue }
         if n <= 0 { break } // the connection is gone
-        // Arrows, function keys and the mouse send escape sequences, which have digits in them.
-        if bytes[0] == 27 { continue }
+        // Arrows, function keys, the mouse and a paste are not keys, and have digits in them; on a slow link they
+        // can come in pieces, so what follows at once goes with them.
+        if n > 1 || bytes[0] == 27 {
+            while poll(&wait, 1, 50) > 0, read(0, &bytes, bytes.count) > 0 {}
+            continue
+        }
         var chosen: AgentEntry?
         model.screen.message = nil
         let rows = model.screen.rows ?? []

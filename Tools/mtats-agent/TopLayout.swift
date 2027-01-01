@@ -77,12 +77,18 @@ public enum TopLayout {
         return String(latin.unicodeScalars.map { $0.value < 127 && $0.value >= 32 ? Character($0) : "?" })
     }
 
+    /// A control character, or one that turns the direction of the text or breaks the line.
+    private static func unsafe(_ s: Unicode.Scalar) -> Bool {
+        s.properties.generalCategory == .control || [0x061C, 0x200E, 0x200F, 0x2028, 0x2029].contains(s.value)
+            || (0x202A...0x202E).contains(s.value) || (0x2066...0x2069).contains(s.value)
+    }
+
     /// The parts cut to the width, then painted, so that no line can be too wide. Whatever a session, a process or
     /// the Mac is called, no control character of it reaches the terminal.
     private static func paint(_ parts: [Part], _ width: Int, _ screen: TopScreen) -> String {
         var out = "", left = width
         for part in parts where left > 0 {
-            var text = String(String.UnicodeScalarView(part.text.unicodeScalars.map { $0.properties.generalCategory == .control ? " " : $0 }))
+            var text = String(String.UnicodeScalarView(part.text.unicodeScalars.map { unsafe($0) ? " " : $0 }))
             if screen.plain || screen.ascii { text = ascii(text) }
             text = Bar.cut(text, left)
             if screen.plain || screen.ascii { text = ascii(text) }

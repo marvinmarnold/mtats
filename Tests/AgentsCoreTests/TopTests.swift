@@ -89,14 +89,14 @@ final class TopTests: XCTestCase {
 
     func testNoControlCharacterOfANameReachesTheTerminal() {
         var s = screen([agent("a", .needsYou, name: "x\u{1B}]52;c;AAAA\u{7}\u{1B}[2J\u{9B}31m\u{202E}y\r\nz")])
-        s.rows?[0].waitingFor = "\u{1B}[8m prompt"
+        s.rows?[0].waitingFor = "\u{1B}[8m\u{200F}\u{2028} prompt"
         s.host = "h\u{1B}[31m"
         s.readings.busiest = [AppUse("\u{1B}]0;t\u{7}", cpu: 2)]
         s.message = "x\u{1B}[2J runs in a window"
         s.colour = false
         for width in [45, 100] {
             let text = TopLayout.lines(s, width: width, height: 30, now: now).joined()
-            XCTAssertTrue(text.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control }, text.debugDescription)
+            XCTAssertTrue(text.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control && ![0x200F, 0x2028, 0x202E].contains($0.value) }, text.debugDescription)
         }
     }
 
