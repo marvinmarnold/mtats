@@ -158,7 +158,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
         <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS {measuredOn}: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
       </section>
       <section id="privacy" aria-labelledby="privacy-h">
-        <h2 id="privacy-h">Privacy</h2>
+        <h2 id="privacy-h">What it reads, and what leaves your Mac</h2>
         <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac. The lists of busy apps and coding agents are read on your Mac and sent nowhere. The list of sessions comes from the Claude Code on your Mac, the running processes and a few small state files. Transcripts are not opened.</p>
         <p>Like most websites, mtats.app's host keeps request logs (including IP address, time, path, and app or browser version) for 30 days; we keep only weekly totals.</p>
       </section>
