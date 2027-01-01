@@ -126,6 +126,7 @@ final class WidgetStore {
     /// A reading from a call or from a landing. Only a tick adds to the history.
     private func take(_ reading: Reading, of state: WidgetState, at date: Date, isTick: Bool) {
         let isShown = inPanel.contains(state.widget.id)
+        let reading = spikeRows(reading, widget: state.widget.id)
         state.held = (reading, date)
         if isTick, let load = reading.load {
             state.history.append(load, at: date)

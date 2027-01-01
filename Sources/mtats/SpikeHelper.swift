@@ -8,6 +8,7 @@ final class SpikeLink {
     private var process: Process?
     private var input: FileHandle?
     private(set) var isOpen = false
+    private(set) var closedAt: TimeInterval?
     var onOpen: (String) -> Void = { _ in }
     var onClosed: () -> Void = {}
 
@@ -33,7 +34,11 @@ final class SpikeLink {
             for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
                 print("HELPER \(line)")
                 DispatchQueue.main.async {
-                    if line == "closed" { self?.isOpen = false; self?.onClosed() }
+                    if line == "closed" {
+                        self?.isOpen = false
+                        self?.closedAt = ProcessInfo.processInfo.systemUptime
+                        self?.onClosed()
+                    }
                     if line.hasPrefix("open ") { self?.onOpen(String(line.dropFirst(5))) }
                 }
             }
@@ -67,9 +72,6 @@ enum SpikeHelper {
                     case "close": statusBar.spikeClose()
                     case "settings":
                         statusBar.openSettings(); idle()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                            print("settings active=\(NSApp.isActive) key=\(NSApp.keyWindow?.title ?? "none") front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
-                        }
                     default: break
                     }
                 }

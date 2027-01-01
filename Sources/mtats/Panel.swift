@@ -93,11 +93,13 @@ final class Panel: NSObject, NSPopoverDelegate {
         // An accessory app gets no keys until it is active and the popover is its key window.
         NSApp.activate(ignoringOtherApps: true)
         controller.view.window?.makeKey()
+        spikeLog("shown key=\(controller.view.window?.isKeyWindow == true) active=\(NSApp.isActive) front=\(spikeFront())")
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.open?.contentViewController?.view.window else { return event }
             // A key with a modifier is somebody else's shortcut.
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return event }
             guard event.keyCode == 53 else { return self.onKey(event.keyCode) ? nil : event }
+            spikeLog("key 53")
             self.close()
             // Back to the app that was in front, unless a window of ours is open.
             if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
@@ -112,6 +114,7 @@ final class Panel: NSObject, NSPopoverDelegate {
     }
 
     private func ended() {
+        spikeLog("closed")
         (open, closedAt) = (nil, ProcessInfo.processInfo.systemUptime)
         monitors.compactMap { $0 }.forEach(NSEvent.removeMonitor)
         monitors = []
