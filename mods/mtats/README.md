@@ -32,7 +32,7 @@ It does not open the record of your conversations and saves no prompt or answer.
 All in `~/Library/Application Support/mtats/agents`, in files readable by your account alone:
 
 - `usage-<date>.jsonl`: one line for each turn of a Claude model (time, session id, the project folder's name, the model's name, token counts). A file dated more than 31 days back is removed the next time the mod, or the app, runs.
-- `live/<session id>`: the token count of the running turn and when tokens last moved. A file more than a day old is removed when a session next starts.
+- `live/<session id>`: the token count of the running turn, when tokens last moved, and whether the session can be closed (the words of its line, without the reason, and since when). It is written again once a minute while the session runs. A file more than a day old is removed when a session next starts.
 
 To remove everything, delete that folder; the app keeps its own files there too.
 
