@@ -37,15 +37,4 @@ final class AgentCacheTests: XCTestCase {
         XCTAssertEqual(Subtasks.running(in: folder, now: Date()), ["read docs"])
         XCTAssertEqual(Subtasks.running(in: folder, now: Date().addingTimeInterval(3600)), [])
     }
-
-    func testTheLogStaysUnderOneMegabyte() throws {
-        let store = SessionStore(folder: folder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let log = folder.appendingPathComponent("readings.jsonl")
-        try Data(String(repeating: #"{"at":1,"sessionID":"old"}"# + "\n", count: 40_000).utf8).write(to: log)
-        store.append(UsageReading(at: 2, sessionID: "new"))
-        XCTAssertLessThan(try Data(contentsOf: log).count, SessionStore.logCap)
-        XCTAssertEqual(store.readings().last?.sessionID, "new")
-        XCTAssertEqual(store.readings().count, try String(contentsOf: log, encoding: .utf8).split(separator: "\n").count)
-    }
 }

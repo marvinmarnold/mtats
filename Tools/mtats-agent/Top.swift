@@ -187,30 +187,28 @@ private func hand(to command: [String], folder: String? = nil) -> String? {
     return status == 0 ? nil : "did not work"
 }
 
-/// The pane this process runs in: of `mtats term`, or of the person's own tmux on its usual socket.
+/// The pane this process runs in, of the person's own tmux on its usual socket.
 private func tmuxPane(of pid: Int32) -> (server: [String], pane: String, session: String, socket: String)? {
     guard let path = tmuxPath else { return nil }
     let parents = Dictionary(SystemProcesses().table().map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
-    for server in [[path, "-L", termSocket], [path]] {
-        let process = Process(), pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = server.dropFirst() + ["list-panes", "-a", "-F", "#{pane_pid} #{pane_id} #{session_id} #{socket_path}"]
-        process.environment = environment.filter { $0.key != "TMUX" }
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { continue }
-        let answer = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        var panes: [Int32: [String]] = [:]
-        for line in answer.split(separator: "\n") {
-            let f = line.split(separator: " ", maxSplits: 3).map(String.init)
-            if f.count == 4, let id = Int32(f[0]) { panes[id] = f }
-        }
-        var at = pid, hops = 0
-        while at > 1, hops < 24 {
-            if let f = panes[at] { return (server, f[1], f[2], f[3]) }
-            (at, hops) = (parents[at] ?? 0, hops + 1)
-        }
+    let process = Process(), pipe = Pipe()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = ["list-panes", "-a", "-F", "#{pane_pid} #{pane_id} #{session_id} #{socket_path}"]
+    process.environment = environment.filter { $0.key != "TMUX" }
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    guard (try? process.run()) != nil else { return nil }
+    let answer = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    var panes: [Int32: [String]] = [:]
+    for line in answer.split(separator: "\n") {
+        let f = line.split(separator: " ", maxSplits: 3).map(String.init)
+        if f.count == 4, let id = Int32(f[0]) { panes[id] = f }
+    }
+    var at = pid, hops = 0
+    while at > 1, hops < 24 {
+        if let f = panes[at] { return ([path], f[1], f[2], f[3]) }
+        (at, hops) = (parents[at] ?? 0, hops + 1)
     }
     return nil
 }
@@ -235,7 +233,7 @@ private func show(_ agent: AgentEntry) -> String? {
     }
     let name = Bar.cut(Bar.clean(agent.name), 24)
     if agent.tool != "claude" { return "\(name) runs in a window on the Mac. Only that window can show it." }
-    return "\(name) runs in a window on the Mac. Start agents in mtats term, or send one to the background with /bg, to reach them from here."
+    return "\(name) runs in a window on the Mac. Send it to the background with /bg to reach it from here."
 }
 
 // MARK: the command

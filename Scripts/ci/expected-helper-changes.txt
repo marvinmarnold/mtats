@@ -3,3 +3,7 @@
 # Scripts/ci/compare-helper.sh (or mod-old-tests) a line, with the reason after #. Only lines that are new against the
 # base count, and an id that did not differ is an error.
 mod-old-tests # Mod 0.14.6: a closed line may drop '1 quiet' to keep a name whole, and the live file now also says whether the session can be closed
+help # `term`, `watch` and `receipt` are gone
+setup-bad-flag # the same list of commands
+no-command # the same list of commands
+unknown-command # the same list of commands

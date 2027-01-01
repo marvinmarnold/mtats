@@ -19,10 +19,6 @@ MASKS = [
     (r"\b(?:1[7-9]|20)\d{8}(?:\.\d+)?\b", "<time>"),
     # The name of a settings backup is the second it was made.
     (r"\.backup-\d{8}-\d{6}", ".backup-<stamp>"),
-    # `watch` starts its report with the time of day.
-    (r"(?m)^\d{1,2}:\d\d:\d\d(?:\s?[AP]M)?(?=  \d+ sessions)", "<clock>"),
-    # What the runner's other processes used while `watch` looked.
-    (r"other processes \d+\.\d s CPU", "other processes <n> s CPU"),
     # The fake `claude` names its caller as the one live session, and process numbers are not repeatable.
     (r'"pid": ?\d+', '"pid": <pid>'),
     # Links are signed with a key made at random on first use.
@@ -33,9 +29,7 @@ STEPS = [
     "statusline-missing", "statusline-bad-id", "bar-claude", "bar-narrow", "bar-wrapped", "bar-antigravity",
     "bar-settings", "bar-empty", "bar-broken", "refresh", "bar-after-refresh", "setup-dry", "setup-yes", "setup-again",
     "setup-undo", "setup-undo-again", "setup-wrap", "setup-wrap-again", "setup-wrap-undo", "setup-changed", "setup-changed-undo",
-    "setup-broken", "setup-bad-flag", "help", "no-command", "unknown-command", "watch", "receipt-empty", "receipt",
-    "term-start", "term-attach", "term-draw", "term-list", "term-go-next", "term-go-number", "term-new",
-    "term-quit-refused", "term-quit-forced", "term-quit-gone", "term-unknown", "mod-old-tests",
+    "setup-broken", "setup-bad-flag", "help", "no-command", "unknown-command", "mod-old-tests",
 ]
 
 
@@ -74,6 +68,9 @@ def files(home, binaries):
         for name in sorted(names + [f for f in folders if os.path.islink(os.path.join(folder, f))]):
             path = os.path.join(folder, name)
             rel = os.path.relpath(path, home)
+            # The base may still write this log, which is gone: without it every step would have to be announced.
+            if rel.endswith("mtats/agents/readings.jsonl"):
+                continue
             if os.path.islink(path):
                 out.append(("== %s -> %s" % (rel, os.readlink(path)), []))
                 continue

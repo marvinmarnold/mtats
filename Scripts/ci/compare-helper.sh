@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Usage: compare-helper.sh <folder with mtats-agent and its library> <work folder> <out-dir>
+# Usage: compare-helper.sh <folder with mtats-agent> <work folder> <out-dir>
 # Runs one build of mtats-agent against invented fixtures and leaves what each step printed, its exit code and every
 # file of its HOME in <out-dir>/steps; compare_helper.py compares two such folders. Give both sides the same
 # <work folder>, which is deleted first: the helper prints paths.
@@ -15,7 +15,7 @@ rm -rf "$2"; mkdir -p "$2" "$3/steps"
 W=$(cd "$2" && pwd -P); OUT=$(cd "$3" && pwd -P)
 H=$W/home; BIN=$W/bin
 mkdir -p "$H/tmp" "$BIN" "$W/fake"
-cp "$BUILT/mtats-agent" "$BUILT/libMTatsPluginKit.dylib" "$BIN/"
+cp "$BUILT/mtats-agent" "$BIN/"
 STATE="$H/Library/Application Support/mtats/agents"
 NOW=$(date +%s)
 PY=/usr/bin/python3
@@ -37,32 +37,20 @@ if /usr/bin/sandbox-exec -f "$W/sandbox.sb" /usr/bin/touch "$W/outside" 2>/dev/n
 fi
 rm "$H/inside"
 
-# A `claude` that lists invented sessions; the live one is whoever asks. A `tmux` that writes down what it is told.
+# A `claude` that lists invented sessions; the live one is whoever asks.
 cat >"$W/fake/claude" <<'S'
 #!/bin/sh
 printf '[%s,\n' '{"pid":'$PPID',"sessionId":"sess-live","name":"invented work","cwd":"/work/shop-api","status":"busy","kind":"interactive","startedAt":1600000000000}'
 printf '%s,\n' '{"sessionId":"sess-wait","id":"job-1","name":"waits for an answer","cwd":"/work/site","state":"blocked","waitingFor":"a choice","kind":"background","startedAt":1600000100000}'
 printf '%s]\n' '{"sessionId":"sess-gone","id":"job-2","cwd":"/work/old","state":"working","kind":"background"}'
 S
-cat >"$BIN/tmux" <<'S'
-#!/bin/sh
-shift 5 # -u -L <socket> -f <conf>
-printf '%s\n' "$*" >>"$HOME/tmux.log"
-case "$1" in
-  has-session) [ -f "$HOME/.tmux-live" ] ;;
-  list-windows) cat "$HOME/.tmux-windows" 2>/dev/null || true ;;
-  list-clients) echo 100 ;;
-  display-message) case "$*" in *" -p "*) echo /work ;; esac ;;
-esac
-S
-chmod +x "$W/fake/claude" "$BIN/tmux"
+chmod +x "$W/fake/claude"
 
 # step <id> <stdin> <argument>...: one call. A setting for this call alone goes in the array EXTRA.
 EXTRA=()
 step() {
   local id=$1 code=0
   printf '%s' "$2" >"$W/stdin"; shift 2
-  rm -f "$H/tmux.log"
   (cd "$H" && exec /usr/bin/perl -e 'alarm shift; exec @ARGV' 60 \
     /usr/bin/env -i HOME="$H" CFFIXED_USER_HOME="$H" TMPDIR="$H/tmp" PATH="$W/fake:/usr/bin:/bin" TZ=UTC \
     LANG=en_US.UTF-8 COLUMNS=100 SHELL=/bin/sh SWIFT_DETERMINISTIC_HASHING=1 ${EXTRA[@]+"${EXTRA[@]}"} \
@@ -80,8 +68,8 @@ must() {
 }
 
 # statusline
-# The helper logs a reading only when its numbers are new, and the reset times are numbers too. So each call moves them on by
-# a second: otherwise the same step is new or not, as a second happened to pass or not.
+# The helper notes when a session's numbers last changed, and the reset times are numbers too. So each call moves them on by
+# a second: otherwise the same step is a change or not, as a second happened to pass or not.
 input() { # <session> <cost> <five hour %> <week %>; the limits reset about half a minute away from a full minute
   echo >>"$W/inputs"
   local now; now=$(($(date +%s) + $(wc -l <"$W/inputs")))
@@ -93,7 +81,7 @@ MINE='read -r line; printf "mine: %s" "${#line}"'
 step statusline-normal "$(input sess-live 1.25 20 82)" statusline
 AGAIN=$(input sess-live 1.75 21 84)
 step statusline-again "$AGAIN" statusline
-step statusline-wrapped "$AGAIN" statusline "$MINE" # the very same numbers: not logged twice
+step statusline-wrapped "$AGAIN" statusline "$MINE" # the very same numbers: no change
 step statusline-empty "" statusline
 step statusline-broken '{"session_id": ' statusline "$MINE"
 step statusline-missing '{"session_id":"sess-bare"}' statusline
@@ -189,46 +177,6 @@ rm "$claude_settings"
 step help "" --help
 step no-command ""
 step unknown-command "" frobnicate
-step watch "" watch 1 0
-
-# receipt
-rm -rf "$STATE"; mkdir -p "$STATE"
-step receipt-empty "" receipt
-cat >"$STATE/load.json" <<'J'
-{"100.1":{"key":"100.1","tool":"claude","folder":"shop-api","startedAt":1600000000,"lastSeen":1600003725,"cpuMs":754000,"footprint":0,"peakFootprint":1610612736,"processes":0,"peakProcesses":12,"ended":true},
- "200.1":{"key":"200.1","tool":"codex","folder":"site","startedAt":1600000000,"lastSeen":1600000042,"cpuMs":4200,"footprint":52428800,"peakFootprint":73400320,"processes":2,"peakProcesses":3,"ended":false}}
-J
-reading() { # <at> <session> <key> <cost> <week %>
-  printf '{"at":%s,"sessionID":"%s","key":"%s","costUSD":%s,"weeklyPercent":%s,"resetsAt":1600600000,"limitAt":%s}\n' "$1" "$2" "$3" "$4" "$5" "$1"
-}
-{
-  reading 1600000000 s-a 100.1 1.0 10; reading 1600000000 s-b 300.1 2.0 10
-  reading 1600000100 s-a 100.1 2.5 13; reading 1600000200 s-b 300.1 2.5 13
-  reading 1600000300 s-a 100.1 3.0 15
-} >"$STATE/readings.jsonl"
-step receipt "" receipt
-
-# term, with the fake tmux beside the helper. No terminal: the picker reads what it is given and leaves at its end.
-rm -rf "$STATE"; seed_agents
-window() { local first=$1; shift; printf '%s' "$first"; printf '|:|%s' "$@"; printf '\n'; }
-step term-start "" term
-touch "$H/.tmux-live"
-{
-  window @0 0 1 "" home /work "" "" 0 0 1
-  window @1 1 111 claude "invented work" /work/shop-api job-7 1600000000 0 1 ""
-  window @2 2 222 codex "a shell of # and % marks" /work/site "" 1600000050 1 0 ""
-} >"$H/.tmux-windows"
-step term-attach "" term
-seed_agents; step term-draw "" term draw
-seed_agents; step term-list $'\r' term list
-seed_agents; step term-go-next "" term go next
-seed_agents; step term-go-number "" term go 2
-seed_agents; step term-new "" term new
-step term-quit-refused "" term quit
-step term-quit-forced "" term quit --force
-rm "$H/.tmux-live"
-step term-quit-gone "" term quit
-step term-unknown "" term nonsense
 
 left=$(find "$(getconf DARWIN_USER_TEMP_DIR)/TemporaryItems" -path '*/NSIRD_mtats-agent_*' 2>/dev/null || true)
 [[ -z "$left" ]] || { echo "compare-helper: the helper left files outside HOME: $left" >&2; exit 1; }

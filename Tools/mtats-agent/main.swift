@@ -2,8 +2,6 @@
 // mtats-agent bar [--wrap '<command>']                      the terminal bar, for Claude Code and Antigravity
 // mtats-agent setup [--yes] [--wrap] | setup --undo        points their status lines at it, and back
 // mtats-agent statusline ['<your status line command>']   keeps this session's numbers, then runs yours unchanged
-// mtats-agent watch [interval s] [seconds]                live sessions and their load
-// mtats-agent receipt                                     one receipt for each session seen
 // mtats-agent top [seconds]                                the Mac and its agents, for a phone over SSH
 import AgentOpen
 import AgentsCore
@@ -74,8 +72,6 @@ func bar() {
     var settings = BarSettings(FileManager.default.contents(atPath: home + "/.config/mtats/agent.json"))
     if environment["NO_COLOR"]?.isEmpty == false { settings.colour = false }
     if settings.links { settings.linkKey = LinkKey.load(folder: store.folder) }
-    // The strip of mtats term already shows every agent.
-    if environment["MTATS_TERM"] != nil || shownInTerm(input.sessionID) { settings.lines.removeAll { $0 == "agents" } }
     var here = input.sessionID, subtasks = input.subtasks, key: String?
     if input.tool == "antigravity" {
         recordAgyLimits(data, folder: store.folder, now: now)
@@ -192,59 +188,15 @@ func copyHelper(to installed: URL) throws {
 
 func usage() {
     FileHandle.standardError.write(Data(
-        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | watch [interval] [seconds] | receipt | term | top [seconds]\n".utf8))
+        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | top [seconds]\n".utf8))
     exit(64)
-}
-
-func watch() {
-    let interval = max(1, arguments.count > 1 ? Double(arguments[1]) ?? 5 : 5)
-    let end = arguments.count > 2 ? Date().addingTimeInterval(Double(arguments[2]) ?? 0) : .distantFuture
-    let tracker = AgentTracker()
-    tracker.sessionIDs = {
-        Dictionary(store.files().compactMap { f in f.reading.key.map { ($0, f.reading.sessionID) } }, uniquingKeysWith: { _, b in b })
-    }
-    setvbuf(stdout, nil, _IOLBF, 0)
-    while true {
-        let snapshot = tracker.sample()
-        store.record(snapshot)
-        let reporting = Set(store.files().compactMap(\.reading.key))
-        // Over 2% of one core is taken as busy. An idle prompt stays under it.
-        let busy = 2 / Double(ProcessInfo.processInfo.activeProcessorCount)
-        if snapshot.sessions.contains(where: { !reporting.contains($0.key) && ($0.cpuPercent ?? 0) > busy }) {
-            store.append(UsageReading(at: Date().timeIntervalSince1970, sessionID: "", unmetered: true))
-        }
-        let live = snapshot.sessions.filter { !$0.ended }
-        print("\(Date().formatted(date: .omitted, time: .standard))  \(live.count) sessions, \(live.reduce(0) { $0 + $1.processes }) processes, "
-            + String(format: "other processes %.1f s CPU", snapshot.notAttributedMs / 1000))
-        for s in snapshot.sessions {
-            let load = s.cpuPercent.map { String(format: "%5.1f%%", $0) } ?? "    ? "
-            print("  \(s.folder.padding(toLength: 22, withPad: " ", startingAt: 0)) \(s.tool)  CPU \(load) of the Mac, "
-                + "\(Receipt.time(s.cpuMs / 1000)) in all  \(Receipt.bytes(s.footprint))  \(s.processes) processes"
-                + (s.ended ? "  ended" : "") + (reporting.contains(s.key) ? "" : "  no status line"))
-        }
-        if Date() >= end { return }
-        Thread.sleep(forTimeInterval: interval)
-    }
-}
-
-func receipt() {
-    let readings = store.readings()
-    let shares = LimitShare.split(readings)
-    for r in ReceiptBuilder.receipts(load: store.loadRecords(), files: store.files(), readings: readings, shares: shares) {
-        print(r.text)
-    }
-    let measured = readings.contains { $0.weeklyPercent != nil }
-    print("other use of the weekly limit: " + (measured ? String(format: "%.1f points", shares.other) : "not known"))
 }
 
 switch arguments.first {
 case "bar": bar()
-case "term": term(Array(arguments.dropFirst()))
 case "top": top(Array(arguments.dropFirst()))
 case "refresh": refresh()
 case "setup": setup()
 case "statusline": statusLine()
-case "watch": watch()
-case "receipt": receipt()
 default: usage()
 }

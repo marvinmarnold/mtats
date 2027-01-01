@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`mtats top` in a pseudo terminal, run for real. See term-check.sh.
+"""`mtats top` in a pseudo terminal, run for real. See top-check.sh.
 
 A private tmux plays the phone's terminal. The sessions are made up: a `claude` of this script's own answers
 `agents --json` and `attach`, and `sleep` processes stand for the sessions' processes.
@@ -26,7 +26,7 @@ esac
 """.format(run=run))
 os.chmod(bin_ + "/claude", 0o755)
 env = {"HOME": home, "PATH": bin_ + ":/usr/bin:/bin", "TERM": "xterm-256color", "LANG": "en_US.UTF-8", "SHELL": "/bin/sh",
-       "MTATS_AGENT_DIR": state, "MTATS_TMUX": tmux, "MTATS_TERM_SOCKET": "mtats-top-none", "TMUX_TMPDIR": sockets}
+       "MTATS_AGENT_DIR": state, "MTATS_TMUX": tmux, "TMUX_TMPDIR": sockets}
 
 
 def T(sock, *args):
