@@ -56,6 +56,7 @@ jobs:
           changed=$(git diff --name-only "$BASE" HEAD -- .github/workflows/compare-helper.yml Scripts/ci/{compare-helper.sh,compare-mod.sh,compare_helper.py,compare_look.py})
           [[ -z "$changed" ]] || echo "::warning title=compare-helper judged by its own copy::This pull request changes the scripts of this check. Read these before trusting a green result: ${changed//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build both helpers
+        id: build
         env:
           BASE: ${{ needs.compare-helper-changes.outputs.base }}
         run: |
@@ -68,7 +69,7 @@ jobs:
               swift build -c release --arch arm64 --product mtats-agent
               bin=$(swift build -c release --arch arm64 --show-bin-path)
               mkdir -p "$RUNNER_TEMP/built/$side"
-              cp "$bin/mtats-agent" "$bin/libMTatsPluginKit.dylib" "$RUNNER_TEMP/built/$side/"
+              cp "$bin/mtats-agent" "$RUNNER_TEMP/built/$side/"
             )
           done
       - name: Run both helpers
@@ -91,8 +92,9 @@ jobs:
           # And the head's own, which must pass.
           mkdir -p "$RUNNER_TEMP/mod-home"
           env -i HOME="$RUNNER_TEMP/mod-home" PATH="$PATH" TZ=UTC LANG=en_US.UTF-8 DISABLE_AUTOUPDATER=1 claude plugin test mods/mtats </dev/null
+      # Without both builds there is nothing to compare, and the build's own error is the one to read.
       - name: Compare
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         shell: bash
         env:
           BASE: ${{ needs.compare-helper-changes.outputs.base }}
@@ -101,11 +103,11 @@ jobs:
           Scripts/ci/compare_helper.py compare "$RUNNER_TEMP/compare/base" "$RUNNER_TEMP/compare/head" \
             "$RUNNER_TEMP/base-expected.txt" Scripts/ci/expected-helper-changes.txt | tee "$RUNNER_TEMP/compare/result.txt"
       - name: Summary
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         run: |
           { echo '```'; tail -c 60000 "$RUNNER_TEMP/compare/result.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         with:
           name: compare-helper
           path: ${{ runner.temp }}/compare

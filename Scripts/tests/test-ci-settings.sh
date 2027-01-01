@@ -56,6 +56,13 @@ for edit in 's/path: out\/$/path: .build\//' 's/path: out$/path: artifact/' 's/^
   artifact "$T/release.yml" && fail "a release.yml changed with $edit should not pass"
 done
 
+# The release and the site's deploy write the same feed, so they take turns; and neither may cancel the one that waits.
+turns() { grep -A3 '^concurrency:$' "$1" | sed 's/ *#.*//' | tr -d '\n'; }
+for file in "$RELEASE" "$ROOT/.github/workflows/site.yml"; do
+  [[ "$(turns "$file")" == "concurrency:  group: release  cancel-in-progress: false  queue: max" ]] \
+    || fail "$(basename "$file") must wait in the group 'release' with queue: max"
+done
+
 # One gate, and all of it: the whole line has to be there, without a `|| true` or another target.
 gate() { [[ "$(grep -cE '^ +(- )?run: make gate$' "$1")" == 1 ]]; }
 for f in "$CI" "$RELEASE"; do
