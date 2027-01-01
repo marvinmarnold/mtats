@@ -49,5 +49,16 @@ for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
 done
 Scripts/stamp-sdk.sh "${OURS[@]}"
 
+# SPIKE: the panel helper is the app's own binary in a bundle of its own.
+H="$APP/Contents/Helpers/Panel.app"
+mkdir -p "$H/Contents/MacOS"
+cp "$HOST" "$H/Contents/MacOS/mtats"
+Scripts/set-rpaths.sh "$H/Contents/MacOS/mtats" "@executable_path/../../../../Frameworks"
+cp "$APP/Contents/Info.plist" "$H/Contents/Info.plist"
+PB=/usr/libexec/PlistBuddy
+$PB -c "Set :CFBundleIdentifier com.mtats.app.panel" -c "Set :CFBundleName mtats Panel" "$H/Contents/Info.plist"
+$PB -c "Delete :CFBundleURLTypes" "$H/Contents/Info.plist"
+$PB -c "Delete :SUFeedURL" "$H/Contents/Info.plist" 2>/dev/null || true # a debug build has none
+
 Scripts/sign-app.sh "$APP"
 echo "Packaged $APP ($CONFIG)"

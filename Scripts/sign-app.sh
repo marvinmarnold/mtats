@@ -30,6 +30,9 @@ for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   sign --identifier "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$b/Contents/Info.plist")" "$b"
 done
 
+# SPIKE: the panel helper, inside the app
+sign --identifier com.mtats.app.panel --entitlements "$ENTITLEMENTS" "$APP/Contents/Helpers/Panel.app"
+
 # 4. The app
 sign --identifier com.mtats.app --entitlements "$ENTITLEMENTS" "$APP"
 
