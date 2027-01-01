@@ -71,7 +71,7 @@ grep -q rung <<<"$OUT" && fail "there is no rung before 0.2.0: $OUT"
 refuses "rung for 0.2: 1900, product code 2000: a stable 0.2.999 needs both" --release 0.2.999
 refuses "rung for 0.3: 1608" --release 0.3.999
 passes "rung for 0.2: 1900, product code 2000: 100 lines over, this candidate cannot become the stable release as it is" --release 0.2.999-rc.1
-passes "rung for 0.4: 3500, product code 2000: within the rung" --release 0.4.999
+passes "rung for 0.4: 3636, product code 2000: within the rung" --release 0.4.999
 passes "rung for 9.9: 3500, product code 2000: within the rung" --release 9.9.999
 # Within the rung means the code and the number.
 rm Sources/Core1/Big*; product_tree 1900
@@ -93,4 +93,12 @@ mkdir -p Sources/AgentsCore Plugins/AgentsWidget; seq 700 >Sources/AgentsCore/A.
 echo 750 >Scripts/line-ceiling-agents.txt
 passes "agents plugin: 750 lines, ceiling 750, room 0"
 echo more >>Sources/AgentsCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-agents.txt"
+echo 751 >Scripts/line-ceiling-agents.txt
+
+# And so has Checkup.
+mkdir -p Sources/CheckupCore Plugins/CheckupWidget; seq 300 >Sources/CheckupCore/A.swift; seq 9 >Plugins/CheckupWidget/Info.plist
+echo 309 >Scripts/line-ceiling-checkup.txt
+passes "checkup plugin: 309 lines, ceiling 309, room 0"
+passes "product code: 1900 lines, ceiling 1900, room 0"
+echo more >>Sources/CheckupCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-checkup.txt"
 exit 0

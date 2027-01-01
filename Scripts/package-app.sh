@@ -13,7 +13,7 @@ swift build "${FLAGS[@]}"
 # The .build/<config> convenience symlink is not created by every toolchain (hosted runners lack it).
 BIN_DIR=$(swift build "${FLAGS[@]}" --show-bin-path)
 export MTATS_BIN_DIR="$BIN_DIR"
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   Scripts/build-plugin.sh "$widget"
 done
 
@@ -37,7 +37,7 @@ Scripts/set-rpaths.sh "$APP/Contents/Helpers/mtats-agent"
 
 Scripts/render-info-plist.sh "$APP/Contents/Info.plist" "$CONFIG"
 
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   cp -R ".build/plugins/${widget}Widget.bundle" "$APP/Contents/Resources/Plugins/"
 done
 cp "$BIN_DIR/libMTatsPluginKit.dylib" "$APP/Contents/Frameworks/"
@@ -49,7 +49,7 @@ ditto "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
 
 OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" "$APP/Contents/Helpers/mtats-agent")
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   OURS+=("$APP/Contents/Resources/Plugins/${widget}Widget.bundle/Contents/MacOS/${widget}Widget")
 done
 Scripts/stamp-sdk.sh "${OURS[@]}"

@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
-import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally } from './hooks/score'
+import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 import { isNewer, newerThanRunning, VERSION } from './hooks/version'
 
@@ -30,6 +30,8 @@ const CACHE = JSON.stringify({ agents: [
 type Days = Record<string, string>
 // What the helper keeps for this session.
 let own = ''
+// What else lies in the agents folder, as a listing gives it.
+let others: { name: string; kind: 'file' | 'dir' | 'other'; isLink: boolean }[] = []
 // The live files of sessions, by id; a session on the old mod has none.
 let lives: Record<string, string> = {}
 // Every file and folder asked for.
@@ -59,6 +61,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   const clock = mock.clock(on, { now: at })
   own = ''
   manifest = ''
+  others = []
   lives = {}
   reads = []
   rows = {}
@@ -80,10 +83,11 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     reads.push(e.path)
     if (e.path.endsWith('/agents/live')) return entries(lives)
     if (e.path.endsWith('/.claude/sessions')) return entries(Object.fromEntries(Object.entries(files).map(([pid, text]) => [`${pid}.json`, text])))
-    return entries({
+    const listed = entries({
       ...(cache ? { 'agents.cache': cache } : {}), ...(notes ? { 'notes.json': JSON.stringify(notes) } : {}),
       ...(own ? { 'claude-me.json': own } : {}), ...Object.fromEntries(Object.entries(days).map(([day, text]) => [`usage-${day}.jsonl`, text])),
     })
+    return { value: [...listed.value, ...others.map(o => ({ ...o, size: 0, mtimeMs: 0 }))] }
   })
   mock.env(on, { HOME: '/h' })
   panes = []
@@ -164,11 +168,12 @@ for (const width of [45, 60, 76, 100, 200]) {
     expect(seen.includes('shift+tab')).toBe(false)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
-    expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     await ui.press({ key: 'quiet' })
     const open = await words(ui)
+    // Closed, the count of quiet ones may give way to a name; open, it has its own line.
+    expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(open).toContain('and 1 stopped')
     // A narrow terminal goes without the model and the verdict, and the lines keep to their own width.
     expect(open.includes('Codex')).toBe(width >= 100)
@@ -194,6 +199,107 @@ test('no helpers and no cache', async ($, on) => {
   const seen = await words(ui)
   expect(seen).toContain('This session')
   expect(seen.includes('Other sessions')).toBe(false)
+  await ui.unmount()
+})
+
+// Twelve sessions with long names and large numbers, two of them nothing was asked in yet.
+const LONG = 'Rework the made-up orchard inventory and its sharing page for autumn'
+const CROWD = JSON.stringify({ agents: Array.from({ length: 12 }, (_, i) => ({
+  id: 'x' + i, name: `${i} ${LONG}`, tool: 'claude', state: i === 0 ? 0 : i < 9 ? 1 : 2, live: true, pid: 100 + i,
+  says: i === 0 ? 'needs you: input needed' : i < 9 ? 'working' : 'replied', started: NOW / 1000 - 90_000,
+})) })
+const crowd = (on: any) => {
+  const clock = engine(on, 0, CROWD)
+  lives = Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['x' + i, JSON.stringify({ out: 10_612_345, moved: NOW })]))
+  files = { 110: fileOf('x10'), 111: fileOf('x11') }
+  return clock
+}
+// Every list row as drawn: its indent and its words.
+const rowsOf = (node: any, found: number[] = []): number[] => {
+  if (Array.isArray(node)) node.forEach(n => rowsOf(n, found))
+  else if (node && typeof node === 'object') {
+    const kids = node.children ?? node.props?.children
+    if (node.props?.paddingLeft === 2) found.push(2 + columns(textOf(kids?.[0]?.children ?? kids?.[0]?.props?.children ?? kids)))
+    rowsOf(kids, found)
+  }
+  return found
+}
+
+for (const columns of [80, 100, 101, 104, 110, 120, 150]) {
+  test(`a list row takes one line at ${columns} columns, and what does not fit is behind More`, async ($, on) => {
+    const clock = crowd(on)
+    await start($)
+    const ui = await $.ui.mount({ ...hint(columns), viewport: { columns, rows: 30, isFullscreen: true } })
+    await ui.press({ key: 'others' })
+    await clock.advance(6000)
+    const tree = await ui.drawn()
+    const widths = rowsOf(tree)
+    expect(widths.length).toBeGreaterThan(0)
+    for (const w of widths) expect(w).toBeLessThanOrEqual(columns - 4)
+    // 30 rows of screen leave 7 lines under the two headers, rows and the More line together.
+    expect(widths.length).toBeLessThanOrEqual(6)
+    expect(textOf(tree)).toContain('More')
+    // The ones that can go are on the first page.
+    expect(textOf(tree)).toContain('Safe to close ')
+    await ui.unmount()
+  })
+}
+
+test('emoji and East Asian characters count two columns, in a cut and in a row', async ($, on) => {
+  expect([columns('abc'), columns('果樹園'), columns('🍎✔️'), columns('e\u0301')]).toEqual([3, 6, 4, 1])
+  expect(cut('果樹園の在庫と共有ページ', 9)).toBe('果樹…ージ')
+  const list = JSON.parse(CACHE).agents.map((a: any) => ({ ...a, name: '果樹園の在庫と共有ページ 🍎🍐🍊 '.repeat(3) }))
+  engine(on, 0, JSON.stringify({ agents: list }))
+  await start($)
+  const ui = await $.ui.mount(hint(100))
+  await ui.press({ key: 'others' })
+  const widths = rowsOf(await ui.drawn())
+  expect(widths.length).toBeGreaterThan(0)
+  for (const w of widths) expect(w).toBeLessThanOrEqual(96)
+  await ui.unmount()
+})
+
+test('the live file says whether this session can be closed, and since when, with no reason', async ($, on) => {
+  const clock = engine(on, 1, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await clock.advance(2000)
+  expect(written.at(-1).close).toEqual({ verdict: 'Keep open', at: NOW })
+  expect(Object.keys(written.at(-1)).sort()).toEqual(['at', 'close', 'id', 'moved', 'out'])
+})
+
+test('a quiet session writes its live file again once a minute, and no more often', async ($, on) => {
+  const clock = engine(on, 0, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await clock.advance(2000)
+  expect(written.length).toBe(1)
+  await clock.advance(55_000)
+  expect(written.length).toBe(1)
+  await clock.advance(10_000)
+  expect(written.length).toBe(2)
+  expect(written[1].at - written[0].at).toBeGreaterThanOrEqual(60_000)
+  expect(written[1].close).toEqual(written[0].close)
+  await clock.advance(120_000)
+  expect(written.length).toBeLessThanOrEqual(4)
+})
+
+test('the closed line drops words before it cuts the name', async ($, on) => {
+  const name = 'Orchard inventory sharing'
+  const list = JSON.parse(CACHE).agents
+  list[1] = { ...list[1], name }
+  engine(on, 0, JSON.stringify({ agents: list.slice(0, 3) }))
+  await start($)
+  const ui = await $.ui.mount(hint(76))
+  expect(textOf(await ui.drawn())).toContain(`1 needs you: ${name}`)
   await ui.unmount()
 })
 
@@ -278,6 +384,8 @@ test('another session is new only where its file can say so and names no prompt'
   const seen = textOf(await ui.drawn())
   expect(seen).toContain('1 safe to close')
   expect(/Safe to close[^\n]*?tab n/.test(seen)).toBe(true)
+  // Nothing was asked in it, so it never replied.
+  expect(seen).toMatch(/new +Safe to close [^●]*?tab n/)
   files = {}
 })
 
@@ -396,6 +504,7 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   await $.turn.complete({ ...turn, turnId: 'a', usage })
   await $.turn.complete({ ...turn, turnId: 'b', agentId: 'h0', usage })
   await $.turn.complete({ ...turn, turnId: 'c' })
+  await $.turn.complete({ ...turn, turnId: 'd', usage: { ...usage, model: 'glm-5.3' } })
   expect(runs.length).toBe(2)
   const sent = JSON.stringify(runs[1])
   expect(sent).toContain('usage-1970-01-12.jsonl')
@@ -708,10 +817,10 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
     session('o', 'old mod'), session('n', 'asker', { group: 0, state: 0, says: 'needs you: input needed' }),
     session('h', 'helped', { group: 2, state: 2, says: 'at its prompt' })]
   const clock = engine(on, 0, JSON.stringify({ agents }))
-  let ticks = 0
+  let ticks = 0, isResting = false
   on('process.run', (_: any, e: any) => {
     const isPs = e.argv[0] === '/bin/ps'
-    if (isPs) ticks += 1
+    if (isPs && !isResting) ticks += 1
     return { value: { exitCode: 0, stderr: '', stdout: isPs ? psReply(e.argv, ps([10, 1, 60, `0:0${ticks}.00`])) : '' } }
   })
   lives = {
@@ -724,12 +833,22 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   await start($)
   const ui = await $.ui.mount(hint(160))
   expect(textOf(await ui.drawn())).toContain('1 needs you: asker, 10m · 2 working · 1 in a turn · 2 not moving')
+  // A second look gives the processor, with the list still closed: it moves too.
+  await clock.advance(20_000)
+  lives.w = JSON.stringify({ out: 12_400, moved: NOW + 20_000 })
+  lives.h = JSON.stringify({ out: 300, moved: NOW + 20_000 })
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn())).toContain('3 working · 1 in a turn · 1 not moving')
+  lives.w = JSON.stringify({ out: 12_400, moved: NOW + 30_000 })
+  lives.h = JSON.stringify({ out: 300, moved: NOW + 30_000 })
   await ui.press({ key: 'others' })
   await clock.advance(5000)
   const seen = textOf(await ui.drawn())
   expect(seen).toMatch(/working +● 12\.4k tok +Keep open +10m +- +writer/)
   expect(seen).toMatch(/working +● 300 tok +Keep open +10m +- +helped/)
-  expect(seen).toMatch(/running +Keep open +10m +- +runner +40% cpu/)
+  // Processor alone is moving: the same word and the same count as tokens.
+  expect(seen).toMatch(/working +● +Keep open +10m +- +runner +\d+% cpu/)
+  expect(seen).toContain('3 working')
   expect(seen).toMatch(/no tokens 2m +Keep open +10m +- +quiet one/)
   expect(seen).toContain('reload for live tokens')
   expect(seen).toContain('needs you: input needed')
@@ -742,7 +861,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   }
   expect(colours.size).toBe(2)
   // More tokens: the number climbs to them and not past.
-  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 7000 })
+  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 32_000 })
   let last = 12_400
   for (let i = 0; i < 16; i++) {
     await clock.advance(500)
@@ -751,7 +870,8 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
     last = found
   }
   expect(last).toBe(20_000)
-  // Nothing more arrives, as after a crash: no longer working, and still.
+  // Nothing more arrives and nothing uses the processor, as after a crash: no longer working, and still.
+  isResting = true
   await clock.advance(20_000)
   const after = textOf(await ui.drawn())
   expect(after.includes('working')).toBe(false)
@@ -803,7 +923,7 @@ test('a turn counts the tokens written in it and its helpers, and writes them fo
   await step('t1', 'h0')
   await clock.advance(1000)
   const last = () => written[written.length - 1]
-  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570 })
+  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570, close: { verdict: 'Keep open', at: NOW } })
   expect(last().argv.slice(4, 6)).toEqual(['/h/Library/Application Support/mtats/agents/live', 'me'])
   expect(last().argv[2]).toContain('umask 077')
   expect(last().argv[2]).toContain('mv -f')
@@ -1216,4 +1336,55 @@ test('a marketplace install asks the list of installed plugins, for this folder\
   expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/website' }])).toBe('99.0.0')
   expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/web' }])).toBe('98.0.0')
   expect(await newest([{ version: '0.0.9' }])).toBe(undefined)
+})
+
+test('Show and Hide stand first on their line, whatever the counts say after them', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify(SCENE))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  const line = async () => {
+    const find = (node: any): any => Array.isArray(node) ? node.map(find).find(Boolean)
+      : !node || typeof node !== 'object' ? undefined
+        : node.props?.key === 'others-line' || node.key === 'others-line' ? node : find(node.children ?? node.props?.children)
+    return textOf(find(await ui.drawn()))
+  }
+  expect(await line()).toMatch(/^ShowOther sessions · /)
+  await ui.press({ key: 'others' })
+  await clock.advance(5000)
+  expect(await line()).toMatch(/^HideOther sessions · /)
+})
+
+test('day files older than 31 days are removed once a day, and nothing else is', async ($, on) => {
+  // Just before midnight.
+  const at = new Date(2031, 2, 15, 23, 59, 0).getTime()
+  const today = '2031-03-15'
+  const name = (back: number) => `usage-${daysBefore(today, back)}.jsonl`
+  const clock = engine(on, 0, null, undefined, undefined, {}, at)
+  const removed: string[][] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/rm') removed.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  const file = (n: string) => ({ name: n, kind: 'file' as const, isLink: false })
+  others = [
+    ...[0, 30, 31, 32, 400].map(back => file(name(back))),
+    // Odd names, all of them long ago.
+    ...['usage-2000-01-01.jsonl.bak', 'usage-2000-01-01.json', 'Usage-2000-01-01.jsonl', 'xusage-2000-01-01.jsonl',
+      'usage-2000-1-1.jsonl', 'usage-.jsonl', '.usage-2000-01-01.jsonl', 'usage-2000-01-01.jsonl\n', 'notes-2000-01-01.jsonl'].map(file),
+    // A folder, a link and something else, each with a day file's name.
+    { name: 'usage-2000-01-02.jsonl', kind: 'dir' as const, isLink: false },
+    { name: 'usage-2000-01-03.jsonl', kind: 'other' as const, isLink: true },
+    { name: 'usage-2000-01-04.jsonl', kind: 'other' as const, isLink: false },
+  ]
+  await start($)
+  const folder = '/h/Library/Application Support/mtats/agents'
+  const first = ['/bin/rm', '-f', '--', `${folder}/${name(32)}`, `${folder}/${name(400)}`]
+  expect(removed).toEqual([first])
+  await clock.advance(30_000)
+  expect(removed.length).toBe(1)
+  // The next day the 31st day back has become the 32nd.
+  await clock.advance(60_000)
+  expect(removed.length).toBe(2)
+  expect(removed[1]).toContain(`${folder}/${name(31)}`)
+  expect(removed[1]).not.toContain(`${folder}/${name(30)}`)
 })

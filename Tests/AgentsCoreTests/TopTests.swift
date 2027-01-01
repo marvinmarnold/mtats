@@ -123,7 +123,8 @@ final class TopTests: XCTestCase {
     func testEachReadingForReal() {
         var sampler = TopSampler()
         sampler.sample()
-        Thread.sleep(forTimeInterval: 0.6)
+        // The system may hand the same figures again within a second, so the second look comes after that.
+        Thread.sleep(forTimeInterval: 1.1)
         sampler.sample()
         let r = sampler.readings
         XCTAssertTrue((0...1).contains(r.cpu ?? -1))

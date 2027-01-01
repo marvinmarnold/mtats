@@ -117,7 +117,9 @@ final class SitePicturesTests: XCTestCase {
         // Every widget the app comes with. No update controls: the test has no version of its own to show.
         let widgets: [MTatsWidget] = [Named("agents", AgentsWidget().displayName), Named("battery", "Battery"), states[0].widget, Named("disk", "Disk"),
                                       GPUWidget(), states[1].widget, states[2].widget]
-        try write(SettingsView(settings: settings, loader: PluginLoader(defaults: temporaryDefaults()), widgets: widgets, updateControls: nil,
-                               onToggle: {}, hasLoad: { store.hasLoad($0) }), to: folder.appendingPathComponent("settings.png"))
+        let shownStore = WidgetStore(settings: settings)
+        for widget in widgets { _ = shownStore.add(widget) }
+        try write(SettingsView(settings: settings, loader: PluginLoader(defaults: temporaryDefaults()), store: shownStore, updateControls: nil,
+                               onToggle: {}), to: folder.appendingPathComponent("settings.png"))
     }
 }

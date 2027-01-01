@@ -3,9 +3,9 @@ import AgentOpen
 import AgentsCore
 import Foundation
 import MTatsPluginKit
+import UserNotifications
 
-/// Counts on a queue of its own and hands the result over at a later call (ADR-0008). Nothing runs that a call
-/// did not start, so a widget that is off, or a display that is asleep, costs nothing.
+/// Counts on a queue of its own and posts the result to the host as it lands (ADR-0013). Nothing runs that a call did not start, so a widget that is off, or a display that is asleep, costs nothing.
 public final class AgentsWidget: MTatsWidget {
     public let id = "agents"
     public let displayName = "mAgents"
@@ -16,7 +16,6 @@ public final class AgentsWidget: MTatsWidget {
 
     private let gather: (_ ask: Bool, _ context: SampleContext) -> Reading
     private let start: (@escaping () -> Void) -> Void
-    private var pending: Reading?
     private var scanned: Date?, asked: Date?
     private var busy = false, shown = false
 
@@ -32,11 +31,15 @@ public final class AgentsWidget: MTatsWidget {
         var listed: [ListedAgent]?
         var weekly = WeeklyLimit.Cache()
         var score = TokenScore.Cache()
+        var files = OtherLimit.Cache()
+        var others: [OtherLimit] = []
         var gate = ClaudeAgents.Gate()
+        var daily = DailySummary()
         self.init(gather: { ask, context in
+            // Other tools' limits show in the panel alone, so their files are read only then.
+            if context.panelOpen || context.reason == .panelOpened { others = OtherLimit.read(cache: &files) }
             if context.panelOpen || context.now.timeIntervalSince(counted) >= 29.5 { (counts, counted) = ([:], context.now) }
-            // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who
-            // waits, which is looked for at every count, except in Low Power Mode.
+            // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who waits, which is looked for at every count, except in Low Power Mode.
             let waiting = context.lowPower ? nil : ClaudeAgents.waiting()
             let ask = gate.asks(due: ask, waiting: waiting.map { Set($0.keys) }, stamp: ClaudeAgents.stamp(), at: context.now,
                                 anyway: context.reason == .panelOpened || listed == nil)
@@ -45,9 +48,12 @@ public final class AgentsWidget: MTatsWidget {
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             let names = Dictionary(summary.agents.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             let today = TokenScore.count(cache: &score, context: context, names: listed == nil ? nil : names, now: Date())
+            let shownIDs = context.panelOpen || context.reason == .panelOpened ? summary.agents.map(\.id) : []
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
-                                        score: today.score, board: today.board, waiting: waiting ?? [:])
+                                        score: today.score, board: today.board, waiting: waiting ?? [:], others: others,
+                                        safe: Set(shownIDs.filter { CloseVerdict.isSafe($0, now: Date()) }),
+                                        yesterday: daily.check(now: Date(), notify: AgentsWidget.post))
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -71,12 +77,12 @@ public final class AgentsWidget: MTatsWidget {
             if ask { asked = context.now }
             start { [weak self] in
                 guard let reading = self?.gather(ask, context) else { return }
-                Self.onMain { self?.pending = reading; self?.busy = false }
+                Self.onMain {
+                    guard let self else { return }
+                    (self.busy, self.shown) = (false, true)
+                    NotificationCenter.default.post(name: Notification.Name("com.mtats.landed"), object: self, userInfo: ["reading": reading])
+                }
             }
-        }
-        if let reading = pending {
-            (pending, shown) = (nil, true)
-            return reading
         }
         return shown ? nil : Reading(lines: [], rows: [Row("", "Looking for agents…")])
     }
@@ -86,18 +92,18 @@ public final class AgentsWidget: MTatsWidget {
     }
 
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
-                        board: ScoreBoard? = nil, waiting: [String: Double?] = [:], now: Date = Date()) -> Reading {
+                        board: ScoreBoard? = nil, waiting: [String: Double?] = [:], others: [OtherLimit] = [],
+                        safe: Set<String> = [], yesterday: [DailySummary.Project] = [], now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
-        if totals.waiting > 0 {
-            // Somebody waits: those words alone.
-            lines = [Line("\(totals.waiting) need\(totals.waiting == 1 ? "s" : "") you", icon: "exclamationmark.circle.fill")]
-        } else if totals.live > 0 {
+        if totals.live > 0 {
             // Three bare numbers: agents, the week used, today's token score. The panel has the words.
             var text = "\(totals.live)"
             if case .at(let percent, _) = weekly { text += String(format: " · %.0f%%", percent) }
             if let score { text += " · " + TokenScore.short(score) }
+            // Somebody waits: in front, a mark with how many, which the host colours and says in words.
+            if totals.waiting > 0 { text = "● \(totals.waiting)  " + text }
             lines = [Line(text)]
         }
         // With more than one tool the head says how many of each.
@@ -107,11 +113,15 @@ public final class AgentsWidget: MTatsWidget {
             let each = tools.map { "\($0.value.count) \($0.key)" }.joined(separator: ", ")
             head = head.replacingOccurrences(of: "\(totals.live) agents", with: "\(totals.live) agents (\(each))")
         }
-        var rows = [Row("", [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
+        var top = [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · ")
+        let safe = Set(summary.agents.filter { $0.live && $0.state == .idle && safe.contains($0.id) }.map(\.id))
+        // Said in the head only where it stays one line of the panel.
+        if !safe.isEmpty, top.count <= 24 { top += " · \(safe.count) safe to close" }
+        var rows = [Row("", top)]
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
         rows += shown.filter(\.live).map { a in
-            var parts = [a.words]
+            var parts = [safe.contains(a.id) ? "Safe to close" : a.words]
             // How long it has waited, where its file says; else, as for the others, how long it has run.
             let since = a.state == .needsYou ? waiting[a.id] ?? nil : nil
             if let since { parts.append("waiting " + age(now.timeIntervalSince1970 - since)) }
@@ -137,13 +147,33 @@ public final class AgentsWidget: MTatsWidget {
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
             var used = String(format: "%.0f%%", percent)
+            if weekly.runsOut(now: now) { used += ", runs short" } // the host colours the percent in the bar by these words
             // The host draws a tick on the bar where these words say (PanelLayout.mark).
             if let mark = onTrack(resets, now: now) { used += String(format: ", on track %.0f%%", mark * 100) }
             rows.append(Row("Claude week", used, fraction: percent / 100))
             rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
         }
-        rows += board?.rows ?? []
+        rows += OtherLimit.rows(others, now: now) + (board?.rows ?? [])
+        // A headed list: its note ends it, and needs the full stop to be read as a note.
+        if !yesterday.isEmpty {
+            rows.append(Row("", "Yesterday by project"))
+            rows += yesterday.prefix(5).map { Row($0.name, "\(DailySummary.percent($0.share)) · \(DailySummary.count($0.tokens)) tokens") }
+            rows.append(Row("", "A cached token weighs less. Claude Code only."))
+        }
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
+    }
+
+    /// One notification. macOS asks the person for permission the first time one is due, never before.
+    private static func post(_ text: String) {
+        // Not from a test or the smoke copy, which must not put a question on the screen.
+        guard let id = Bundle.main.bundleIdentifier, !id.hasSuffix(".smoke"), Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: .alert) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.body = text
+            center.add(UNNotificationRequest(identifier: "com.mtats.agents.daily", content: content, trigger: nil))
+        }
     }
 
     /// The share of the week gone by, which is the use at a steady pace; nil once the reset is past.

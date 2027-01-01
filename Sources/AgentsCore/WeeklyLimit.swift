@@ -10,6 +10,13 @@ public enum WeeklyLimit: Equatable, Sendable {
     case stale
     case at(percent: Double, resets: Date)
 
+    /// Whether the week runs out before it resets at the pace so far. The first day counts as a whole one.
+    public func runsOut(now: Date) -> Bool {
+        guard case .at(let percent, let resets) = self else { return false }
+        let week = 7 * 86400.0
+        return percent * week / min(max(week - resets.timeIntervalSince(now), 86400), week) >= 100
+    }
+
     public static var folder: URL { URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents") }
 
     static let fileCap = 65536, filesCap = 200

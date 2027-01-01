@@ -36,6 +36,21 @@ final class BarLayoutTests: XCTestCase {
         for x: CGFloat in [-5, 2, 500] { XCTAssertEqual(BarLayout.index(at: x, lefts: [2]), 0) }
     }
 
+    func test_checkup_hasAnItemOnlyWhenNothingElseHasOne() {
+        for (ids, kept) in [(["cpu", "checkup", "ram"], ["cpu", "ram"]), (["checkup"], ["checkup"]), (["cpu"], ["cpu"])] {
+            XCTAssertEqual(BarLayout.groups(ids, compact: false).map(\.ids), kept.map { [$0] }, "\(ids)")
+            XCTAssertEqual(BarLayout.groups(ids, compact: true).map(\.ids), [kept], "\(ids)")
+        }
+    }
+
+    func test_checkup_opensBelowCPU_orBelowTheFirstWidget() {
+        let all = ["agents", "checkup", "cpu", "ram"]
+        for (pressed, shown, opened) in [(["cpu"], all, ["cpu", "checkup"]), (["agents"], all, ["agents"]), (["agents", "cpu", "ram"], all, ["agents", "cpu", "ram", "checkup"]),
+                                         (["ram"], ["checkup", "ram"], ["ram", "checkup"]), (["cpu"], ["cpu", "ram"], ["cpu"]), (["checkup"], ["checkup"], ["checkup"])] {
+            XCTAssertEqual(BarLayout.opened(pressed, shown: shown), opened, "\(pressed) of \(shown)")
+        }
+    }
+
     func test_groups_ofNoWidgets_areNone() {
         for compact in [false, true] { XCTAssertTrue(BarLayout.groups([], compact: compact).isEmpty) }
     }

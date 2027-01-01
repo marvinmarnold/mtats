@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-feed.sh: what may be published as the one feed, and as the old beta feed.
+# check-feed.sh: what may be published as the one feed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "  $*" >&2; exit 1; }
@@ -50,13 +50,5 @@ broken "is listed 2 times" 's|<sparkle:version>11</sparkle:version>|<sparkle:ver
 good; refused "the newest item is 1.1.0-rc.2 (build 12), not 1.1.0-rc.3" "$T/feed.xml" 1.1.0-rc.3
 printf '' | feed >"$T/empty.xml"; refused "has no items" "$T/empty.xml" 1.0.0
 
-# The old beta feed: older items are untagged prereleases by design; the newest must have no channel.
-{ item 1.0.0-rc.1 9; item 1.1.0-rc.2 12; } | feed >"$T/old.xml"
-passes --old-beta "$T/old.xml" 1.1.0-rc.2
-refused "prerelease 1.0.0-rc.1 is not tagged beta" "$T/old.xml" 1.1.0-rc.2
-good; refused "carries a channel" --old-beta "$T/feed.xml" 1.1.0-rc.2
-sed 's|sparkle:edSignature="sig-12=="||' "$T/old.xml" >"$T/unsigned.xml"
-refused "is not signed" --old-beta "$T/unsigned.xml" 1.1.0-rc.2
-refused "the newest item is 1.1.0-rc.2" --old-beta "$T/old.xml" 1.2.0-rc.1
-refused "usage" "$T/old.xml"
+good; refused "usage" "$T/feed.xml"
 exit 0

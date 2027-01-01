@@ -1,0 +1,54 @@
+# Direction
+
+Update this file in every change that alters it. It holds what mtats should be; a later decision replaces an earlier one. **(wanted)** = wanted, not built yet.
+
+A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**.
+
+## Menu bar
+- The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.
+- One colour code with the terminal: red limit or danger, yellow waits for you, green at work, blue room to spare, gray normal **(wanted in the app)**.
+- Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over. The app has the yellow; the rest is **(wanted)**.
+- Little space inside and between items.
+
+## Panel
+- A click shows only what was clicked: agents do not bring CPU and the rest.
+- A click on an agent opens its session. Same order and names as in the terminal **(wanted)**.
+- Checkup: what people wonder about and common monitors do not show together, such as why a Mac is awake. It has no item and stands below CPU.
+- Why the token score moves, and boards of your own sessions, projects and days, which can be copied to share (from the terminal so far), no server.
+- The limits of other coding tools too, here rather than the terminal; their token use **(wanted)**.
+
+## Settings
+- Setting up should be enjoyable, not flat rows with helper text: minimal, well sized, no loud colours. A live preview shows the person's own bar.
+
+## Agents and names
+- mAgents is installed by default, with its own Settings page.
+- Its menu bar item keeps its three numbers (agents, share of the week's tokens, token score) and the coloured percent while a session waits: only a short yellow mark with the count, "● 1", goes in front. "1 needs you" is said in the panel, the tooltip and VoiceOver.
+- The panel says "Safe to close" in place of "idle", with the terminal's verdict as the mod wrote it; the app works out none of its own, and a verdict older than 150 s is not shown.
+- Names made from folder, project and task, in mtats only **(wanted)**. Choices at setup: on-device (Apple Intelligence; gets folder, session name, recent context) or your own key or model (gets only path and session name). A fallback where Apple's model is missing, as in a VM. Ask once, at setup, before spending someone's tokens.
+- Never rename a terminal tab unasked. A discreet button renames it, in the common Mac terminals (few tried).
+
+## Lines under the prompt
+- Only mtats lines, without losing what the native rows showed. General first (model, effort, context, quota), then this session with folder and helpers, then other sessions, folded. Scrollable.
+- Each session: model, kind, time, tokens. A click jumps to it. Quiet ones fold away; finished ones leave.
+- The week reads "used / on track", no words; only the first is coloured.
+- The dot before a session says by colour whether it can be closed; a new one can. Doubt is never green. A green verdict without extra tooling **(wanted)**.
+- A phone over SSH is a use: narrow screens work; a `top`-like view **(wanted)**.
+
+## Daily summary
+- One notification each morning: which projects used the most tokens the day before. A switch turns it off.
+
+## Releases and testing
+- Run on as many Macs as an 80/20 effort allows: Intel **(wanted)**; older than macOS 15, no.
+- Spend download size freely, never CPU or memory.
+- Release notes and site claim only what the stable download does.
+- Before big changes, a test that clicks through like a person **(wanted)**. At most one test copy at a time, briefly, always quit.
+- Keep the code small: the goal is half of the 17,800 lines of 2026-12-31, tests included, without losing a feature people use **(wanted)**.
+
+## Site
+- Show the real app live and moving, good for short demo clips. Present mtats and mAgents as one thing.
+
+## Where wishes met
+- Fun Settings and rising numbers vs a utilitarian look: both, through live data and polish.
+- Colour above a fixed percent vs by pace: pace.
+- Plugin added from a library vs installed by default: default.
+- Remove idle sessions vs lose no information: fold them, drop only finished ones.

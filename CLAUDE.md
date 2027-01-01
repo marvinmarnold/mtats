@@ -6,7 +6,7 @@ A small system monitor for the Mac's menu bar, for macOS 15.0 and later (`Script
 `Sources/` app and libraries. `Plugins/` the built-in widgets, which stay bundles (ADR-0001). `Tools/mtats-agent` helper. `mods/mtats` Claude Code mod. `Tests/`. `Scripts/` build, gate, release. `site/` web site. `Releases/` notes per version. `docs/` rules, decisions, plans.
 
 ## Commands
-- `make gate`: line ceiling, unit tests, one release package and its DMG checked, smoke test on a copy, shell tests. CI (`build-test`), the release run and the preflight call it. A new check goes into one of its steps, never into a caller; a check that must not be able to stop a release is a step of `ci.yml` alone.
+- `make gate`: line ceiling, unit tests, one release package and its DMG checked, smoke test on a copy, shellcheck (`Scripts/check-shell.sh`, which pins its version), shell tests. CI (`build-test`), the release run and the preflight call it. A new check goes into one of its steps, never into a caller; a check that must not be able to stop a release is a step of `ci.yml` alone.
 - `Scripts/tests/run.sh`: the shell tests alone. Builds nothing, starts no app. They run side by side; one that reads the version or a tag is also listed in that script, as the rehearsal runs only those again.
 - After a change to the README or `site/`: `(cd site && npm ci && MTATS_SITE_BOOTSTRAP=1 npm run build && npm test) && node site/scripts/lint-claims.mjs`. Build first: the check reads `site/dist`. It is a CI step, not part of the gate, so that it can never stop a release.
 
@@ -26,9 +26,9 @@ A small system monitor for the Mac's menu bar, for macOS 15.0 and later (`Script
 - Never move or delete a `v*` tag. Never re-run a `release` run older than the newest release. Before any tag or re-run read `docs/releasing.md`.
 
 **Line ceiling**
-- Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and `Plugins/*/Info.plist` (2,069 lines when the revival began). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`.
+- Product code is `Sources/**/*.swift`, `Plugins/**/*.swift`, `Package.swift` and `Plugins/*/Info.plist` (2,069 lines when the revival began). The agents plugin (`Sources/AgentsCore`, `Plugins/AgentsWidget`) is counted apart, against `Scripts/line-ceiling-agents.txt`, and Checkup (`Sources/CheckupCore`, `Plugins/CheckupWidget`) against `Scripts/line-ceiling-checkup.txt`.
 - The gate checks `Scripts/line-ceiling.txt`. A pull request that needs room raises it by exactly its net lines and says in its body: `Line ceiling: <old> -> <new> (+<n>): <what for>`. One that removes code may lower it, never below the count.
-- Stable 0.2.0, 0.3.0 and 1.0 must be within their rung: 1,900, 1,608 and 3,500 lines. The pull request that first gets under a rung lowers the ceiling to it.
+- Stable 0.2.0, 0.3.0, every later 0.x and 1.0 must be within their rung: 1,900, 1,608, 3,636 and 3,500 lines. The pull request that first gets under a rung lowers the ceiling to it.
 
 **Public repo**
 - Nothing private in a commit, pull request, issue or CI log: no install counts, ad plans, spend or contact details. They live in the private marketing hub (see its `rules/MARKETING.md`).
@@ -50,6 +50,7 @@ Sensor widgets or fan control. Alerts. Analytics or any identifier in the app. R
 |---|---|
 | Releases, tags, `release.yml` (also a Dependabot bump), feeds, the house install, toolchain, minimum macOS, CI job names | `docs/releasing.md` |
 | Terms | `CONTEXT.md` |
+| A feature, or how something should look or behave | `docs/DIRECTION.md` (what the owner wants; update it with the change) |
 | Plugin seam, panel, menu bar items, threads | `docs/adr/` |
 | Wakeups, CPU, memory, timers, helper processes (a change that costs wakeups names its budget row; the `hosted-look.yml` probe is not in the gate and not a required check) | `docs/budgets.md` |
 | Building or deploying `site/` | `docs/releasing.md`, "Site" |

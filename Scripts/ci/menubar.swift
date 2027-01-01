@@ -9,6 +9,8 @@
 //   menubar key <code>        one key down and up (53 is Escape)
 //   menubar press <pid> <n>   the accessibility press on the app's n-th status item (from 0), as VoiceOver does it
 //   menubar choose <pid> <title>   picks an entry of the pop-up button in the app's open windows (the layout picker)
+//   menubar widen             puts the first display in its mode nearest 1920 points wide, for this login: a runner's
+//                             1024 has no room for every item, and macOS leaves out what does not fit
 //   menubar quit <pid>        asks the app to quit, as the Dock would
 // It never asks for a permission: what is not already granted is reported and left out.
 import AppKit
@@ -70,6 +72,10 @@ func tree(_ element: AXUIElement, depth: Int = 0) -> [String: Any] {
                         ("description", kAXDescriptionAttribute), ("identifier", kAXIdentifierAttribute)] {
         if let text = attribute(element, name) as? String, !text.isEmpty { node[key] = text }
     }
+    if ["AXCheckBox", "AXRadioButton"].contains(node["role"] as? String), let state = attribute(element, kAXValueAttribute) as? NSNumber {
+        node["state"] = state.intValue
+    }
+    if attribute(element, kAXEnabledAttribute) as? Bool == false { node["enabled"] = false }
     if let rect = frame(element) { node["frame"] = box(rect) }
     if depth < 12, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement], !children.isEmpty {
         node["children"] = children.map { tree($0, depth: depth + 1) }
@@ -213,6 +219,18 @@ func click(_ x: Double, _ y: Double, _ pid: pid_t, hold: Int, first: CGPoint? = 
     }
 }
 
+func widen() {
+    let id = CGMainDisplayID()
+    let modes = (CGDisplayCopyAllDisplayModes(id, nil) as? [CGDisplayMode] ?? []).filter { $0.isUsableForDesktopGUI() }
+    guard let mode = modes.min(by: { abs($0.width - 1920) < abs($1.width - 1920) }) else { fail("the display names no mode") }
+    var config: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&config) == .success else { fail("no display configuration") }
+    CGConfigureDisplayWithDisplayMode(config, id, mode, nil)
+    let error = CGCompleteDisplayConfiguration(config, .forSession)
+    guard error == .success else { fail("the mode was refused: \(error.rawValue)") }
+    print("\(mode.width) x \(mode.height), of \(modes.count) modes")
+}
+
 func quit(_ pid: pid_t) {
     guard let app = NSRunningApplication(processIdentifier: pid) else { fail("no app with pid \(pid)") }
     guard app.terminate() else { fail("the quit request was not sent") }
@@ -224,6 +242,7 @@ let args = Array(CommandLine.arguments.dropFirst())
 if args.first == "choose", args.count == 3, let pid = pid_t(args[1]) { choose(pid, args[2]); exit(0) }
 switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
+case ("widen", _): widen()
 case ("windows", _): windows()
 case ("items", let n) where n.count == 1: items(pid_t(n[0]))
 case ("click", let n) where [3, 4, 6].contains(n.count):
@@ -231,5 +250,5 @@ case ("click", let n) where [3, 4, 6].contains(n.count):
 case ("key", let n) where n.count == 1: key(Int(n[0]))
 case ("press", let n) where n.count == 2: press(pid_t(n[0]), Int(n[1]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid>")
+default: fail("usage: menubar system | widen | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid>")
 }

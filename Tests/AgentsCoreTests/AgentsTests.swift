@@ -73,12 +73,31 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(cache.opened, 1)
     }
 
+    func testTheWeekIsJudgedByItsPace() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func out(_ percent: Double, left hours: Double) -> Bool {
+            WeeklyLimit.at(percent: percent, resets: now + hours * 3600).runsOut(now: now)
+        }
+        XCTAssertFalse(out(84, left: 3.8), "86% at the end")
+        XCTAssertTrue(out(84, left: 48))
+        XCTAssertFalse(out(49, left: 84))
+        XCTAssertTrue(out(50, left: 84))
+        XCTAssertFalse(out(10, left: 167), "one busy hour is no pace")
+        XCTAssertTrue(out(15, left: 167))
+        XCTAssertTrue(out(100, left: 1))
+        XCTAssertFalse(WeeklyLimit.stale.runsOut(now: now))
+        for (hours, value) in [(84.0, "84%, runs short, on track 50%"), (3.36, "84%, on track 98%")] {
+            let rows = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + hours * 3600), now: now).rows
+            XCTAssertTrue(rows.contains(Row("Claude week", value, fraction: 0.84)), value)
+        }
+    }
+
     func testTheLabelMarksASessionThatNeedsYou() {
         var waiting = AgentEntry(id: "a", name: "tide", state: .needsYou, subtasks: 2)
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         let reading = AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .at(percent: 37, resets: Date()),
                                            now: Date(timeIntervalSince1970: 7300))
-        XCTAssertEqual(reading.lines, [Line("1 needs you", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(reading.lines, [Line("● 1  1 · 37%")])
         XCTAssertEqual(reading.severity, .warning)
         XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
         XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
@@ -89,14 +108,14 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(AgentsWidget.reading(AgentSummary(agents: []), weekly: .stale).rows.contains { $0.value.hasPrefix("Weekly limit: a new week") })
     }
 
-    func testTheBarSaysHowManyNeedYouAndNothingElseThen() {
+    func testTheBarKeepsItsNumbersAndMarksWhoNeedsYou() {
         func lines(_ states: [AgentState]) -> [Line] {
             let agents = states.enumerated().map { AgentEntry(id: "a\($0.offset)", name: "tide", state: $0.element) }
             return AgentsWidget.reading(AgentSummary(agents: agents), weekly: .at(percent: 37, resets: Date()), score: 5).lines
         }
         XCTAssertEqual(lines([.working, .idle]), [Line("2 · 37% · " + TokenScore.short(5))])
-        XCTAssertEqual(lines([.needsYou, .idle]), [Line("1 needs you", icon: "exclamationmark.circle.fill")])
-        XCTAssertEqual(lines([.needsYou, .needsYou, .idle]), [Line("2 need you", icon: "exclamationmark.circle.fill")])
+        XCTAssertEqual(lines([.needsYou, .idle]), [Line("● 1  2 · 37% · " + TokenScore.short(5))])
+        XCTAssertEqual(lines([.needsYou, .needsYou, .idle]), [Line("● 2  3 · 37% · " + TokenScore.short(5))])
     }
 
     /// A stand-in for `claude`: a script with this body.
@@ -246,17 +265,22 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(SystemProcesses().table().contains { $0.pid == getpid() })
     }
 
-    func testWorkStartsOnlyFromACallAndItsResultComesAtALaterOne() {
-        var jobs: [() -> Void] = [], asked: [Bool] = []
+    func testWorkStartsOnlyFromACallAndItsResultIsPostedAsItLands() {
+        var jobs: [() -> Void] = [], asked: [Bool] = [], landed: [[Line]?] = []
         let widget = AgentsWidget(gather: { ask, _ in asked.append(ask); return Reading(lines: [Line("x")]) }, start: { jobs.append($0) })
         func call(_ at: Double, _ reason: SampleContext.Reason = .tick) -> Reading? {
             widget.sample(SampleContext(reason: reason, now: Date(timeIntervalSince1970: at), lowPower: false, lookupAllowed: false))
         }
+        let observer = NotificationCenter.default.addObserver(forName: Notification.Name("com.mtats.landed"), object: widget, queue: nil) {
+            landed.append(($0.userInfo?["reading"] as? Reading)?.lines)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
         XCTAssertEqual(call(0)?.lines, [])
         _ = call(2)
         XCTAssertEqual(jobs.count, 1)
         jobs.removeFirst()()
-        XCTAssertEqual(call(4)?.lines, [Line("x")])
+        XCTAssertEqual(landed, [[Line("x")]])
+        XCTAssertNil(call(4), "a call does not hand the posted reading over again")
         XCTAssertNil(call(5))
         jobs.removeFirst()()
         _ = call(30)

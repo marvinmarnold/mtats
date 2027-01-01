@@ -19,13 +19,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import probe  # noqa: E402  (the recorder: its CSV is read the way it writes it)
 
 APP = "mtats"
-WIDGETS = ("AgentsWidget", "BatteryWidget", "CPUWidget", "DiskWidget", "GPUWidget", "NetworkWidget", "RAMWidget")
+WIDGETS = ("AgentsWidget", "BatteryWidget", "CPUWidget", "CheckupWidget", "DiskWidget", "GPUWidget", "NetworkWidget", "RAMWidget")
 NETWORK = ("IPv4", "IPv6", "NPOLICY", "CHAN")  # what app.sh's network_lines keeps
 MENU_BAR = ("MenuBarAgent", "ControlCenter")  # macOS 27, then macOS 26
 TICK_SHARE = 0.8
 LOOKS = 7  # listings during the window, besides the one at its end
 QUIET_SECONDS = 600
 QUIET_INTERVAL = 2  # seconds between samples with no stored speed
+WAITS = {"launch_items_ms": "ms from process start to menu bar items",
+         "first_cpu_figure_ms": "ms from process start to the first CPU figure",
+         "panel_open_ms": "ms from click to panel with content"}
 
 
 class Unusable(Exception):
@@ -222,6 +225,14 @@ def check(csv_path, facts_path, budgets_path, after_path=None):
     record("WindowServer CPU ms/s, after quit", "windowserver_after_quit", cpu(after_path, ("WindowServer",)))
     record("menu bar process CPU ms/s, with the app", "menubar_process_with_app", cpu(csv_path, MENU_BAR))
     record("menu bar process CPU ms/s, after quit", "menubar_process_after_quit", cpu(after_path, MENU_BAR))
+    # What times.swift saw: recorded, never judged.
+    for line in facts.get("time", []):
+        name, _, value = line.partition(" ")
+        table.append((WAITS.get(name, name), value))
+        results.append((name, value))
+    for line in facts.get("untimed", []):
+        name, _, why = line.partition(" ")
+        table.append((WAITS.get(name, name), "not measured: " + why))
     return table, results, failures
 
 

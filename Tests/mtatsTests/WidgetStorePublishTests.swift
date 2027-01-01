@@ -95,6 +95,39 @@ final class WidgetStorePublishTests: XCTestCase {
         XCTAssertEqual(state.rows, fixtureReading.rows)
     }
 
+    private func land(_ reading: Reading, from sender: AnyObject) {
+        NotificationCenter.default.post(name: Notification.Name("com.mtats.landed"), object: sender, userInfo: ["reading": reading])
+    }
+
+    private var landed: Reading { Reading(lines: [Line(" 70%")], rows: [Row("Total", "70%")], load: 0.7) }
+
+    func test_aLandingWithThePanelOpen_changesLabelAndRows_withNoCallAndNoHistory() {
+        fixture.store.panel(isOpen: true)
+        let calls = widget.calls.count, samples = state.history.samples.count
+        land(landed, from: widget)
+        XCTAssertEqual(state.label.lines, landed.lines)
+        XCTAssertEqual(state.rows, landed.rows)
+        XCTAssertEqual(widget.calls.count, calls)
+        XCTAssertEqual(state.history.samples.count, samples)
+    }
+
+    func test_aLandingWithThePanelClosed_changesOnlyTheLabel() {
+        let rows = rowsReader(state)
+        land(landed, from: widget)
+        XCTAssertEqual(state.label.lines, landed.lines)
+        XCTAssertFalse(rows.notified)
+    }
+
+    func test_aLandingFromAnUnknownSender_orAWidgetSwitchedOff_changesNothing() {
+        let label = labelReader(state)
+        land(landed, from: CountingWidget())
+        XCTAssertFalse(label.notified)
+        fixture.settings.setEnabled(false, widgetID: widget.id)
+        fixture.store.settingsChanged()
+        land(landed, from: widget)
+        XCTAssertEqual(state.held?.reading.lines, fixtureReading.lines)
+    }
+
     func test_oneWidgetsLabel_notifiesNoOtherWidgetsReader() {
         let second = CountingWidget("b")
         second.next = fixtureReading
@@ -105,5 +138,19 @@ final class WidgetStorePublishTests: XCTestCase {
         tick(other)
         XCTAssertTrue(first.notified)
         XCTAssertFalse(others.notified)
+    }
+
+    func test_aPanelOfOneWidget_callsAndFillsThatOneOnly() {
+        let fixture = StoreFixture(self)
+        let (mine, other) = (CountingWidget("mine"), CountingWidget("other"))
+        for widget in [mine, other] {
+            widget.next = Reading(lines: [Line("1%")], rows: [Row("r", "1")])
+            _ = fixture.store.add(widget)
+        }
+        fixture.store.panel(isOpen: true, only: ["mine"])
+        fixture.store.tick()
+        XCTAssertEqual(mine.calls.map(\.panelOpen), [false, true, true])
+        XCTAssertEqual(other.calls.map(\.panelOpen), [false, false])
+        XCTAssertEqual(fixture.store.states.map(\.rows), [[Row("r", "1")], []])
     }
 }

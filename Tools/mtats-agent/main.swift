@@ -74,6 +74,7 @@ func bar() {
     if settings.links { settings.linkKey = LinkKey.load(folder: store.folder) }
     var here = input.sessionID, subtasks = input.subtasks, key: String?
     if input.tool == "antigravity" {
+        recordAgyLimits(data, folder: store.folder, now: now)
         let table = SystemProcesses().table()
         if let pid = ownAgyPID(table) {
             cache.record(agy: AgyState(input), pid: pid)

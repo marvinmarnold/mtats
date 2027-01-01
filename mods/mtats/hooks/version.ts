@@ -5,7 +5,7 @@
 import type { EngineInterface } from 'claude-code'
 
 // The same as in plugin.json; Scripts/tests/test-mods.sh checks it. A constant, as the manifest changes under us.
-export const VERSION = '0.14.2'
+export const VERSION = '0.14.6'
 
 const numbers = (v: unknown) => (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) ? v.split('.').map(Number) : undefined)
 export const isNewer = (a: unknown, b: unknown) => {

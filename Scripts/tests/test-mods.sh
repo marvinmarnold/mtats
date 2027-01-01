@@ -17,4 +17,7 @@ fi
 # The version the code says it is, which the lines compare with the one on disk.
 v=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' mods/mtats/.claude-plugin/plugin.json)
 grep -qx "export const VERSION = '$v'" mods/mtats/hooks/version.ts || { echo "  set VERSION in mods/mtats/hooks/version.ts to $v" >&2; exit 1; }
+# The app and the mod remove day files at the same age.
+kept=$(sed -n 's/.*static let keptDays = \([0-9]*\).*/\1/p' Plugins/AgentsWidget/DailySummary.swift)
+grep -qx "export const KEPT_DAYS = $kept" mods/mtats/hooks/band.tsx || { echo "  set KEPT_DAYS in mods/mtats/hooks/band.tsx to $kept" >&2; exit 1; }
 grep -q 'register' mods/mtats/hooks/band.tsx || { echo "  mods/mtats/hooks/band.tsx is missing" >&2; exit 1; }
