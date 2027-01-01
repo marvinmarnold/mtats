@@ -26,6 +26,9 @@ cat >"$W/sandbox.sb" <<S
 (deny network*)
 (deny file-write* (with send-signal SIGKILL))
 (allow file-write* (subpath "$H") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
+; Foundation stages an atomic write in the user's temporary folder, which it does not take from TMPDIR, and moves
+; the file to its place. The end of this script checks that no file stays there.
+(allow file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/TemporaryItems(/NSIRD_mtats-agent_[^/]*(/.*)?)?$"))
 S
 # The sandbox is the proof that nothing outside is written, so it is tried first.
 /usr/bin/sandbox-exec -f "$W/sandbox.sb" /usr/bin/touch "$H/inside" || { echo "compare-helper: the sandbox refuses HOME" >&2; exit 1; }
@@ -220,3 +223,6 @@ step term-quit-forced "" term quit --force
 rm "$H/.tmux-live"
 step term-quit-gone "" term quit
 step term-unknown "" term nonsense
+
+left=$(find "$(getconf DARWIN_USER_TEMP_DIR)/TemporaryItems" -path '*/NSIRD_mtats-agent_*' -type f 2>/dev/null || true)
+[[ -z "$left" ]] || { echo "compare-helper: the helper left files outside HOME: $left" >&2; exit 1; }
