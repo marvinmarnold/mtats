@@ -3,11 +3,12 @@
 
 /** How the released app draws things. A release that changes them changes this object alone. */
 export const app = {
-  section: 'Agents',
+  section: 'mAgents',
   needsYou: 'needs you: input needed',
-  /** The menu bar item: its words while nobody waits, and while somebody does (the mark changes too). */
+  waited: 'waiting 3m',
+  /** The menu bar item: its words while nobody waits, and while somebody does (the symbol changes too). */
   barCalm: '4',
-  barWaiting: '4',
+  barWaiting: '1 needs you',
   tool: 'Claude Code',
 };
 

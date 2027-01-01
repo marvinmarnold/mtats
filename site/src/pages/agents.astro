@@ -10,7 +10,7 @@ const latest = Object.values(files)[0]?.default ?? null;
 const mb = latest ? (latest.sizeBytes / 1_000_000).toFixed(1) : null;
 const minOS = (latest ? String(latest.minimumSystemVersion) : readFileSync('../Scripts/min-macos.txt', 'utf8').trim()).replace(/\.0$/, '');
 const repo = 'https://github.com/marvinmarnold/mtats';
-const title = 'Agents · mtats';
+const title = 'mAgents · mtats';
 const description = 'mtats lists the coding agents running on your Mac: which are working, which one waits, and what it waits for.';
 const picture = resolve(process.cwd(), 'public/screens/agents.png');
 const header = existsSync(picture) ? readFileSync(picture) : null;
@@ -49,7 +49,8 @@ const size = header && { w: Math.round(header.readUInt32BE(16) / 2), h: Math.rou
       </header>
       <div class="solo">
         <p class="kicker">A small system monitor for your Mac's menu bar.</p>
-        <h1>Agents</h1>
+        <h1>mAgents</h1>
+        <p class="lede">mtats is the app in the menu bar; mAgents is the part of it that lists your coding agents.</p>
         <p class="lede">mtats lists the coding agents running on your Mac: which are working, which one waits, and what it waits for. Click one and its terminal tab comes to the front.</p>
         <Stage scene="agents" caption="A working model with sample sessions. Click the one that waits." />
       </div>
@@ -57,13 +58,13 @@ const size = header && { w: Math.round(header.readUInt32BE(16) / 2), h: Math.rou
     <main>
       <section id="agents" aria-labelledby="list-h">
         <h2 id="list-h">Every session, one list</h2>
-        <p>Each session has a row: its name, what it is doing, its folder and how long it has run. The ones that need you come first, and the menu bar item shows a mark. Sessions that stopped and wait for an answer are listed apart, with what they wait for.</p>
+        <p>Each session has a row: its name, what it is doing, its folder and how long it has run; one that needs you shows how long it has waited. The ones that need you come first, and the menu bar says so in words: 1 needs you. Sessions that stopped and wait for an answer are listed apart, with what they wait for.</p>
         <p>It lists the sessions of Claude Code. The list needs no setup.</p>
         <p>A click finds tabs in Terminal, iTerm2 and Ghostty. On a first click, macOS asks whether mtats may control that app.</p>
         <p>The list of sessions comes from the Claude Code on your Mac, the running processes and a few small state files. Transcripts are not opened.</p>
         {size && (
           <figure class="shot">
-            <img src="/screens/agents.png" width={size.w} height={size.h} alt="The mtats panel with the Agents section open: a list of sample sessions, each with its state, folder and age" loading="lazy" decoding="async" />
+            <img src="/screens/agents.png" width={size.w} height={size.h} alt="The mtats panel with its list of agents open: a list of sample sessions, each with its state, folder and age" loading="lazy" decoding="async" />
             <figcaption>The list in the app's own panel, with sample sessions.</figcaption>
           </figure>
         )}

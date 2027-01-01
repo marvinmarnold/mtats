@@ -1,0 +1,18 @@
+---
+// SPDX-License-Identifier: MIT
+// One clip, wide and upright; the style sheet shows the one that fits. Swap a clip by replacing its files under
+// public/clips, and make its poster again: ffmpeg -ss <s> -i <name>.mp4 -frames:v 1 -q:v 4 <name>.jpg
+// Without scripts a clip shows its poster and the browser's own controls.
+const { name, label, caption } = Astro.props;
+const shapes = [['wide', 1920, 1080], ['tall', 1080, 1350]];
+---
+<figure class="clip">
+  {shapes.map(([shape, w, h]) => (
+    <video class={shape} src={`/clips/${name}-${w}x${h}.mp4`} poster={`/clips/${name}-${w}x${h}.jpg`} width={w} height={h} aria-label={label} muted loop playsinline preload="none" controls></video>
+  ))}
+  <figcaption><span>{caption}</span><button type="button" class="play paused" hidden><span class="pause-word">Pause</span> <span class="play-word">Play</span></button></figcaption>
+</figure>
+<script>
+  import { clips } from '../scripts/clip.js';
+  clips(document, window);
+</script>
