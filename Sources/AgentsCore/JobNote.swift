@@ -30,6 +30,6 @@ enum CloseVerdict {
         let url = folder.appendingPathComponent(id)
         guard isPlainID(id), let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), v.isRegularFile == true, v.fileSize ?? .max <= 4096,
               let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data), let at = file.at else { return false }
-        return file.close?.verdict == "Safe to close" && abs(now.timeIntervalSince1970 - at / 1000) <= 90
+        return file.close?.verdict == "Safe to close" && abs(now.timeIntervalSince1970 - at / 1000) <= 150
     }
 }
