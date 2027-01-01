@@ -42,6 +42,7 @@ enum PanelPress: Equatable {
 /// The one panel, which every item opens, and everything that closes it. It has one popover for its whole life (macOS 26 never frees the glass of one it has shown), which closes without an animation, so that it is never asked to show while it still fades. Its views are dropped while it is closed.
 final class Panel: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
+    private var previous: NSRunningApplication?
     private(set) var open: NSPopover?
     private var openedBy: TimeInterval?
     private var closedAt: TimeInterval?
@@ -89,6 +90,7 @@ final class Panel: NSObject, NSPopoverDelegate {
         popover.animates = false // and closes at once, so no close of this opening is reported during the next
         guard popover.isShown else { popover.contentViewController = nil; return ended() } // it does nothing for an item that is out of sight
         // An accessory app gets no keys until it is active and the popover is its key window.
+        if let front = NSWorkspace.shared.frontmostApplication, front != .current { previous = front }
         NSApp.activate(ignoringOtherApps: true)
         controller.view.window?.makeKey()
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -97,8 +99,6 @@ final class Panel: NSObject, NSPopoverDelegate {
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return event }
             guard event.keyCode == 53 else { return self.onKey(event.keyCode) ? nil : event }
             self.close()
-            // Back to the app that was in front, unless a window of ours is open.
-            if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
             return nil
         })
         // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window don't reliably close the popover.
@@ -114,6 +114,16 @@ final class Panel: NSObject, NSPopoverDelegate {
         monitors.compactMap { $0 }.forEach(NSEvent.removeMonitor)
         monitors = []
         onChange(false)
+        DispatchQueue.main.async { [weak self] in self?.giveBackKeys() } // after a press on another item has opened it
+    }
+
+    /// With nothing of ours left to type into, mtats would stay active and swallow the keys of the app that was in
+    /// front: `deactivate()` does not hand them back.
+    private func giveBackKeys() {
+        guard open == nil, NSApp.isActive, let previous,
+              !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+        NSApp.yieldActivation(to: previous)
+        previous.activate()
     }
 
     /// A transient popover keeps a press on its own button from the button's action: it is answered here.
