@@ -15,6 +15,9 @@ const example = `{
     { "kind": "seven_day", "used_percent": 17.5, "resets_at": 1800500000, "window_minutes": 10080 }
   ]
 }`;
+const limitsExample = `{"tool":"example-agent","name":"Example agent","at":1800000000,
+ "limits":[{"label":"week","percent":59,"resets":1800500000},
+           {"label":"5 hours","percent":15,"resets":1800009000}]}`;
 ---
 <html lang="en">
   <head>
@@ -89,6 +92,19 @@ const example = `{
         <h3>Example</h3>
         <p>Every value here is made up.</p>
         <pre><code>{example}</code></pre>
+      </section>
+      <section aria-labelledby="limits-h">
+        <h2 id="limits-h">Limits of other tools</h2>
+        <p>This is in development and in no release yet. It is a separate format from the draft above. The app reads these files from this Mac when its panel is open and shows the percent used and the reset; it asks no server for them. <code>mtats-agent bar</code> writes Antigravity's file from the <code>quota</code> field of its status line and keeps nothing else of it. Any other tool can write its own.</p>
+        <ul>
+          <li>One file per tool: <code>~/Library/Application Support/mtats/agents/limits/&lt;tool&gt;.json</code>, with <code>&lt;tool&gt;</code> in lower-case letters, digits and hyphens. <code>claude</code> is ignored.</li>
+          <li>Write to another name in the same folder that does not end in <code>.json</code>, then rename it onto the final name.</li>
+          <li><code>tool</code>: as in the file name. <code>name</code>: what the panel calls it, at most 40 characters, with no control or direction characters.</li>
+          <li><code>at</code>: Unix time in seconds of the values. One over an hour old is shown with its time.</li>
+          <li><code>limits</code>: a list, the longer window first; the first two that have not reset are shown. Each has <code>label</code> (at most 20 characters, such as <code>week</code>), <code>percent</code> used (0 to 100) and <code>resets</code> (Unix time in seconds).</li>
+          <li>A missing or wrong field drops what it belongs to. Unknown fields are ignored. A file over 16 KB is skipped, and at most 8 files are read.</li>
+        </ul>
+        <pre><code>{limitsExample}</code></pre>
       </section>
     </main>
     <footer>
