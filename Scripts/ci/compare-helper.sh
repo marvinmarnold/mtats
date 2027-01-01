@@ -80,16 +80,20 @@ must() {
 }
 
 # statusline
-input() { # <session> <cost> <five hour %> <week %>; the limits reset half a minute away from a full minute
-  local now; now=$(date +%s)
+# The helper logs a reading only when its numbers are new, and the reset times are numbers too. So each call moves them on by
+# a second: otherwise the same step is new or not, as a second happened to pass or not.
+input() { # <session> <cost> <five hour %> <week %>; the limits reset about half a minute away from a full minute
+  echo >>"$W/inputs"
+  local now; now=$(($(date +%s) + $(wc -l <"$W/inputs")))
   printf '{"session_id":"%s","model":{"display_name":"Model X"},"effort":{"level":"high"},"cwd":"/work/shop-api","workspace":{"current_dir":"/work/shop-api"},"context_window":{"used_percentage":33,"total_input_tokens":1200,"total_output_tokens":300},"cost":{"total_cost_usd":%s},"rate_limits":{"five_hour":{"used_percentage":%s,"resets_at":%s},"seven_day":{"used_percentage":%s,"resets_at":%s}}}' \
     "$1" "$2" "$3" $((now + 7830)) "$4" $((now + 275430))
 }
 # shellcheck disable=SC2016  # the helper's own shell expands it
 MINE='read -r line; printf "mine: %s" "${#line}"'
 step statusline-normal "$(input sess-live 1.25 20 82)" statusline
-step statusline-again "$(input sess-live 1.75 21 84)" statusline
-step statusline-wrapped "$(input sess-live 1.75 21 84)" statusline "$MINE"
+AGAIN=$(input sess-live 1.75 21 84)
+step statusline-again "$AGAIN" statusline
+step statusline-wrapped "$AGAIN" statusline "$MINE" # the very same numbers: not logged twice
 step statusline-empty "" statusline
 step statusline-broken '{"session_id": ' statusline "$MINE"
 step statusline-missing '{"session_id":"sess-bare"}' statusline
