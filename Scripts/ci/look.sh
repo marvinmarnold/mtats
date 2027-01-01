@@ -100,7 +100,7 @@ expect() {
   why=$($PY "$HERE/look.py" check "$2" "$OUT/data/$1-ax.json" ${widgets[@]+"${widgets[@]}"} 2>&1) && return
   miss "$3: ${why#MISS: }"
 }
-WIDGETS=(mAgents CPU GPU Memory Network)
+WIDGETS=(mAgents CPU Checkup GPU Memory Network)
 
 # items_are <name> <n> <what>: n items in the app's own list, each of them drawn.
 items_are() {

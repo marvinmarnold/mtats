@@ -198,7 +198,7 @@ case $name in
         case $open in
           none) panels= ;;
           settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Launch at login' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
-          *) rows=; for w in mAgents CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
+          *) rows=; for w in mAgents CPU Checkup GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
              panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$rows$(node 'Settings…' 40 60), $(node 'Check for Updates…' 50 60), $(node Quit 70 60)]}}" ;;
         esac
         if [ "$(cat "$NOW/compactMenuBar")" = true ]; then xs="10"; w=70; else xs="8 26 44 62 80"; w=16; fi
