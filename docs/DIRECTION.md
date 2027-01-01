@@ -13,9 +13,9 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 ## Panel
 - A click shows only what was clicked: agents do not bring CPU and the rest.
 - A click on an agent opens its session. Same order and names as in the terminal **(wanted)**.
-- A page with what people wonder about and common monitors do not show together, such as why a Mac is awake **(wanted)**.
+- Checkup: what people wonder about and common monitors do not show together, such as why a Mac is awake. It has no item and stands below CPU.
 - Why the token score moves, and boards of your own sessions, projects and days, which can be copied to share (from the terminal so far), no server.
-- Token use of other coding tools too, here rather than the terminal **(wanted)**.
+- The limits of other coding tools too, here rather than the terminal; their token use **(wanted)**.
 
 ## Settings
 - Setting up should be enjoyable, not flat rows with helper text: minimal, well sized, no loud colours. A live preview shows the person's own bar.
