@@ -4,8 +4,7 @@ import Foundation
 import MTatsPluginKit
 import UserNotifications
 
-/// Counts on a queue of its own and posts the result to the host as it lands (ADR-0013). Nothing runs that a call
-/// did not start, so a widget that is off, or a display that is asleep, costs nothing.
+/// Counts on a queue of its own and posts the result to the host as it lands (ADR-0013). Nothing runs that a call did not start, so a widget that is off, or a display that is asleep, costs nothing.
 public final class AgentsWidget: MTatsWidget {
     public let id = "agents"
     public let displayName = "mAgents"
@@ -39,8 +38,7 @@ public final class AgentsWidget: MTatsWidget {
             // Other tools' limits show in the panel alone, so their files are read only then.
             if context.panelOpen || context.reason == .panelOpened { others = OtherLimit.read(cache: &files) }
             if context.panelOpen || context.now.timeIntervalSince(counted) >= 29.5 { (counts, counted) = ([:], context.now) }
-            // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who
-            // waits, which is looked for at every count, except in Low Power Mode.
+            // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who waits, which is looked for at every count, except in Low Power Mode.
             let waiting = context.lowPower ? nil : ClaudeAgents.waiting()
             let ask = gate.asks(due: ask, waiting: waiting.map { Set($0.keys) }, stamp: ClaudeAgents.stamp(), at: context.now,
                                 anyway: context.reason == .panelOpened || listed == nil)
@@ -49,9 +47,11 @@ public final class AgentsWidget: MTatsWidget {
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             let names = Dictionary(summary.agents.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             let today = TokenScore.count(cache: &score, context: context, names: listed == nil ? nil : names, now: Date())
+            let shownIDs = context.panelOpen || context.reason == .panelOpened ? summary.agents.map(\.id) : []
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
                                         score: today.score, board: today.board, waiting: waiting ?? [:], others: others,
+                                        safe: Set(shownIDs.filter { CloseVerdict.isSafe($0, now: Date()) }),
                                         yesterday: daily.check(now: Date(), notify: AgentsWidget.post))
         }, start: { job in queue.async(execute: job) })
     }
@@ -92,7 +92,7 @@ public final class AgentsWidget: MTatsWidget {
 
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
                         board: ScoreBoard? = nil, waiting: [String: Double?] = [:], others: [OtherLimit] = [],
-                        yesterday: [DailySummary.Project] = [], now: Date = Date()) -> Reading {
+                        safe: Set<String> = [], yesterday: [DailySummary.Project] = [], now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -112,11 +112,15 @@ public final class AgentsWidget: MTatsWidget {
             let each = tools.map { "\($0.value.count) \($0.key)" }.joined(separator: ", ")
             head = head.replacingOccurrences(of: "\(totals.live) agents", with: "\(totals.live) agents (\(each))")
         }
-        var rows = [Row("", [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · "))]
+        var top = [head, AgentList.idleWords(summary.agents), totals.stoppedWords].compactMap { $0 }.joined(separator: " · ")
+        let safe = Set(summary.agents.filter { $0.live && $0.state == .idle && safe.contains($0.id) }.map(\.id))
+        // Said in the head only where it stays one line of the panel.
+        if !safe.isEmpty, top.count <= 24 { top += " · \(safe.count) safe to close" }
+        var rows = [Row("", top)]
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
         rows += shown.filter(\.live).map { a in
-            var parts = [a.words]
+            var parts = [safe.contains(a.id) ? "Safe to close" : a.words]
             // How long it has waited, where its file says; else, as for the others, how long it has run.
             let since = a.state == .needsYou ? waiting[a.id] ?? nil : nil
             if let since { parts.append("waiting " + age(now.timeIntervalSince1970 - since)) }

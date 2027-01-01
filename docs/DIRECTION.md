@@ -23,7 +23,7 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 ## Agents and names
 - mAgents is installed by default, with its own Settings page.
 - Its menu bar item keeps its three numbers (agents, share of the week's tokens, token score) and the coloured percent while a session waits: only a short yellow mark with the count, "● 1", goes in front. "1 needs you" is said in the panel, the tooltip and VoiceOver.
-- The panel marks sessions that can be closed, with the terminal's verdict **(wanted)**.
+- The panel says "Safe to close" in place of "idle", with the terminal's verdict as the mod wrote it; the app works out none of its own, and a verdict older than 90 s is not shown.
 - Names made from folder, project and task, in mtats only **(wanted)**. Choices at setup: on-device (Apple Intelligence; gets folder, session name, recent context) or your own key or model (gets only path and session name). A fallback where Apple's model is missing, as in a VM. Ask once, at setup, before spending someone's tokens.
 - Never rename a terminal tab unasked. A discreet button renames it, in the common Mac terminals (few tried).
 
