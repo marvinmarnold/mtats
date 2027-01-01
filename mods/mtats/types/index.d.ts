@@ -27,6 +27,7 @@ export type Session = {
   model?: string
   tokens?: number
   pid?: number
+  cwd?: string
   /** Background work of its own still under way, as the list counts it. */
   subtasks?: number
   /** Signed, so that the app opens it without asking. */
@@ -45,6 +46,8 @@ export type Snap = {
   now: number
   id: string
   top: string
+  /** The folder this session runs in, with ~ for the home folder. */
+  cwd?: string
   helpers: Helper[]
   /** Background tasks that are not helpers. */
   tasks: number
@@ -61,6 +64,6 @@ export type Snap = {
 
 declare module 'claude-code' {
   interface PluginState {
-    mtats: { moving: Moving; snap: Snap; isOpen: boolean; isQuietOpen: boolean; score: { shown: number; gain: number }; doing: '' | 'busy' | 'waiting' | 'idle' }
+    mtats: { moving: Moving; snap: Snap; isOpen: boolean; isQuietOpen: boolean; glowing: boolean; score: { shown: number; gain: number }; doing: '' | 'busy' | 'waiting' | 'idle' }
   }
 }

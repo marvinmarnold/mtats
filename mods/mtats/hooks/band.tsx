@@ -13,6 +13,8 @@ const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: 
 const snap = atom({ plugin: 'mtats', key: 'snap' } as const, EMPTY)
 const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
 const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy' | 'waiting' | 'idle')
+// Turns over while the week's number glows.
+const glowing = atom({ plugin: 'mtats', key: 'glowing' } as const, false)
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
 // The score as the general line prints it: on its way up to the day's, and by how much it just rose.
 const score = atom({ plugin: 'mtats', key: 'score' } as const, { shown: 0, gain: 0 })
@@ -58,6 +60,9 @@ let cpu: Record<string, number> = {}
 let states: Record<string, { status: string; since: number }> = {}
 let commands: Record<string, Command> = {}
 let noteFile: unknown = null
+// Whether this session is still new, as last asked for this id, and which of the others are.
+let fresh = { id: '', is: false }
+let news = new Set<string>()
 let drawn = ''
 // Each file as last read, by its path: one look at a folder says which of them changed.
 let cache = new Map<string, { sig: string; value: unknown }>()
@@ -73,6 +78,8 @@ let hasAllStates = false
 let climbed: Record<string, number> = {}
 // Starts the fast clock, which runs only while there is something to write or the list is open.
 let wake = () => {}
+// Runs only while the week's number glows.
+let hot: { cancel: () => void } | undefined
 let fast: { cancel: () => void } | undefined
 let painted = ''
 let lastBeat = 0
@@ -90,20 +97,35 @@ type Part = { text: string; color?: string; bold?: boolean; dim?: boolean }
 const level = (percent: number): Omit<Part, 'text'> =>
   percent >= 90 ? { color: 'error', bold: true } : percent >= 75 ? { color: ORANGE } : {}
 
-// The week is judged by its pace, as in the app: yellow when it would run out before it resets. Its first day
-// counts as a whole one. Without a reset time nothing is said. The colour and "on track" come from the same time
-// left, so they cannot disagree.
+// The week is judged by its pace: how many points its use is from the share of the week gone by, as both are printed.
+// Gray is on track, blue has room to spare, yellow is ahead, and a red that glows is far ahead. A week used up is never
+// gray. Without a reset time nothing is said.
 const WEEK_MINUTES = 7 * 1440
+const ON_TRACK = 5
+const FAR_AHEAD = 20
+const BLUE = '#2f9bff'
+const HOT = ['#ff3b30', '#ff9d94']
+const GLOW_MS = 1000
+type Pace = 'none' | 'on' | 'under' | 'ahead' | 'far'
 const weekOf = (part: string, exact?: number) => {
   const [, percent, rest = '', d = 0, h = 0, m = 0] =
-    /^week (\d+)%( resets (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)?$/.exec(part) ?? []
+    /^(?:Claude )?week (\d+)%( resets (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)?$/.exec(part) ?? []
   if (!percent) return
   const left = exact ?? Number(d) * 1440 + Number(h) * 60 + Number(m)
-  const gone = Math.max(WEEK_MINUTES - left, 0)
-  return {
-    parts: [`week ${percent}%`, ...(left > 0 ? [`on track ${Math.round((gone * 100) / WEEK_MINUTES)}%`] : []), ...(rest ? [rest.trim()] : [])],
-    runsOut: left > 0 && (Number(percent) * WEEK_MINUTES) / Math.max(gone, 1440) >= 100,
-  }
+  const track = Math.round((Math.max(WEEK_MINUTES - left, 0) * 100) / WEEK_MINUTES)
+  const ahead = Number(percent) - track
+  const pace: Pace = left <= 0 ? 'none' : ahead >= FAR_AHEAD ? 'far' : ahead > ON_TRACK || Number(percent) >= 100 ? 'ahead'
+    : ahead < -ON_TRACK ? 'under' : 'on'
+  return { parts: [`week ${percent}%` + (left > 0 ? ` / ${track}%` : ''), ...(rest ? [rest.trim()] : [])], pace }
+}
+const paceLook = (pace: Pace, isBright: boolean): Omit<Part, 'text'> =>
+  pace === 'far' ? { color: HOT[Number(isBright)], bold: true } : pace === 'ahead' ? { color: 'warning' }
+    : pace === 'under' ? { color: BLUE } : pace === 'on' ? { dim: true } : {}
+// Minutes until the week resets, from the exact time. One that has passed is of another week: then the status line's
+// own words count.
+const leftOf = (resetsAt: number | undefined, now: number) => {
+  const left = resetsAt ? (resetsAt * 1000 - now) / 60_000 : 0
+  return left > 0 ? left : undefined
 }
 
 const plain = (s: string) => s.replace(/\x1b\]8;[^\x1b]*\x1b\\|\x1b\[[0-9;]*m/g, '')
@@ -151,23 +173,23 @@ const table = (columns: Column[], width: number) => {
     kept.map((c, i) => cut(c.cells[row]!, sizes[i]!).padEnd(sizes[i]!) + '  '))
 }
 
-// Reset times go first, then "on track", 5h, effort and the score; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number): Part[] => {
+// Reset times go first, then the pace, 5h, effort and the score; never mode, context or week.
+export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false): Part[] => {
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
   const at = parts[0] && !/^(context|5h|week) /.test(parts[0]) ? 1 : 0
   parts.splice(at, 0, label, ...(tasks > 0 ? [`${tasks} background task${tasks === 1 ? '' : 's'}`] : []))
-  let tight = false
+  let pace: Pace = 'none'
   parts = parts.flatMap(p => {
     const week = weekOf(p, weekLeft)
-    tight ||= !!week?.runsOut
+    if (week) pace = week.pace
     return week?.parts ?? [p]
   })
   const fits = () => parts.join(' · ').length <= width
   const shorten = () => {
     if (!fits()) parts = parts.filter(p => !p.startsWith('resets ')).map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
-    if (!fits()) parts = parts.filter(p => !p.startsWith('on track '))
+    if (!fits()) parts = parts.map(p => p.replace(/^(week \d+%) \/ .*$/, '$1'))
     if (!fits()) parts = parts.filter(p => !p.startsWith('5h '))
     if (!fits() && at === 1) parts[0] = parts[0]!.replace(/ (low|medium|high|xhigh|max)$/, '')
   }
@@ -185,10 +207,12 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
     if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : [])]
-    if (/^(on track|resets) /.test(p)) return [...lead, { text: p, dim: true }]
+    if (p.startsWith('resets ')) return [...lead, { text: p, dim: true }]
+    const [, weekUsed, track = ''] = /^week (\d+%)(.*)$/.exec(p) ?? []
+    if (weekUsed) return [...lead, { text: 'week ', dim: true }, { text: weekUsed, ...paceLook(pace, isBright) }, { text: track, dim: true }]
     const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
     if (!used) return [...lead, { text: p }]
-    return [...lead, { text: used, ...(!p.startsWith('week ') ? level(Number(percent)) : tight ? { color: 'warning' } : {}) }, { text: rest, dim: true }]
+    return [...lead, { text: used, ...level(Number(percent)) }, { text: rest, dim: true }]
   })
 }
 
@@ -234,6 +258,29 @@ export const noteFor = (file: any, id: string, replied: number | undefined, ende
   if (isOurs) return { state: String(n.state), words: String(n.words ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 90) }
   return now - Math.max(ended, (replied ?? 0) * 1000) < CHECK_MS ? { state: 'checking', words: '' } : null
 }
+
+// Nothing was ever asked in a new session, so there is nothing to lose. Slash commands alone do not count.
+const NEW: Note = { state: 'done', words: '' }
+async function isUntouched($: EngineInterface): Promise<boolean> {
+  try {
+    const said = await $.session.messages({ last: 50 })
+    return Array.isArray(said) && said.every(m => m.role === 'user' && /^<(command|local-command)-/.test(m.text))
+  } catch {
+    return false
+  }
+}
+// Of another session: its state has not changed since it started, and Claude Code has written no transcript.
+const START_S = 5
+async function readNew($: EngineInterface) {
+  const found = new Set<string>()
+  for (const a of listed_) {
+    if (a.tool !== 'claude' || !a.live || !a.cwd || !a.started || !a.replied || a.replied - a.started > START_S) continue
+    if (await mark($, `${house}/.claude/projects/${a.cwd.replace(/[^a-zA-Z0-9]/g, '-')}/${a.id}.jsonl`) === '') found.add(a.id)
+  }
+  news = found
+}
+
+const homely = (path: string) => (house && (path + '/').startsWith(house + '/') ? '~' + path.slice(house.length) : path)
 
 const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
 
@@ -371,7 +418,7 @@ async function paint($: EngineInterface, now: number) {
   const shown = Object.fromEntries(moved.map(id => [id, was ? toward(was.shown[id], all[id]!.out) : all[id]!.out]))
   const notes = Object.fromEntries(listed_.map(a => {
     const state = states[a.id]
-    return [a.id, noteFor(noteFile, a.id, state?.status === 'idle' ? state.since : a.replied, 0, now)]
+    return [a.id, news.has(a.id) ? NEW : noteFor(noteFile, a.id, state?.status === 'idle' ? state.since : a.replied, 0, now)]
   }))
   // When tokens last moved is printed in minutes; the millisecond alone is no change.
   const seen = Object.fromEntries(Object.entries(others).map(([id, b]) => [id, b && [b.out, Math.floor(b.moved / 60_000)]]))
@@ -417,10 +464,14 @@ export const register: Register = on => {
   })
 
   on('session.state', async ($, e, next) => {
-    if (e.status === 'idle') ended = await $.clock.now()
+    if (e.status === 'idle') {
+      ended = await $.clock.now()
+      // A slash command alone leaves it new.
+      if (fresh.is) fresh.is = await isUntouched($)
+    }
     await update($, doing, () => e.status)
     // What was known belongs to the reply before; the next tick reads the note again.
-    await update($, snap, v => ({ ...v, note: { state: 'checking', words: '' } }))
+    await update($, snap, v => ({ ...v, note: fresh.is ? NEW : { state: 'checking', words: '' } }))
     return next(e)
   })
 
@@ -454,6 +505,10 @@ export const register: Register = on => {
     states = {}
     commands = {}
     noteFile = null
+    fresh = { id: '', is: false }
+    news = new Set()
+    hot?.cancel()
+    hot = undefined
     drawn = ''
     cache = new Map()
     house = ''
@@ -549,9 +604,11 @@ export const register: Register = on => {
       // To the second, where the helper has it for this session; the status line says it to the hour.
       const own = await read_(`claude-${id}.json`)
       const resetsAt: number | undefined = typeof own?.reading?.resetsAt === 'number' ? own.reading.resetsAt : undefined
+      if (fresh.is || fresh.id !== id) fresh = { id, is: await isUntouched($) }
       const value: Snap = {
         now,
         id,
+        cwd: homely(await $.session.cwd()),
         top: firstLine(status),
         helpers,
         tasks: Math.max(0, tasks - helpers.filter(a => !a.held).length),
@@ -559,7 +616,7 @@ export const register: Register = on => {
         unrun: Number(file?.unrun) || 0,
         points: counted.sessions,
         resetsAt,
-        note: noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
+        note: fresh.is ? NEW : noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
       }
       // Only what is printed counts as news, and ages are printed in minutes.
       const printed = JSON.stringify({ ...value, now: Math.floor(now / 60_000) })
@@ -568,6 +625,13 @@ export const register: Register = on => {
       noteFile = notes
       listed_ = sessions ?? []
       await readStates($)
+      await readNew($)
+      const isHot = value.top.split(' | ').some(p => weekOf(p, leftOf(resetsAt, now))?.pace === 'far')
+      if (isHot) hot ??= $.clock.every(GLOW_MS, () => update($, glowing, v => !v))
+      else {
+        hot?.cancel()
+        hot = undefined
+      }
       // A list left open by the load before has no clock yet.
       if (isListOpen) wake()
       // With the list closed there is no fast clock and no `ps`.
@@ -637,9 +701,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
     const { shown, gain } = await read($, score)
-    // One that has passed is of another week: then the status line's own words count.
-    const left = s.resetsAt ? (s.resetsAt * 1000 - s.now) / 60000 : 0
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, left > 0 ? left : undefined)
+    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing))
     const general = (
       <Text wrap="truncate">
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}
@@ -774,6 +836,8 @@ export const register: Register = on => {
     const atWork = s.helpers.filter(a => !a.held).length
     const close = canClose(now, atWork, Math.max(0, tasks - atWork), s.note, s.helpers.length - atWork)
     const sign = `● ${close.text}`
+    // First, as it says what this terminal is for; cut in the middle, so that a worktree keeps its name.
+    const place = 'This session · ' + (s.cwd ? cut(s.cwd, Math.max(12, Math.min(40, width - 60))) + ' · ' : '')
     const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, 40)}` : '')
     const first = waiting[0]
     const summary = 'Other sessions'
@@ -829,7 +893,7 @@ export const register: Register = on => {
             the tree holds an absolute Box. This empty one makes every column react. */}
         <Box position="absolute" top={0} left={0} width={1} height={1} />
         <Box gap={1}>
-          <Text wrap="truncate">{'This session · '}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - 15 - sign.length))}</Text>
+          <Text wrap="truncate">{place}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - place.length - sign.length))}</Text>
           <Button key="rename" plain label="Rename this session and its tab" onPress={rename}><Text dimColor>✎</Text></Button>
         </Box>
         {shown.map((helper, i) => (

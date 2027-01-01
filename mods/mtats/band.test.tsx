@@ -38,6 +38,10 @@ let files: Record<string, string> = {}
 // Each agent row as Claude Code would draw it.
 let rows: Record<string, any> = {}
 
+// The sessions that have a transcript.
+let written: string[] = []
+let transcript: { role: string; text: string }[] = []
+
 const markOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e9, 0)
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
@@ -46,12 +50,15 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   lives = {}
   reads = []
   rows = {}
+  written = []
+  transcript = [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello' }]
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
     const day = /^usage-(.*)\.jsonl$/.exec(name)?.[1]
     const text = day ? days[day] : name === 'agents.cache' ? cache ?? undefined
-      : name === 'notes.json' ? notes && JSON.stringify(notes) : name === 'claude-me.json' ? own || undefined : undefined
+      : name === 'notes.json' ? notes && JSON.stringify(notes) : name === 'claude-me.json' ? own || undefined
+      : written.some(id => e.path === `/h/.claude/projects/-h-code-shop-api/${id}.jsonl`) ? '{}' : undefined
     reads.push(e.path)
     if (text === undefined) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: text.length, mtimeMs: markOf(text), isLink: false } }
@@ -72,6 +79,8 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'mtats' } }))
   on('session.id', () => ({ value: 'me' }))
+  on('session.cwd', () => ({ value: '/h/code/website' }))
+  on('session.messages', () => ({ value: transcript }) as any)
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
@@ -123,7 +132,7 @@ for (const width of [60, 100, 200]) {
     const ui = await $.ui.mount(hint(width))
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
-    expect(textOf(await ui.drawn())).toContain('This session · ● Keep open: 3 helpers at work')
+    expect(textOf(await ui.drawn())).toContain(`This session · ${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
     expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you')
     expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
@@ -157,16 +166,78 @@ test('no helpers and no cache', async ($, on) => {
 test('the general line: mode in red, the week by its pace', async ($, on) => {
   engine(on, 0, CACHE)
   await start($)
-  for (const [week, left, tight] of [[84, '3h48m', false], [84, '2d0h', true], [49, '3d12h', false], [50, '3d12h', true],
-    [10, '6d23h', false], [95, '3h00m', false], [100, '20m', true]] as const) {
+  for (const [week, left, look] of [[50, '3d12h', null], [45, '3d12h', null], [55, '3d12h', null], [44, '3d12h', '#2f9bff'],
+    [56, '3d12h', 'warning'], [69, '3d12h', 'warning'], [70, '3d12h', '#ff3b30'], [100, '20m', 'warning']] as const) {
     const ui = await $.ui.mount(line(STATUS.replace('week 82% resets 3d4h', `week ${week}% resets ${left}`)))
     const seen = await words(ui)
     expect(seen).toContain('bypass permissions')
-    expect(seen).toContain(`week ${week}%`)
+    expect(textOf(await ui.drawn())).toContain(`week ${week}% / `)
     expect(seen.split('"error"').length - 1).toBe(1)
-    expect(seen.includes('"warning"')).toBe(tight)
+    for (const color of ['#2f9bff', 'warning', '#ff3b30']) expect(seen.includes(`"${color}"`)).toBe(color === look)
     await ui.unmount()
   }
+})
+
+test('far ahead glows, and the clock for it stops with the red', async ($, on) => {
+  const clock = engine(on, 0, null)
+  const hot = STATUS.replace('82%', '95%')
+  await start($)
+  const ui = await $.ui.mount(line(hot))
+  await clock.advance(5000)
+  const seen = new Set<boolean>()
+  for (let i = 0; i < 4; i++) {
+    await clock.advance(1000)
+    seen.add((await words(ui)).includes('#ff3b30'))
+  }
+  expect(seen.size).toBe(2)
+  expect((await words(ui)).includes('"warning"')).toBe(false)
+  await ui.unmount()
+  const calm = await $.ui.mount(line(STATUS.replace('82%', '55%')))
+  await clock.advance(5000)
+  const before = await words(calm)
+  await clock.advance(1000)
+  expect(await words(calm)).toBe(before)
+  expect(before.includes('#ff')).toBe(false)
+})
+
+test('a new session is safe to close until something is asked in it', async ($, on) => {
+  const at = NOW / 1000
+  const cache = { agents: [{ id: 'me', name: 'website-c5', tool: 'claude', state: 3, group: 2, live: true, started: at - 60, replied: at - 60 }] }
+  const clock = engine(on, 0, JSON.stringify(cache), undefined, { at, sessions: {} })
+  transcript = [{ role: 'user', text: '<command-name>/clear</command-name>' }]
+  await start($)
+  const ui = await $.ui.mount(hint(120, ''))
+  expect(textOf(await ui.drawn())).toContain('● Safe to close · website-c5')
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Safe to close')
+  await $.session.state({ status: 'busy' })
+  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn')
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Safe to close')
+  await $.session.state({ status: 'busy' })
+  transcript = [{ role: 'user', text: 'Hi' }]
+  await $.session.state({ status: 'idle' })
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
+})
+
+test('another session is new only without a transcript and with no change since it started', async ($, on) => {
+  const at = NOW / 1000
+  const one = (id: string, pid: number, replied: number) =>
+    ({ id, name: 'tab ' + id, tool: 'claude', state: 3, group: 2, live: true, pid, cwd: '/h/code/shop.api', started: at - 3600, replied })
+  const clock = engine(on, 0, JSON.stringify({ agents: [one('n', 1, at - 3600), one('r', 2, at - 3600), one('o', 3, at - 1800)] }))
+  files = Object.fromEntries(['n', 'r', 'o'].map((id, i) => [i + 1, JSON.stringify({ sessionId: id, status: 'idle', statusUpdatedAt: (at - 1800) * 1000 })]))
+  // The second was resumed: its transcript is there.
+  written = ['r']
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  await ui.press({ key: 'others' })
+  await ui.press({ key: 'quiet' })
+  await clock.advance(6000)
+  const seen = textOf(await ui.drawn())
+  expect(seen).toContain('1 safe to close')
+  expect(/Safe to close[^\n]*?tab n/.test(seen)).toBe(true)
+  files = {}
 })
 
 test('the five hours and the context keep their steps', async ($, on) => {
@@ -390,7 +461,7 @@ test('the line turns red as a turn starts and green once a note follows it', asy
   engine(on, 0, JSON.stringify(cache), undefined, { at, sessions: { me: { state: 'done', words: '', since: at - 60 } } })
   await start($)
   const ui = await $.ui.mount(hint(120, ''))
-  expect(textOf(await ui.drawn())).toContain('This session · ● Safe to close · This work')
+  expect(textOf(await ui.drawn())).toContain('This session · ~/code/website · ● Safe to close · This work')
   expect(await words(ui)).toContain('"success"')
   await $.session.state({ status: 'busy' })
   expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn · This work')
@@ -461,33 +532,36 @@ test('the score rolls up and never passes the day, and midnight starts at 0', as
   expect((await scoreShown(ui))!.score).toBe(40)
 })
 
-test('narrow widths drop the reset times, then on track, 5h, effort and the score, never context or week', () => {
+test('narrow widths drop the reset times, then the pace, 5h, effort and the score, never context or week', () => {
   const shown = (width: number) => topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 3_120).map(p => p.text).join('')
-  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% · on track 55% · resets 3d4h · score 1,234,567 +3,120')
-  expect(shown(112)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · on track 55% · score 1,234,567 +3,120')
-  expect(shown(96)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · score 1,234,567 +3,120')
+  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% / 55% · resets 3d4h · score 1,234,567 +3,120')
+  expect(shown(112)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% / 55% · score 1,234,567 +3,120')
+  expect(shown(96)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% / 55% · score 1,234,567')
+  expect(shown(91)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · score 1,234,567')
   expect(shown(78)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82% · score 1,234,567')
   expect(shown(72)).toBe('Opus 5.6 · bypass permissions · context 33% · week 82% · score 1,234,567')
   expect(shown(60)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82%')
 })
 
-test('on track: early and late in the week, no reset time, a reset that has passed, and the colour agrees', () => {
+test('the pace: early and late in the week, no reset time, a reset that has passed, and the colour agrees', () => {
   const look = (week: string, left?: number) => {
     const parts = topLine(`context 1% | ${week}`, 'auto', 200, 0, undefined, 0, left)
-    const used = parts.find(p => p.text.startsWith('week '))!
-    return `${used.color ?? '-'} ${parts.map(p => p.text).join('').split('context 1% · ')[1]}`
+    const used = parts[parts.findIndex(p => p.text === 'week ') + 1]!
+    return `${used.color ?? (used.dim ? 'gray' : '-')} ${parts.map(p => p.text).join('').split('context 1% · ')[1]}`
   }
-  expect(look('week 9% resets 6d19h')).toBe('- week 9% · on track 3% · resets 6d19h')
-  // The first day counts as a whole one.
-  expect(look('week 15% resets 6d19h')).toBe('warning week 15% · on track 3% · resets 6d19h')
-  expect(look('week 90% resets 5h0m')).toBe('- week 90% · on track 97% · resets 5h0m')
-  expect(look('week 98% resets 5h0m')).toBe('warning week 98% · on track 97% · resets 5h0m')
+  expect(look('week 8% resets 6d19h')).toBe('gray week 8% / 3% · resets 6d19h')
+  expect(look('week 9% resets 6d19h')).toBe('warning week 9% / 3% · resets 6d19h')
+  expect(look('week 23% resets 6d19h')).toBe('#ff3b30 week 23% / 3% · resets 6d19h')
+  expect(look('week 90% resets 5h0m')).toBe('#2f9bff week 90% / 97% · resets 5h0m')
+  expect(look('week 98% resets 5h0m')).toBe('gray week 98% / 97% · resets 5h0m')
+  expect(look('week 100% resets 5h0m')).toBe('warning week 100% / 97% · resets 5h0m')
   expect(look('week 40%')).toBe('- week 40%')
   expect(look('week 40% resets 0m')).toBe('- week 40% · resets 0m')
   // The exact time left goes before the words.
-  expect(look('week 50% resets 3d12h', 5040)).toBe('warning week 50% · on track 50% · resets 3d12h')
-  expect(look('week 50% resets 3d12h', 5100)).toBe('warning week 50% · on track 49% · resets 3d12h')
-  expect(look('week 50% resets 3d12h', 4900)).toBe('- week 50% · on track 51% · resets 3d12h')
+  expect(look('week 50% resets 3d12h', 4400)).toBe('#2f9bff week 50% / 56% · resets 3d12h')
+  // What stays gray beside it is the pace, whatever the first number does.
+  const far = topLine('context 1% | week 90% resets 3d12h', 'auto', 200)
+  expect(far.find(p => p.text === ' / 50%')).toEqual({ text: ' / 50%', dim: true })
 })
 
 test('the exact reset comes from the helper\'s file for this session, and a passed one is not used', async ($, on) => {
@@ -495,10 +569,10 @@ test('the exact reset comes from the helper\'s file for this session, and a pass
   own = JSON.stringify({ reading: { resetsAt: NOW / 1000 + 86_400 } })
   await start($)
   const ui = await $.ui.mount(line(STATUS, 200))
-  expect(textOf(await ui.drawn())).toContain('on track 86%')
+  expect(textOf(await ui.drawn())).toContain('/ 86%')
   own = JSON.stringify({ reading: { resetsAt: NOW / 1000 - 60 } })
   await clock.advance(5000)
-  expect(textOf(await ui.drawn())).toContain('on track 55%')
+  expect(textOf(await ui.drawn())).toContain('/ 55%')
 })
 
 test('the last column is what each session scored today, blank for one with nothing', async ($, on) => {
