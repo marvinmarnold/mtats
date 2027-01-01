@@ -25,6 +25,8 @@ struct LabelContent: Equatable {
     @ObservationIgnored fileprivate(set) var history = History()
     @ObservationIgnored fileprivate(set) var held: (reading: Reading, arrived: Date)?
     @ObservationIgnored fileprivate var isOn = false
+    /// Handed over by a restart, and not yet replaced by a reading with lines.
+    @ObservationIgnored fileprivate var restored = false
     /// The intervals of the ticks since the last call.
     @ObservationIgnored fileprivate var waited: TimeInterval = 0
     fileprivate init(_ widget: MTatsWidget) { self.widget = widget }
@@ -118,13 +120,23 @@ final class WidgetStore {
     /// A reading from a call or from a landing. Only a tick adds to the history.
     private func take(_ reading: Reading, of state: WidgetState, at date: Date, isTick: Bool) {
         let isShown = inPanel.contains(state.widget.id)
-        state.held = (reading, date)
+        if state.restored, reading.lines.isEmpty { return } // "looking" does not blank what was there
+        (state.held, state.restored) = ((reading, date), false)
         if isTick, let load = reading.load {
             state.history.append(load, at: date)
             if isShown { state.graph = state.history.samples }
         }
         relabel(state)
         if isShown, reading.rows != state.rows { state.rows = reading.rows }
+    }
+
+    func held(_ state: WidgetState) -> (Reading?, [Sample]) { (state.held?.reading, state.history.samples) }
+
+    func restore(_ id: String, _ reading: Reading?, _ samples: [Sample]) {
+        guard let state = states.first(where: { $0.widget.id == id }), state.isOn else { return }
+        samples.forEach { state.history.append($0.value, at: $0.time) }
+        if let reading, !reading.lines.isEmpty { (state.held, state.restored) = ((reading, now()), true) }
+        relabel(state)
     }
 
     /// A widget without a load stays text, whatever is chosen.

@@ -35,6 +35,7 @@ final class AgentOpener {
     /// One sentence for the panel about the last link, or nil.
     private(set) var notice: String?
     private var busy = false
+    var isBusy: Bool { busy }
     private var gate = OpenGate()
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private let queue = DispatchQueue(label: "com.mtats.open", qos: .userInitiated)

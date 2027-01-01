@@ -72,6 +72,9 @@ public final class UpdateControls: ObservableObject {
             .sink { [weak self] in self?.canCheckForUpdates = $0 }
     }
 
+    /// A check or an update is under way, or one waits for the person.
+    var isBusy: Bool { updater.sessionInProgress || reminder.updateAvailable }
+
     public func checkForUpdates() {
         NSApp.activate(ignoringOtherApps: true) // plain activate() is cooperative and loses to the frontmost app
         updater.checkForUpdates()

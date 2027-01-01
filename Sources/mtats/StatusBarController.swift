@@ -18,15 +18,17 @@ public final class StatusBarController {
     private var writeBack: Timer?
     private var settingsWindow: NSWindow?
     let opener = AgentOpener()
+    private let selfRestart = SelfRestart()
     private let settings: SettingsStore
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
     private let store: WidgetStore
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
-        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
+        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection, unowned self] in
             (selection.link, selection.showsStopped) = (nil, true)
             store.panel(isOpen: $0, only: Set(selection.only))
+            if !$0 { used() }
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
@@ -48,6 +50,7 @@ public final class StatusBarController {
     /// Called once, with every widget in its order.
     public func present(widgets: [MTatsWidget]) {
         for widget in widgets { _ = store.add(widget) }
+        SelfRestart.restore(store)
         layOut()
     }
 
@@ -55,6 +58,14 @@ public final class StatusBarController {
     public func applyEnabledState() {
         store.settingsChanged()
         layOut()
+    }
+
+    /// The panel or Settings closed: a restart may follow, never over an open window, a question or an update.
+    private func used() {
+        selfRestart.used(store: store) { [unowned self] in
+            panel.open != nil || opener.isBusy || updateControls?.isBusy == true || NSApp.modalWindow != nil
+                || NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
+        }
     }
 
     // MARK: - The items
@@ -177,8 +188,8 @@ public final class StatusBarController {
         if settingsWindow == nil {
             window.title = "mtats Settings"
             window.isReleasedWhenClosed = false
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
-                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil } }
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window, weak self] _ in
+                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil; self?.used() } }
             }
             window.center()
             settingsWindow = window
