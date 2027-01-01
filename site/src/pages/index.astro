@@ -3,7 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import '../styles/site.css';
-import MenuBar from '../components/MenuBar.astro';
+import { trace as drawn, walk } from '../scripts/stage.js';
+import Stage from '../components/Stage.astro';
 
 // Resolved by Vite at build time, so a missing file (pre-first-release bootstrap) yields no entry
 // instead of an error. (import.meta.url would point into the bundle, not src/.)
@@ -19,7 +20,7 @@ const repo = 'https://github.com/marvinmarnold/mtats';
 const releaseURL = latest ? `${repo}/releases/tag/v${latest.version}` : `${repo}/releases`;
 const year = new Date().getUTCFullYear();
 const licenseURL = `${repo}/blob/main/LICENSE`;
-const title = "mtats · A small system monitor for your Mac's menu bar";
+const title = 'mtats · Mac menu bar monitor for your system and your coding agents';
 
 // Screenshots are 2x PNGs; read the IHDR so width/height attributes always match the file.
 // Screenshots not yet captured (spec §3.7) are skipped, and the section is omitted when none exist.
@@ -32,13 +33,13 @@ function png(path: string) {
 const shots = [
   { src: '/screens/cpu.png', caption: 'CPU', alt: 'The mtats panel with the CPU section open: a five-minute history graph, total usage, one column for each of eight cores, thermal state, load average, uptime and the busiest app; Network and Memory folded' },
   { src: '/screens/memory.png', caption: 'Memory', alt: 'The mtats panel with the Memory section open: a history graph, used percentage, memory pressure, swap, app memory, cached files, wired, active, inactive, compressed and free bytes, and the apps using the most memory; CPU and Network folded' },
-  { src: '/screens/gpu.png', caption: 'GPU', alt: 'GPU dropdown: utilization percentage' },
   { src: '/screens/network.png', caption: 'Network', alt: 'The mtats panel with the Network section open: download and upload rates and the rate of each of two interfaces; CPU and Memory folded' },
-  { src: '/screens/settings.png', caption: 'Settings', alt: 'mtats settings: a checkbox and order arrows for each widget, menu bar look for CPU and Memory, refresh interval, launch at login, public IP lookup, menu bar layout and Quit' },
 ];
 const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
 // The logo's line as a load trace; it ends in the M.
-const trace = 'M-30 210H120L160 176 205 214 262 120 312 208H470L512 160 556 210H700L742 184 780 210H905L945 66 1043 180 1141 66 1181 210H1290';
+const trace = drawn(walk().now().history);
+// The picture of the app's own list; the section does without it while there is none.
+const list = existsSync(publicFile('/screens/agents.png')) ? png('/screens/agents.png') : null;
 // The macOS of the Mac the wakeups were measured on, not the minimum (docs/budgets.md).
 const measuredOn = '26.6.2';
 const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, network and your coding agents on Apple silicon Macs.';
@@ -69,47 +70,57 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
     <div class="chart">
       <header class="top">
         <a class="brand" href="/"><img src="/favicon.svg" width="44" height="44" alt="" />mtats</a>
-        <a class="navlink" href={repo}>Source on GitHub</a>
+        <nav aria-label="On this page">
+          <a class="navlink" href="#agents">Agents</a>
+          <a class="navlink" href="#monitor">Monitor</a>
+          <a class="navlink" href={repo}>Source on GitHub</a>
+        </nav>
       </header>
       <div class="intro">
         <div class="pitch">
-          <h1>A small system monitor for your Mac's menu bar</h1>
-          <p class="lede">A free, open-source monitor for CPU, memory, GPU, network and your coding agents, for Apple silicon Macs running macOS {minOS} or later.</p>
+          <p class="kicker">A small system monitor for your Mac's menu bar.</p>
+          <h1>See which agent needs you</h1>
+          <p class="lede">mtats lists the coding agents running on your Mac: which are working, which one waits, and what it waits for. Click one and its terminal tab comes to the front. CPU, memory, GPU and network sit beside them.</p>
           <section id="download" aria-labelledby="download-h">
             <h2 id="download-h" class="visually-hidden">Download</h2>
             {latest ? (
               <>
-                <p class="needs">Needs macOS {minOS} or later and Apple silicon</p>
                 <p class="unsupported" role="status" data-min-os={minOS}></p>
                 <a class="button" href="/download"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/></svg>Download mtats {latest.version}</a>
-                <p class="meta">{mb} MB · {date}</p>
-                <p class="trust">Signed with a Developer ID and notarized by Apple, so macOS opens it without any Gatekeeper workaround.</p>
-                <p class="trust"><a class="tap" href={releaseURL}>Also on GitHub Releases</a></p>
+                <p class="needs">{mb} MB · macOS {minOS} or later, Apple silicon · signed and notarized by Apple</p>
               </>
             ) : (
               <>
                 <p class="soon">A release is on its way.</p>
-                <p class="trust"><a class="tap" href={repo}>Watch the repository on GitHub</a></p>
+                <p class="lede">It needs macOS {minOS} or later and Apple silicon. <a href={repo}>Watch the repository on GitHub</a></p>
               </>
             )}
           </section>
         </div>
-        <MenuBar />
+        <Stage scene="agents" caption="A working model with sample sessions. Click the one that waits." />
       </div>
-      <svg class="trace" viewBox="0 0 1240 280" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <svg class="trace" viewBox="0 0 1240 128" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
         <path class="outline" pathLength="1" d={trace} />
         <path class="pen" pathLength="1" d={trace} />
       </svg>
     </div>
     <main>
-      <section id="menubar" aria-label="Menu bar capture">
-        <figure>
-          <img src="/screens/menubar.png" width="254" height="30" alt="mtats in the menu bar: the settings gear, memory 64%, network 9.0 KB/s down and 9.0 KB/s up, CPU 15%" decoding="async" />
-          <figcaption>A capture of mtats in a Mac's menu bar: the settings gear, memory, network and CPU. Taken on a virtual Mac, where the GPU item has nothing to show, so it is switched off here.</figcaption>
-        </figure>
+      <section id="agents" aria-labelledby="agents-h">
+        <h2 id="agents-h">Agents: every session, one list</h2>
+        <p>Each session has a row: its name, what it is doing, its folder and how long it has run. The ones that need you come first, and the menu bar item shows a mark. Sessions that stopped and wait for an answer are listed apart, with what they wait for.</p>
+        <p>It lists the sessions of Claude Code. The list needs no setup.</p>
+        <p>A click finds tabs in Terminal, iTerm2 and Ghostty. On a first click, macOS asks whether mtats may control that app.</p>
+        {list && (
+          <figure class="shot">
+            <img src={list.src} width={list.w} height={list.h} alt="The mtats panel with the Agents section open: a list of sample sessions, each with its state, folder and age" loading="lazy" decoding="async" />
+            <figcaption>The list in the app's own panel, with sample sessions.</figcaption>
+          </figure>
+        )}
+        <p class="links"><a class="tap" href="/agents">More about the list of agents</a></p>
       </section>
-      <section id="reads" aria-labelledby="reads-h">
-        <h2 id="reads-h">What it reads</h2>
+      <section id="monitor" aria-labelledby="monitor-h">
+        <h2 id="monitor-h">And everything a monitor should show</h2>
+        <Stage scene="monitor" caption="A working model with sample readings. Fold a section, or change how CPU shows in the menu bar." />
         <table>
           <tbody>
             <tr><th scope="row">CPU</th><td>In total and for each core, the thermal state, the load, the uptime and the five busiest apps</td></tr>
@@ -118,52 +129,49 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
             <tr><th scope="row">Network</th><td>Download and upload rates, in total and for each interface, and your local IP address. The public one too, if you turn that lookup on</td></tr>
             <tr><th scope="row">Disk</th><td>Free space, and read and write speeds while the panel is open. Off until you switch it on in Settings</td></tr>
             <tr><th scope="row">Battery</th><td>Charge, time left, health and cycle count, on a Mac with a battery. Off until you switch it on in Settings</td></tr>
-            <tr><th scope="row">Agents</th><td>Your coding agents: what each waits for and for how long. Click one to bring its terminal tab to the front</td></tr>
             <tr><th scope="row">History</th><td>Graphs for CPU, memory and GPU, kept in memory only</td></tr>
             <tr><th scope="row">Layout</th><td>A menu bar item for each reading, or a compact layout with all readings in one. CPU, memory and GPU as text, a bar or a small graph</td></tr>
+            <tr><th scope="row">Switches</th><td>Every reading, the agents included, can be switched off in Settings.</td></tr>
           </tbody>
         </table>
+        {screens.length > 0 && (
+          <>
+            <p class="shots-note">The app's own views, drawn with live readings from a virtual Mac; address rows and some app names are left out.</p>
+            <div class="screens">
+              {screens.map((s) => (
+                <figure>
+                  <img src={s.src} width={s.w} height={s.h} alt={s.alt} loading="lazy" decoding="async" />
+                  <figcaption>{s.caption}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </>
+        )}
       </section>
-      {screens.length > 0 && <section id="screenshots" class="wide" aria-labelledby="screens-h">
-        <h2 id="screens-h">What you get</h2>
-        <p>The app's own views, drawn with live readings from a virtual Mac; address rows, some app names and the update settings are left out.</p>
-        <div class="screens">
-          {screens.map((s) => (
-            <figure>
-              <img src={s.src} width={s.w} height={s.h} alt={s.alt} loading="lazy" decoding="async" />
-              <figcaption>{s.caption}</figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>}
       <section id="light" aria-labelledby="light-h">
         <h2 id="light-h">Light on your Mac</h2>
-        <p>Since 0.2.0 all widgets update together instead of each on its own timer. At the same speed, mtats wakes the Mac about a third as often as 0.1.5 did, or less:</p>
+        <p>With its panel closed, mtats takes about half the processor time and half the memory it took before.</p>
         <ul>
-          <li>Updating every second: 2.38 wakeups a second (0.1.5: 9.17).</li>
-          <li>Updating every 2 seconds: 1.36 wakeups a second (0.1.5: 4.37).</li>
+          <li>4.4 ms of processor time a second (before: 10.3 ms).</li>
+          <li>9.6 MB of memory (before: 19.4 MB of memory).</li>
         </ul>
-        <p class="meta">Interrupt wakeups of the app itself, measured on a virtual Mac (Apple M4 Pro) with macOS {measuredOn}: default widgets, panels closed, public IP lookup off, update checks off, median of three 120-second recordings. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
+        <p class="meta">0.4.2-rc.3 against 0.4.2-rc.1, before the change, side by side on a virtual Mac with macOS {measuredOn} and eight cores: panels closed, median of three 60-second runs each, with the command that lists the agents. An open panel takes more. <a href={`${repo}/blob/main/docs/budgets.md`}>How it was measured</a></p>
       </section>
       <section id="privacy" aria-labelledby="privacy-h">
-        <h2 id="privacy-h">Privacy</h2>
-        <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac. The lists of busy apps and coding agents are read on your Mac and sent nowhere.</p>
+        <h2 id="privacy-h">What it reads, and what leaves your Mac</h2>
+        <p>No telemetry, no crash reporting, no accounts. mtats makes exactly two kinds of outbound request: a daily update check against mtats.app (turn it off in Settings) and an optional public-IP lookup (off by default; turn it on in Settings), which asks api.ipify.org or, after a failed attempt, icanhazip.com. Nothing else leaves your Mac. The lists of busy apps and coding agents are read on your Mac and sent nowhere. The list of sessions comes from the Claude Code on your Mac, the running processes and a few small state files. Transcripts are not opened.</p>
         <p>Like most websites, mtats.app's host keeps request logs (including IP address, time, path, and app or browser version) for 30 days; we keep only weekly totals.</p>
       </section>
-      <section id="open" aria-labelledby="open-h">
-        <h2 id="open-h">Every widget is a plugin</h2>
-        <p>mtats is MIT-licensed. Every widget, including the built-in ones, is a plugin loaded through the same mechanism, so you can write your own. Plugins run with the app's privileges; mtats asks before it loads a third-party plugin that is new to it.</p>
-        <p class="links"><a class="tap" href={repo}>Read the source on GitHub</a><a class="tap" href={licenseURL}>Read the MIT licence</a></p>
-      </section>
       <section id="install" aria-labelledby="install-h">
-        <h2 id="install-h">Install in three steps</h2>
+        <h2 id="install-h">From download to your first agent</h2>
         <ol class="steps">
-          <li>Open the downloaded DMG.</li>
-          <li>Drag mtats to Applications.</li>
-          <li>Open mtats from Applications. macOS asks once whether to open an app downloaded from the internet; click Open. Nothing to override in System Settings.</li>
+          <li>Open the disk image and drag mtats to Applications.</li>
+          <li>Open mtats. macOS asks once whether to open an app downloaded from the internet; click Open. It appears in the menu bar.</li>
+          <li>Start your coding agent in a terminal, as you always do. Open the panel and the session is there.</li>
         </ol>
         <p>mtats lives in the menu bar and has no Dock icon. Updates arrive through the app itself: Settings → Check for Updates…, or automatically once a day.</p>
         <p>To remove mtats, quit it and move it to the Trash.</p>
+        {latest && <p><a class="tap" href={releaseURL}>Also on GitHub Releases</a></p>}
         {latest && (
           <details class="verify">
             <summary>Verify the download</summary>
@@ -172,6 +180,15 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
             <code class="sha">{latest.sha256}</code>
           </details>
         )}
+      </section>
+      <section id="open" aria-labelledby="open-h">
+        <h2 id="open-h">Every widget is a plugin</h2>
+        <p>mtats is MIT-licensed. Every widget, including the built-in ones, is a plugin loaded through the same mechanism, so you can write your own. Plugins run with the app's privileges; mtats asks before it loads a third-party plugin that is new to it.</p>
+        <p class="links"><a class="tap" href={repo}>Read the source on GitHub</a><a class="tap" href={licenseURL}>Read the MIT licence</a></p>
+      </section>
+      <section id="end" aria-label="Download mtats">
+        {latest && <a class="button" href="/download">Download mtats {latest.version}</a>}
+        <p class="independent">mtats is independently developed and is not affiliated with, endorsed by or sponsored by the companies whose tools are named on this page.</p>
       </section>
     </main>
     <footer>

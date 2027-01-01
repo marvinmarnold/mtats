@@ -27,6 +27,15 @@ final class BarLayoutTests: XCTestCase {
         XCTAssertEqual(BarLayout.groups(["cpu", "ram"], compact: false).map(\.ids), [["cpu"], ["ram"]])
     }
 
+    // Labels begin at 2, 45 and 88, with 3 between neighbours.
+    func test_indexAtAPress_isTheLabelUnderIt() {
+        let lefts: [CGFloat] = [2, 45, 88]
+        for (x, index) in [(2, 0), (20, 0), (46, 1), (60, 1), (100, 2), (43, 0), (44, 1), (-5, 0), (500, 2)] as [(CGFloat, Int)] {
+            XCTAssertEqual(BarLayout.index(at: x, lefts: lefts), index, "\(x)")
+        }
+        for x: CGFloat in [-5, 2, 500] { XCTAssertEqual(BarLayout.index(at: x, lefts: [2]), 0) }
+    }
+
     func test_groups_ofNoWidgets_areNone() {
         for compact in [false, true] { XCTAssertTrue(BarLayout.groups([], compact: compact).isEmpty) }
     }
@@ -50,6 +59,18 @@ final class PanelPressTests: XCTestCase {
         XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.005), .nothing, "this press closed it")
         XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.25), .open)
         XCTAssertEqual(PanelPress.answer(isOpen: false, closedAt: 1000, now: 1000.3), .open, "the fading may still run")
+    }
+
+    func test_answer_toAPressOnALabel() {
+        func answer(_ pressed: String?, isOpen: Bool) -> PanelPress {
+            PanelPress.answer(isOpen: isOpen, closedAt: 1000, now: 1000.005, pressed: pressed, openedAt: "cpu")
+        }
+        XCTAssertEqual(answer("ram", isOpen: true), .open, "another label moves it")
+        XCTAssertEqual(answer("ram", isOpen: false), .open, "also when this press closed it")
+        XCTAssertEqual(answer("cpu", isOpen: true), .close)
+        XCTAssertEqual(answer("cpu", isOpen: false), .nothing)
+        XCTAssertEqual(answer(nil, isOpen: true), .close, "a key, VoiceOver or an item of its own")
+        XCTAssertEqual(answer(nil, isOpen: false), .nothing)
     }
 }
 
