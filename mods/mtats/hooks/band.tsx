@@ -5,8 +5,9 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
-import type { Helper, Moving, Note, Session, Snap } from '../types'
-import { grouped, scoreOf, type Score } from './score'
+import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types'
+import { BOARD_DAYS, boardOf, cardOf, cut, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
+import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
@@ -19,7 +20,9 @@ const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false
 // The first row shown of a list that does not fit: no wheel reaches the lines under the prompt, so a button moves it.
 const from = atom({ plugin: 'mtats', key: 'from' } as const, 0)
 // The score as the general line prints it: on its way up to the day's, and by how much it just rose.
-const score = atom({ plugin: 'mtats', key: 'score' } as const, { shown: 0, gain: 0 })
+const score = atom({ plugin: 'mtats', key: 'score' } as const, { shown: 0, gain: 0, wrote: 0 } as { shown: number; gain: number; wrote?: number })
+// The score pane's numbers, worked out only while it is open.
+const board = atom({ plugin: 'mtats', key: 'board' } as const, null as { view: Board; copied: Copied } | null)
 // What moves, as drawn: `shown` is each moving number on its way up to the measured one.
 const moving = atom({ plugin: 'mtats', key: 'moving' } as const,
   { now: 0, beat: 0, others: {}, helpers: {}, cpu: {}, shown: {}, states: {}, commands: {}, notes: {} } as Moving)
@@ -50,7 +53,14 @@ let tasks = 0
 // When this session last stopped, as far as this load of the mod has seen.
 let ended = 0
 // The day file as last read, so that it is read again only when it changes.
-let counted: { day: string; sig: string } & Score = { day: '', sig: '', total: 0, sessions: {} }
+let counted: { day: string; sig: string; tally: Tally | null } & Score = { day: '', sig: '', tally: null, total: 0, sessions: {} }
+// Looks at today's file again.
+let recount = async () => {}
+let isScoreOpen = false
+// The older day files, added up, as listed for the day `today`.
+let older: { today: string; days: Record<string, Tally>; hasFile: boolean } | null = null
+// An older file larger than this is left out.
+const OLDER_MAX = 4 * 1024 * 1024
 let stopRoll: (() => void) | undefined
 // The turn this session is in: its helpers' requests are counted with its own.
 let mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
@@ -154,12 +164,6 @@ const age = (ms: number) => {
 }
 const count = (n: number) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n > 0 ? String(n) : '-')
 
-const cut = (s: string, n: number) => {
-  if (s.length <= n) return s
-  const head = Math.ceil((n - 1) / 2)
-  return s.slice(0, head) + '…' + s.slice(s.length - (n - 1 - head))
-}
-
 // Whole columns go, the one with the highest `drop` first; only then is a name cut.
 type Column = { drop?: number; name?: true; cells: string[] }
 const table = (columns: Column[], width: number) => {
@@ -175,7 +179,7 @@ const table = (columns: Column[], width: number) => {
 }
 
 // Reset times go first, then the pace, 5h, effort and the score; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false): Part[] => {
+export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false, wrote = 0): Part[] => {
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
@@ -204,10 +208,13 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
   }
   const rise = mark && gain > 0 && parts.includes(mark) ? ` +${grouped(gain)}` : ''
   const showRise = rise !== '' && parts.join(' · ').length + rise.length <= width
+  // Why it rose that much, for as long as the gain stands; the first to go when narrow.
+  const why = showRise && wrote > 0 ? ` wrote ${short(wrote)}, ${percentOfWritten(gain, wrote)}% counted` : ''
+  const showWhy = why !== '' && parts.join(' · ').length + rise.length + why.length <= width
   return parts.flatMap((p, i): Part[] => {
     const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
-    if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : [])]
+    if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : []), ...(showWhy ? [{ text: why, dim: true }] : [])]
     if (p.startsWith('resets ')) return [...lead, { text: p, dim: true }]
     const [, weekUsed, track = ''] = /^week (\d+%)(.*)$/.exec(p) ?? []
     if (weekUsed) return [...lead, { text: 'week ', dim: true }, { text: weekUsed, ...paceLook(pace, isBright) }, { text: track, dim: true }]
@@ -333,6 +340,73 @@ async function load<T>($: EngineInterface, path: string, sig: string | undefined
   } catch {
     return // the next look tries again
   }
+}
+
+async function readOlder($: EngineInterface, today: string) {
+  if (!today) return
+  const folder = agentsFolder()
+  const files = await listing($, folder)
+  if (!files) return
+  const days: Record<string, Tally> = {}
+  let hasFile = false
+  for (const [name, sig] of files) {
+    const day = /^usage-(\d{4}-\d\d-\d\d)\.jsonl$/.exec(name)?.[1]
+    if (!day) continue
+    hasFile = true
+    if (day >= today || day < daysBefore(today, BOARD_DAYS - 1) || Number(sig.split(':')[1]) > OLDER_MAX) continue
+    const found = await load($, `${folder}/${name}`, sig, tally)
+    if (found) days[day] = found
+  }
+  older = { today, days, hasFile }
+}
+
+async function showBoard($: EngineInterface) {
+  const today = counted.day
+  if (!isScoreOpen || !today) return
+  const isRead = older?.today === today
+  const list = (await read($, snap)).sessions
+  const names = list && Object.fromEntries(list.map(a => [a.id, a.name]))
+  const days = { ...(isRead ? older!.days : {}), ...(counted.tally ? { [today]: counted.tally } : {}) }
+  const view = boardOf(days, today, names, { isRead, hasFile: !!counted.tally || !isRead || older!.hasFile })
+  if (JSON.stringify(view) === JSON.stringify((await read($, board))?.view)) return
+  await update($, board, was => ({ view, copied: was?.copied ?? null }))
+}
+
+// Opening it reads; with it closed nothing more is read than for the line.
+async function fillBoard($: EngineInterface) {
+  await recount()
+  await showBoard($)
+  await readOlder($, counted.day)
+  await showBoard($)
+}
+
+async function isUp($: EngineInterface) {
+  try {
+    return (await $.ui.panes()).some(p => p.id === PANE)
+  } catch {
+    return false
+  }
+}
+
+async function closed($: EngineInterface) {
+  isScoreOpen = false
+  await update($, board, () => null)
+}
+
+async function toggleScore($: EngineInterface): Promise<string> {
+  try {
+    if (await isUp($)) {
+      await $.ui.close({ id: PANE })
+      await closed($)
+      return 'The score pane is closed.'
+    }
+    await $.ui.open({ id: PANE, title: 'Token score', focus: true, closeOnEscape: true, rows: 34, columns: 64 })
+  } catch {
+    return 'The score pane needs a newer Claude Code.'
+  }
+  isScoreOpen = true
+  await fillBoard($)
+  return 'The score pane is open.'
 }
 
 // At most once a second, and only after something changed.
@@ -503,7 +577,9 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     stopRoll?.()
-    counted = { day: '', sig: '', total: 0, sessions: {} }
+    counted = { day: '', sig: '', tally: null, total: 0, sessions: {} }
+    older = null
+    isScoreOpen = false
     mine = { turn: '', out: 0, moved: 0, isHeard: false, isDirty: true, isFirst: true }
     agents = new Map()
     others = {}
@@ -529,7 +605,7 @@ export const register: Register = on => {
     fast = undefined
     painted = ''
     // The day's score from its file, then the number on the line: it rolls up and never passes it.
-    const tally = async () => {
+    const countDay = async () => {
       const d = new Date(await $.clock.now())
       const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
       const path = `${agentsFolder()}/usage-${day}.jsonl`
@@ -537,17 +613,17 @@ export const register: Register = on => {
       if (marked === undefined) return // the score stays as it was
       const sig = marked || 'none' // no turn yet today
       if (day === counted.day && sig === counted.sig) return
-      let found: Score = { total: 0, sessions: {} }
+      let found: Tally | null = null
       if (sig !== 'none') {
         try {
-          found = scoreOf(await $.fs.read(path))
+          found = tally(await $.fs.read(path))
         } catch {
           return // the next tick tries again
         }
       }
       const before = counted
-      counted = { day, sig, ...found }
-      const to = found.total
+      counted = { day, sig, tally: found, ...(found ? scoreFrom(found) : { total: 0, sessions: {} }) }
+      const to = counted.total
       const isNewDay = before.day !== day
       // What this load finds first is no rise; a new day starts at 0.
       if (before.day === '') return void (await update($, score, () => ({ shown: to, gain: 0 })))
@@ -559,22 +635,26 @@ export const register: Register = on => {
       if (to <= now.shown) return void (await update($, score, () => ({ shown: to, gain: 0 })))
       const from = now.shown
       const gain = now.gain + to - (isNewDay ? 0 : before.total)
+      // Several turns in one rise are summed.
+      const wrote = (now.gain > 0 ? now.wrote ?? 0 : 0) + (found?.written ?? 0) - (isNewDay ? 0 : before.tally?.written ?? 0)
       let step = 0
       const timer = $.clock.every(STEP_MS, async () => {
         step += 1
         const shown = step >= ROLL_STEPS ? to : from + Math.floor(((to - from) * step) / ROLL_STEPS)
         if (step >= GAIN_STEPS) timer.cancel()
         if (step <= ROLL_STEPS || step >= GAIN_STEPS) {
-          await update($, score, () => ({ shown, gain: step >= GAIN_STEPS ? 0 : gain }))
+          await update($, score, () => ({ shown, gain: step >= GAIN_STEPS ? 0 : gain, wrote }))
         }
       })
       stopRoll = () => timer.cancel()
     }
 
+    recount = countDay
+
     const tick = async () => {
       house ||= (await $.env.get('HOME')) ?? ''
       const folder = agentsFolder()
-      await tally()
+      await countDay()
       const id = await $.session.id()
       const read_ = async (name: string): Promise<any> => load($, `${folder}/${name}`, await mark($, `${folder}/${name}`), JSON.parse)
       const file = await read_('agents.cache')
@@ -648,6 +728,10 @@ export const register: Register = on => {
         await readOthers($)
       }
       await paint($, now)
+      if (isScoreOpen) {
+        if (older?.today !== counted.day) await readOlder($, counted.day)
+        await showBoard($)
+      }
     }
     let beats = 0
     let isBusy = false
@@ -683,20 +767,47 @@ export const register: Register = on => {
     }
     wake = () => { fast ??= $.clock.every(LIVE_MS, beat) }
     await tick()
+    // A pane left open by the load before.
+    if (await isUp($)) {
+      isScoreOpen = true
+      await fillBoard($)
+    }
     $.clock.every(5000, tick)
     wake()
     try {
-      await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', immediate: true })
+      await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', argumentHint: '[score]', immediate: true })
     } catch {} // the name is taken: Show and Hide still take a click
     return next(e)
   })
 
   // The keyboard's way to what a click on Show or Hide does.
-  on('command.run', { command: 'mtats' }, async $ => {
+  on('command.run', { command: 'mtats' }, async ($, e) => {
+    if (e.args?.trim() === 'score') return { text: await toggleScore($) }
     await update($, from, () => 0)
     await update($, isOpen, v => !v)
     switched(await read($, isOpen))
     return { text: (await read($, isOpen)) ? 'Other sessions are shown.' : 'Other sessions are hidden.' }
+  })
+
+  on('ui.close', async ($, e, next) => {
+    const done = await next(e)
+    if (e.id === PANE) await closed($)
+    return done
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const ui = $.ui.resolve(e)
+    const state = await read($, board)
+    if (!state) return <ui.Text dimColor>Reading…</ui.Text>
+    const { view, copied } = state
+    return drawBoard(ui, view, copied, e.props.bodyColumns, async press => {
+      const card = cardOf(view)
+      let isCopied = false
+      try {
+        isCopied = (await $.ui.copy({ text: card, surface: press.surface })).isCopied
+      } catch {}
+      await update($, board, was => was && { ...was, copied: { isCopied, card } })
+    })
   })
 
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
@@ -705,8 +816,8 @@ export const register: Register = on => {
     const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
-    const { shown, gain } = await read($, score)
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing))
+    const { shown, gain, wrote } = await read($, score)
+    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote)
     const general = (
       <Text wrap="truncate">
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}
@@ -917,6 +1028,12 @@ export const register: Register = on => {
         <Box gap={1}>
           <Text wrap="truncate">{place}<Text color={close.color} bold={!!close.color} dimColor={!close.color}>{sign}</Text>{rest.padEnd(Math.max(0, covered - place.length - sign.length))}</Text>
           <Button key="rename" plain label="Rename this session and its tab" onPress={rename}><Text dimColor>✎</Text></Button>
+          {!isNarrow && (
+            <Button key="score" plain label="How your score works" onPress={async () => {
+              const said = await toggleScore($)
+              if (said.includes('newer')) await $.ui.toast(said)
+            }}><Text dimColor>score?</Text></Button>
+          )}
         </Box>
         {shown.map((helper, i) => (
           <Box paddingLeft={2} key={helper.id}>

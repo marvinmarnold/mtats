@@ -42,6 +42,48 @@ export type Session = {
 /** What this session still waits for: done, open, waiting, watching, or checking until that is known. */
 export type Note = { state: string; words: string }
 
+/** What one or more turns wrote, and the parts of it that counted and that did not. */
+export type Sum = { points: number; written: number; reread: number; store: number }
+
+/** One day file, added up. */
+export type Tally = Sum & {
+  projects: Record<string, { points: number; written: number }>
+  /** Lines with a session and a project. `open` is the first one's storing, whose cause an older file settles. */
+  sessions: Record<string, Sum & { pause: number; p: string; first: number; last: number; open: { store: number; isMostlyStoring: boolean } }>
+  /** Points of every line with a session, by its id. */
+  ids: Record<string, number>
+  /** The last turn that wrote something. */
+  turn: Sum | null
+}
+
+export type Loss = 'reread' | 'store' | 'start' | 'pause'
+/** Percent counted, lost to re-reading, lost to storing. */
+export type Split = [number, number, number]
+export type Row = { id: string; name: string; points: number; written: number; percent: number }
+export type Cause = { cause: Loss; percent: number; id: string | null; name: string | null }
+export type Rows = { sessions: Row[]; projects: Row[]; days: Row[] }
+
+/** Everything the score pane and the card print. */
+export type Board = {
+  today: string
+  /** Whether any day file exists. */
+  hasFile: boolean
+  /** Whether the older day files have been read. */
+  isRead: boolean
+  isFirstDay: boolean
+  dayCount: number
+  score: number
+  written: number
+  split: Split
+  /** Percent counted over the six days before today. */
+  usual: number | null
+  last: { points: number; written: number; split: Split } | null
+  causes: Cause[]
+  tips: Cause[]
+  most: Rows
+  share: Rows
+}
+
 export type Snap = {
   now: number
   id: string
@@ -64,6 +106,6 @@ export type Snap = {
 
 declare module 'claude-code' {
   interface PluginState {
-    mtats: { moving: Moving; snap: Snap; isOpen: boolean; isQuietOpen: boolean; glowing: boolean; from: number; score: { shown: number; gain: number }; doing: '' | 'busy' | 'waiting' | 'idle' }
+    mtats: { moving: Moving; snap: Snap; isOpen: boolean; isQuietOpen: boolean; glowing: boolean; from: number; score: { shown: number; gain: number; wrote?: number }; board: { view: Board; copied: { isCopied: boolean; card: string } | null } | null; doing: '' | 'busy' | 'waiting' | 'idle' }
   }
 }

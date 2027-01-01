@@ -1,8 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import SCENE from './fixtures/agents.cache'
+import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
-import { pointsOf, scoreOf } from './hooks/score'
+import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
@@ -44,6 +45,12 @@ const fileOf = (id: string, promptedAt?: number, version = '2.1.358') =>
 
 const markOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e9, 0)
 
+let panes: string[] = []
+let copies: string[] = []
+// What the clipboard and the pane answer.
+let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
+let isOld = false
+
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
@@ -74,6 +81,25 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     })
   })
   mock.env(on, { HOME: '/h' })
+  panes = []
+  copies = []
+  clipboard = 'takes'
+  isOld = false
+  on('ui.open', (_: any, e: any) => {
+    if (isOld) return { deny: 'unknown call' }
+    panes = [e.id]
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', () => {
+    panes = []
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: panes.map(id => ({ id, title: id })) }))
+  on('ui.copy', (_: any, e: any) => {
+    copies.push(e.text)
+    if (clipboard === 'throws') return { deny: 'no clipboard' }
+    return { value: clipboard === 'takes' ? { isCopied: true } : { isCopied: false, reason: 'no' } }
+  })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'mtats' } }))
   on('session.id', () => ({ value: 'me' }))
@@ -563,6 +589,7 @@ test('the score rolls up and never passes the day, and midnight starts at 0', as
     last = now.score
   }
   expect(last).toBe(1_003_120)
+  expect(textOf(await ui.drawn())).toContain(' wrote 3.1k, 100% counted')
   await clock.advance(10_000)
   expect(await scoreShown(ui)).toEqual({ score: 1_003_120, gain: '' })
   await clock.advance(15_000)
@@ -941,4 +968,180 @@ test('clicks are taken in the columns the band is moved left over', async ($, on
   // The band reaches left of its place, and an absolute Box at its left edge is what lets those columns be clicked.
   expect(boxes.some(p => p.marginLeft < 0)).toBe(true)
   expect(boxes.some(p => p.position === 'absolute' && p.left === 0 && p.width >= 1)).toBe(true)
+})
+
+// The made-up days the app's tests read too: every line ends in a newline, except today's last.
+const dayFile = (day: string) => (BOARDS.days as Record<string, string[]>)[day]!.join('\n') + (day === BOARDS.today ? '' : '\n')
+const NAMES: Record<string, string> = BOARDS.names
+const EXPECT = BOARDS.expect
+const talliesTo = (today: string) => Object.fromEntries(Object.keys(BOARDS.days).filter(d => d <= today).map(d => [d, tally(dayFile(d))]))
+const triples = (rows: { id: string; points: number; percent: number }[]) => rows.slice(0, 5).map(r => [r.id, r.points, r.percent])
+const hhmm = (t: number) => { const d = new Date(t * 1000); return `${two(d.getHours())}:${two(d.getMinutes())}` }
+
+test('the shared fixture: every number, both boards and the card', () => {
+  const board = boardOf(talliesTo(BOARDS.today), BOARDS.today, NAMES)
+  expect(board.score).toBe(EXPECT.score)
+  expect(scoreOf(dayFile(BOARDS.today)).total).toBe(EXPECT.score)
+  expect(board.written).toBe(EXPECT.written)
+  expect(board.split).toEqual(EXPECT.split)
+  expect(board.usual).toBe(EXPECT.usual)
+  expect(board.last).toEqual(EXPECT.last)
+  expect(board.causes.map(c => [c.cause, c.percent, c.id])).toEqual(EXPECT.causes)
+  for (const [day, tips] of Object.entries(EXPECT.tips)) {
+    expect(boardOf(talliesTo(day), day, NAMES).tips.map(c => [c.cause, c.percent, c.id])).toEqual(tips)
+  }
+  expect(triples(board.most.sessions)).toEqual(EXPECT.sessions)
+  const labels: Record<string, string> = { ...EXPECT.labels }
+  for (const [id, t] of Object.entries(EXPECT.timed)) labels[id] = `${labels[id]!.replace(', ended', '')} ${hhmm(t as number)}`
+  for (const row of board.most.sessions.slice(0, 5)) expect(row.name).toBe(labels[row.id]!)
+  expect(triples(board.most.projects)).toEqual(EXPECT.projects)
+  expect(triples(board.most.days)).toEqual(EXPECT.days)
+  for (const row of board.most.days.slice(0, 5)) expect(row.name).toBe((EXPECT.dayLabels as Record<string, string>)[row.id]!)
+  expect(board.dayCount).toBe(EXPECT.dayCount)
+  expect(triples(board.share.sessions)).toEqual(EXPECT.shareSessions)
+  expect(triples(board.share.projects)).toEqual(EXPECT.shareProjects)
+  expect(triples(board.share.days)).toEqual(EXPECT.shareDays)
+  expect(cardOf(board)).toBe(EXPECT.card)
+  for (const name of [...Object.values(NAMES), 'kite', 'ash', 'fern', 'wren']) expect(cardOf(board).includes(name)).toBe(false)
+  expect(cardOf(board).split('mtats.app').length - 1).toBe(1)
+})
+
+test('short numbers are cut, and a session without a list goes by its project', () => {
+  expect([950, 12_099, 1_206_999].map(short)).toEqual(['950', '12.0k', '1.206M'])
+  const board = boardOf(talliesTo(BOARDS.today), BOARDS.today, null)
+  expect(board.most.sessions.map(r => r.name).includes('ash')).toBe(true)
+  expect(board.most.sessions.some(r => r.name.includes('ended'))).toBe(false)
+})
+
+const AT = new Date(2031, 2, 10, 12).getTime()
+const made = () => Object.fromEntries(Object.keys(BOARDS.days).map(d => [d, dayFile(d)])) as Days
+const PANE = (bodyColumns: number) => ({
+  plugin: 'mtats', component: 'Pane' as const, requestId: 'mtats-score', surface: 'terminal' as const,
+  props: { title: 'Token score', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 20 }, view: {} },
+})
+const open = ($: any) => $.command.run({ command: 'mtats', args: 'score' })
+// Each line of a Box as drawn, one Text or Button to a line.
+const linesIn = (node: any): string[] => {
+  if (Array.isArray(node)) return node.flatMap(linesIn)
+  if (!node || typeof node !== 'object') return []
+  if (node.type === 'Text') return [textOf(node)]
+  if (node.type === 'Button') return [String(node.props?.label)]
+  return linesIn(node.children ?? node.props?.children)
+}
+const scrollBox = (node: any): any => {
+  if (Array.isArray(node)) return node.map(scrollBox).find(Boolean)
+  if (!node || typeof node !== 'object') return
+  return node.props?.overflowY === 'scroll' ? node : scrollBox(node.children ?? node.props?.children)
+}
+const paneLines = async ($: any, columns: number) => {
+  const ui = await $.ui.mount(PANE(columns))
+  const tree = await ui.drawn()
+  await ui.unmount()
+  return { all: linesIn(tree), inside: linesIn(scrollBox(tree)) }
+}
+
+for (const width of [40, 59, 60, 100]) {
+  test(`the score pane at ${width} columns`, async ($, on) => {
+    engine(on, 0, null, undefined, undefined, made(), AT)
+    await start($)
+    await open($)
+    const { all, inside } = await paneLines($, width)
+    expect(all[0]).toBe('Token score  43,250 today, 45% counted (your last days: 20%)')
+    expect(all[1]).toBe('Copy card')
+    expect(inside).toEqual(all.slice(2))
+    const seen = all.join('\n')
+    expect(seen).toContain('Last turn  +3,600: wrote 12.0k, 30% counted. Re-reading took 50%, storing 20%.')
+    expect(seen).toContain('Today      wrote 96.4k: 45% counted. Re-reading took 33%, storing 22%.')
+    expect(seen).toContain('Re-reading took 33%, most in kite')
+    expect(seen).toContain('Not worth it: longer answers')
+    const from = all.findIndex(l => l.startsWith('Most points'))
+    const rows = all.slice(from)
+    // No list of sessions here, so each goes by its project.
+    if (width >= 60) {
+      expect(rows[0]).toContain('Best share, 20k+ written')
+      expect(rows[1]!.split('Sessions today').length).toBe(3)
+    } else {
+      expect(rows[0]).toBe('Most points')
+      expect(rows.indexOf('Best share, 20k+ written')).toBe(13)
+    }
+    for (const line of rows) expect(line.length <= width).toBe(true)
+  })
+}
+
+test('the score pane reads older files once, and a closed one reads none', async ($, on) => {
+  const clock = engine(on, 0, null, undefined, undefined, made(), AT)
+  await start($)
+  const olderReads = () => reads.filter(p => /usage-2031-0(2|3-0).*jsonl$/.test(p)).length
+  await clock.advance(20_000)
+  expect(olderReads()).toBe(0)
+  await open($)
+  // All but the one 30 days back.
+  expect(olderReads()).toBe(5)
+  await clock.advance(20_000)
+  await open($)
+  await clock.advance(20_000)
+  await open($)
+  expect(olderReads()).toBe(5)
+})
+
+test('copying: one press, one card, and a failure says so', async ($, on) => {
+  engine(on, 0, null, undefined, undefined, made(), AT)
+  await start($)
+  await open($)
+  const ui = await $.ui.mount(PANE(60))
+  await ui.drawn()
+  expect(copies.length).toBe(0)
+  await ui.press({ key: 'copy' })
+  expect(copies).toEqual([EXPECT.card])
+  let lines = linesIn(await ui.drawn())
+  expect(lines[1]).toBe('Copied. Paste it anywhere.')
+  expect(linesIn(scrollBox(await ui.drawn())).slice(1, 6).join('\n')).toBe(EXPECT.card)
+  for (const answer of ['refuses', 'throws'] as const) {
+    clipboard = answer
+    await ui.press({ key: 'copy' })
+    lines = linesIn(await ui.drawn())
+    expect(lines[1]).toBe('Could not copy. Select it here:')
+    expect(lines).toContain('mtats.app')
+  }
+  await open($)
+  expect(copies.length).toBe(3)
+  await ui.unmount()
+})
+
+test('the pane with no file, nothing today, a first day, and little written', async ($, on) => {
+  const days: Days = {}
+  const clock = engine(on, 0, null, undefined, undefined, days, AT)
+  await start($)
+  await open($)
+  expect((await paneLines($, 60)).all).toEqual(['No finished turn yet. The score starts with the next one.'])
+
+  days[daysBefore(BOARDS.today, 1)] = dayFile('2031-03-09')
+  await open($)
+  await open($)
+  let seen = (await paneLines($, 60)).all.join('\n')
+  expect(seen.startsWith('Token score  0 today\n')).toBe(true)
+  expect(seen).toContain('Nothing finished yet today.')
+  expect(seen).toContain('Projects, last 7 days')
+  for (const gone of ['Copy card', 'To score higher', 'Sessions today', 'Last turn']) expect(seen.includes(gone)).toBe(false)
+
+  delete days[daysBefore(BOARDS.today, 1)]
+  days[BOARDS.today] = turnLine('a', 100).replace('"s":"a"', '"s":"a","p":"kite"')
+  await open($)
+  await open($)
+  await clock.advance(5000)
+  seen = (await paneLines($, 60)).all.join('\n')
+  expect(seen).toContain('Your first day. Days start tomorrow.')
+  expect(seen).toContain('none with 20k yet')
+  for (const gone of ['your last days', 'To score higher']) expect(seen.includes(gone)).toBe(false)
+  const ui = await $.ui.mount(PANE(60))
+  await ui.press({ key: 'copy' })
+  expect(copies.at(-1)!.split('\n').length).toBe(4)
+  await ui.unmount()
+})
+
+test('an older Claude Code that cannot open a pane says so', async ($, on) => {
+  engine(on, 0, null)
+  isOld = true
+  await start($)
+  expect((await open($)).text).toBe('The score pane needs a newer Claude Code.')
 })
