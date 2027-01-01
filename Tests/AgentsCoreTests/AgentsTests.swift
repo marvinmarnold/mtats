@@ -177,6 +177,10 @@ final class AgentsTests: XCTestCase {
             try write(mine, broken)
             XCTAssertEqual(waiting(), [:], broken)
         }
+        // One caught half written is read once more.
+        var halves = ["{", #"{"sessionId":"made-up","status":"waiting","statusUpdatedAt":5000}"#]
+        try FileManager.default.removeItem(at: sessions.appendingPathComponent(parent))
+        XCTAssertEqual(ClaudeAgents.waiting(claude: claude) { _ in Data(halves.removeFirst().utf8) }, ["made-up": 5])
     }
 
     func testAChangeInWhoWaitsAsksAtOnceAndNothingElseDoes() {
@@ -193,6 +197,9 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(asks([], 50))
         XCTAssertFalse(asks(["t"], 55), "held: one such ask in 10 s")
         XCTAssertTrue(asks(["t"], 61))
+        gate.seen = ["old"]
+        XCTAssertTrue(asks([], 90, due: true), "asked at the widget's own pace")
+        XCTAssertTrue(asks(["u"], 95), "which holds no change back")
     }
 
     func testAWaitingRowSaysHowLongItHasWaited() {

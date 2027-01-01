@@ -30,7 +30,7 @@ public enum ClaudeAgents {
         /// `due` is the widget's own pace. A change in who waits does not wait for it, once in 10 s. Nil: not read.
         mutating func asks(due: Bool, waiting now: Set<String>?, stamp: @autoclosure () -> [String], at: Date, anyway: Bool) -> Bool {
             let turned = now.map { $0 != waiting } ?? false
-            let early = turned && at.timeIntervalSince(hurried) >= 9.5
+            let early = !due && turned && at.timeIntervalSince(hurried) >= 9.5
             guard due || early, passes(stamp(), now: at, anyway: anyway || early) else { return false }
             waiting = now ?? waiting // a change held back is still one at the next count
             if early { hurried = at }
@@ -56,10 +56,12 @@ public enum ClaudeAgents {
     static func waiting(claude: URL = Subtasks.claudeFolder(),
                         read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> [String: Double?] {
         var found: [String: Double?] = [:]
+        func parsed(_ data: Data?) -> SessionFile? { data.flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) } }
         let folder = claude.path + "/sessions"
         scan(folder) { at, name in
             guard let pid = sessionPID(name), runs(pid), let s = status(at, name), s.mode & S_IFMT == S_IFREG, s.size < 65536,
-                  let data = read(folder + "/" + name), let file = try? JSONDecoder().decode(SessionFile.self, from: data),
+                  // Once more where it does not parse: it may be in the middle of being written.
+                  let file = parsed(read(folder + "/" + name)) ?? parsed(read(folder + "/" + name)),
                   file.status == "waiting", let id = file.sessionId else { return }
             found.updateValue(file.statusUpdatedAt.map { $0 / 1000 }, forKey: id)
         }
