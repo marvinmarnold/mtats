@@ -12,6 +12,7 @@ public struct SettingsView: View {
     let onToggle: () -> Void
     var onMove: (String, Int) -> Void = { _, _ in }
     @State var page = "" // "" is Menu Bar, "general" is General, "agents" is that plugin's
+    @AppStorage("agentsDailySummary") private var dailySummary = true // DailySummary reads it
 
     private var ordered: [WidgetState] { settings.ordered(store.states) { $0.widget.id } }
 
@@ -106,6 +107,10 @@ public struct SettingsView: View {
             Toggle(isOn: enabled("agents")) {
                 Text("Show in the menu bar")
                 Text("Your coding agents: how many are running, this week's usage and today's token score.")
+            }
+            Toggle(isOn: $dailySummary) {
+                Text("Daily summary")
+                Text("A notification at 9:00: which projects used the most tokens yesterday.")
             }
         }
     }

@@ -2,6 +2,7 @@
 import AgentOpen
 import Foundation
 import MTatsPluginKit
+import UserNotifications
 
 /// Counts on a queue of its own and hands the result over at a later call (ADR-0008). Nothing runs that a call
 /// did not start, so a widget that is off, or a display that is asleep, costs nothing.
@@ -32,6 +33,7 @@ public final class AgentsWidget: MTatsWidget {
         var weekly = WeeklyLimit.Cache()
         var score = TokenScore.Cache()
         var gate = ClaudeAgents.Gate()
+        var daily = DailySummary()
         self.init(gather: { ask, context in
             if context.panelOpen || context.now.timeIntervalSince(counted) >= 29.5 { (counts, counted) = ([:], context.now) }
             // An opened panel and a list not had yet are asked for whatever the files say. So is a change in who
@@ -44,7 +46,8 @@ public final class AgentsWidget: MTatsWidget {
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
-                                        score: TokenScore.read(cache: &score, now: Date()), waiting: waiting ?? [:])
+                                        score: TokenScore.read(cache: &score, now: Date()), waiting: waiting ?? [:],
+                                        yesterday: daily.check(now: Date(), notify: AgentsWidget.post))
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -83,7 +86,7 @@ public final class AgentsWidget: MTatsWidget {
     }
 
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
-                        waiting: [String: Double?] = [:], now: Date = Date()) -> Reading {
+                        waiting: [String: Double?] = [:], yesterday: [DailySummary.Project] = [], now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -144,7 +147,26 @@ public final class AgentsWidget: MTatsWidget {
             rows.append(Row("Token score", TokenScore.full(score)))
             rows.append(Row("", "Today's tokens written by Claude, counting less where re-reading is most of the spend."))
         }
+        // A headed list: its note ends it, and needs the full stop to be read as a note.
+        if !yesterday.isEmpty {
+            rows.append(Row("", "Yesterday by project"))
+            rows += yesterday.prefix(5).map { Row($0.name, "\(DailySummary.percent($0.share)) · \(DailySummary.count($0.tokens)) tokens") }
+            rows.append(Row("", "A cached token weighs less. Claude Code only."))
+        }
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
+    }
+
+    /// One notification. macOS asks the person for permission the first time one is due, never before.
+    private static func post(_ text: String) {
+        // Not from a test or the smoke copy, which must not put a question on the screen.
+        guard let id = Bundle.main.bundleIdentifier, !id.hasSuffix(".smoke"), Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: .alert) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.body = text
+            center.add(UNNotificationRequest(identifier: "com.mtats.agents.daily", content: content, trigger: nil))
+        }
     }
 
     /// The share of the week gone by, which is the use at a steady pace; nil once the reset is past.
