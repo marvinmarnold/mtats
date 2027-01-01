@@ -54,7 +54,7 @@ const linesOf = (board: Board, columns: number): Cell[][] => {
       (g.line ? [{ text: g.line }] : cellsOf(board[side][g.key], side, g.head, columns, 3)).map(cell => [cell]))])
   }
   const width = Math.floor((columns - GAP) / 2)
-  const padded = (cell?: Cell): Cell => ({ ...cell, text: (cell?.text ?? '').padEnd(width + GAP) })
+  const padded = (cell?: Cell): Cell => ({ ...cell, text: pad(cell?.text ?? '', width + GAP) })
   return [[padded({ text: TITLES.most }), { text: TITLES.share }], ...groups.flatMap(g => {
     if (g.line) return [[{ text: g.line }]]
     const left = cellsOf(board.most[g.key], 'most', g.head, width, 5)
