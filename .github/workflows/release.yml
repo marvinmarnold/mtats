@@ -6,6 +6,7 @@ on:
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max # without it a new waiting run cancels the one that waits, a release too
 permissions:
   contents: read
 jobs:
