@@ -37,7 +37,7 @@ PY
 
   # The picture of the app's own list, which both pages name. While it is not made yet it is listed as
   # pending; once the file is there the entry has to be emptied, so that losing the file later fails.
-  pending=${PICTURE_PENDING-/screens/agents.png}
+  pending=${PICTURE_PENDING-}
   grep -qF "png('/screens/agents.png')" src/pages/index.astro || broken "index.astro: does not show /screens/agents.png"
   grep -qF 'src="/screens/agents.png"' src/pages/agents.astro || broken "agents.astro: does not show /screens/agents.png"
   if [[ -n "$pending" ]]; then
