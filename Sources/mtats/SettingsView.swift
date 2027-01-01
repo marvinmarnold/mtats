@@ -38,10 +38,10 @@ public struct SettingsView: View {
             }
             Form {
                 if page.isEmpty { menuBarPage } else if page == "general" { generalPage } else { agentsPage }
-            }.formStyle(.grouped).controlSize(.small).contentMargins(.vertical, -10, for: .scrollContent).scrollBounceBehavior(.basedOnSize)
+            }.formStyle(.grouped).controlSize(.small).scrollBounceBehavior(.basedOnSize) // no margins of our own: less than its own shows a scroll bar
             if page == "general" {
                 // With no Dock icon and no app menu, this is a person's usual way to quit.
-                HStack { VersionLabel(); Spacer(); Button("Quit mtats") { NSApp.terminate(nil) } }.controlSize(.small).padding(.horizontal, 30).padding(.bottom, 14)
+                HStack { VersionLabel(); Spacer(); Button("Quit mtats") { NSApp.terminate(nil) } }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
             }
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }

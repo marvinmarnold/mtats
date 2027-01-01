@@ -7,3 +7,21 @@ help # `term`, `watch` and `receipt` are gone
 setup-bad-flag # the same list of commands
 no-command # the same list of commands
 unknown-command # the same list of commands
+bar-after-refresh # the list no longer counts sessions that are over
+help # the list no longer counts sessions that are over
+no-command # the list no longer counts sessions that are over
+refresh # the list no longer counts sessions that are over
+setup-again # the list no longer counts sessions that are over
+setup-bad-flag # the list no longer counts sessions that are over
+setup-broken # the list no longer counts sessions that are over
+setup-changed # the list no longer counts sessions that are over
+setup-changed-undo # the list no longer counts sessions that are over
+setup-dry # the list no longer counts sessions that are over
+setup-undo # the list no longer counts sessions that are over
+setup-undo-again # the list no longer counts sessions that are over
+setup-wrap # the list no longer counts sessions that are over
+setup-wrap-again # the list no longer counts sessions that are over
+setup-wrap-undo # the list no longer counts sessions that are over
+setup-yes # the list no longer counts sessions that are over
+unknown-command # the list no longer counts sessions that are over
+mod-old-tests # background sessions without a process are no longer counted under the list
