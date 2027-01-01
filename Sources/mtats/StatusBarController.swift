@@ -5,6 +5,12 @@ import MTatsPluginKit
 
 /// Which items stand in the menu bar, and what they, the panel and Settings show. One list drives all three: the store's widgets in their order, less those that are switched off.
 public final class StatusBarController {
+    /// SPIKE: -spike 0 as before, 1 gives freed pages back, 2 also drops caches and the Settings window.
+    static let spike = UserDefaults.standard.integer(forKey: "spike")
+    static func relieve() {
+        guard spike > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { print("SPIKE relief \(malloc_zone_pressure_relief(nil, 0))") }
+    }
     /// The items that stand in the menu bar, by their saved names. None is ever hidden: a change removes them all and makes them again.
     private(set) var items: [String: BarItem] = [:]
     /// The groups last asked for: during a change no item stands for them.
@@ -27,6 +33,7 @@ public final class StatusBarController {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
             (selection.link, selection.showsStopped) = (nil, false)
             store.panel(isOpen: $0, only: Set(selection.only))
+            if !$0 { Self.relieve() }
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
@@ -177,8 +184,13 @@ public final class StatusBarController {
         if settingsWindow == nil {
             window.title = "mtats Settings"
             window.isReleasedWhenClosed = false
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
-                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil } }
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window, weak self] _ in
+                DispatchQueue.main.async {
+                    guard window?.isVisible == false else { return }
+                    window?.contentView = nil
+                    if Self.spike > 1 { self?.settingsWindow = nil }
+                    Self.relieve()
+                }
             }
             window.center()
             settingsWindow = window

@@ -18,12 +18,14 @@ public final class CheckupWidget: MTatsWidget {
     private var due = Date.distantPast
     private var turn = 0
     private var busy = false
+    private var forget: (() -> Void)?
 
     public convenience init() {
         let queue = DispatchQueue(label: "com.mtats.checkup", qos: .utility)
         let source = SystemCheckup()
         var names: [String: String] = [:]
         var last: Scan?
+        defer { if UserDefaults.standard.integer(forKey: "spike") > 1 { forget = { queue.async { (names, last) = ([:], nil) } } } }
         self.init(scan: { opening in
             func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
             var earlier = opening ? nil : last, waited = 0.0
@@ -53,7 +55,7 @@ public final class CheckupWidget: MTatsWidget {
             begin(opening: true)
             return Reading(lines: [], rows: [Row("", "Checking…")])
         }
-        guard context.panelOpen else { return nil }
+        guard context.panelOpen else { forget?(); return nil }
         let reading = pending
         pending = nil
         if !busy, context.now >= due { begin(opening: false) }

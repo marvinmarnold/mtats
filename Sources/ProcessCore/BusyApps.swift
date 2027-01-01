@@ -70,12 +70,16 @@ public enum BusyApps {
     /// Asked on every call of a widget. nil with the panel closed, and then nothing is measured; empty until the
     /// first measurement is back, which a later call hands over.
     public static func watcher(measure: @escaping () -> [AppUse],
-                               start: @escaping (@escaping () -> Void) -> Void) -> (_ opened: Bool, _ open: Bool) -> [AppUse]? {
+                               start: @escaping (@escaping () -> Void) -> Void,
+                               forget: @escaping () -> Void = {}) -> (_ opened: Bool, _ open: Bool) -> [AppUse]? {
         var held: [AppUse] = []
         var busy = false
         return { opened, open in
             if opened { held = [] } // nothing from an earlier opening
-            guard opened || open else { return nil }
+            guard opened || open else {
+                if UserDefaults.standard.integer(forKey: "spike") > 1 { held = []; forget() }
+                return nil
+            }
             if !busy {
                 busy = true
                 start {
@@ -106,7 +110,7 @@ public enum BusyApps {
             let now = take()
             last = now
             return apps(from: earlier, to: now)
-        }, start: { job in queue.async(execute: job) })
+        }, start: { job in queue.async(execute: job) }, forget: { queue.async { (names, last) = ([:], nil) } })
     }
 
     /// Says what the list leaves out.
