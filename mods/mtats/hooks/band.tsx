@@ -941,7 +941,7 @@ export const register: Register = on => {
       if (moves(a)) return { text: 'Keep open', why: 'working', color: 'error' }
       if (status === 'busy') return canClose('busy', 0, 0, null)
       // Never safe on a guess.
-      if (command?.kind === 'stuck') return { text: 'Look before closing', why: `${command.name} probably stuck ${ago(command.age * 1000)}`, color: 'warning' }
+      if (command?.kind === 'stuck') return { text: 'Look before closing', why: `background command: ${command.name}`, color: 'warning' }
       if (command) return { text: 'Keep open', why: `waiting: ${command.name}`, color: 'error' }
       if (status === 'shell') return { text: 'Look before closing', why: 'a background command is running', color: 'warning' }
       // Without Claude Code's own word, that it is at its prompt is only a guess.
@@ -993,7 +993,7 @@ export const register: Register = on => {
       const command = l.commands[a.id]
       const isEnded = /^(idle|shell)$/.test(statusOf(a))
       if (command?.kind === 'waiting') return `waiting: ${command.name}`
-      if (command && isEnded) return `${command.name} probably stuck ${ago(command.age * 1000)}`
+      if (command && isEnded) return `${isNarrow ? 'stuck?' : 'command probably stuck'} ${ago(command.age * 1000)}`
       // The list's own word may be "running", which would say it moves: only the time of a reply is taken from it.
       if (isEnded) return news.has(a.id) ? 'new' : a.replied ? saysOf(a, s.now) : a.tool === 'claude' ? 'at its prompt' : 'not moving'
       const beat = l.others[a.id]
@@ -1082,7 +1082,7 @@ export const register: Register = on => {
     }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
       groupOf(a) === 0 ? { color: 'warning', bold: true } : moves(a) ? glow
-        : stateOf(a).includes('probably stuck') ? { color: 'warning' } : stateOf(a).startsWith('waiting:') ? {} : { dim: true }
+        : /^(stuck\?|command probably stuck) /.test(stateOf(a)) ? { color: 'warning' } : stateOf(a).startsWith('waiting:') ? {} : { dim: true }
 
     const otherRow = (a: Session, i: number) => {
       const cells = otherRows[i]!

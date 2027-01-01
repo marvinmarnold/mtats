@@ -1,6 +1,6 @@
 {
   "name": "mtats",
-  "version": "0.14.7",
+  "version": "0.14.8",
   "displayName": "mtats",
   "description": "Lines under the prompt: this session, its helpers and a token score. With the mtats app, your other sessions too.",
   "author": { "name": "mtats" },
