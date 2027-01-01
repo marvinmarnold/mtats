@@ -84,6 +84,8 @@ final class AgentsTests: XCTestCase {
         let none = AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp)
         XCTAssertEqual(none.lines, [])
         XCTAssertFalse(none.rows.contains { $0.value.contains("%") })
+        XCTAssertFalse(none.rows.contains { $0.value.contains("Weekly limit") })
+        XCTAssertTrue(AgentsWidget.reading(AgentSummary(agents: []), weekly: .stale).rows.contains { $0.value.hasPrefix("Weekly limit: a new week") })
     }
 
     func testTheBarSaysHowManyNeedYouAndNothingElseThen() {

@@ -7,7 +7,7 @@ import MTatsPluginKit
 /// did not start, so a widget that is off, or a display that is asleep, costs nothing.
 public final class AgentsWidget: MTatsWidget {
     public let id = "agents"
-    public let displayName = "Agents"
+    public let displayName = "mAgents"
     public let icon: String? = "terminal"
 
     /// Seconds between two counts of the process table, and between two runs of `claude`.
@@ -130,7 +130,7 @@ public final class AgentsWidget: MTatsWidget {
         if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }
         switch weekly {
-        case .notSetUp: rows.append(Row("", "Weekly limit: not set up. It needs the mtats status line helper in Claude Code."))
+        case .notSetUp: break // No release has the helper yet, so nothing asks for it.
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
             var used = String(format: "%.0f%%", percent)
