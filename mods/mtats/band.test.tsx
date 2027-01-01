@@ -35,6 +35,9 @@ let reads: string[] = []
 // Claude Code's own file on each session, by pid.
 let files: Record<string, string> = {}
 
+// Each agent row as Claude Code would draw it.
+let rows: Record<string, any> = {}
+
 const markOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e9, 0)
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
@@ -42,6 +45,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   own = ''
   lives = {}
   reads = []
+  rows = {}
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
@@ -91,6 +95,11 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('ui.render', { component: 'StatusLine' }, ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
     return <Text>{String(e.props.text).replace(/\x1b\[[0-9;]*m/g, '')}</Text>
+  })
+  on('ui.render', { component: 'AgentRow' }, ($: any, e: any) => {
+    rows[e.props.id] = e.props
+    const { Text } = $.ui.resolve(e)
+    return <Text>{e.props.id}</Text>
   })
   on('ui.render', { component: 'PromptHint' }, ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
@@ -280,7 +289,64 @@ test('only helpers that work or wait for something now are listed', async ($, on
   const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
   expect(seen).toContain('Keep open: 2 helpers at work')
   expect(seen).toContain('On a plan')
-  expect(seen.includes('Long done')).toBe(false)
+  expect(seen.includes('Between turns')).toBe(false)
+  expect(seen.includes('Ended')).toBe(false)
+})
+
+const agent = (id: string, description: string, status = 'running', taskStatus = status) =>
+  ({ id, description, type: 'general-purpose', status, taskStatus, startTime: NOW - 120_000, tokenCount: 0 })
+// What a row is drawn with once every hook has had its say.
+const rowOf = async ($: any, a: ReturnType<typeof agent>, surface = 'terminal') => {
+  const ui = await $.ui.mount({
+    plugin: 'mtats', component: 'AgentRow', surface, requestId: a.id, props: { ...a, rowIds: [a.id] },
+  } as any)
+  await ui.drawn()
+  await ui.unmount()
+  return rows[a.id]
+}
+
+test('a finished helper that still holds a job is listed after the working ones and is not at work', async ($, on) => {
+  engine(on, 0, null, [agent('h0', 'Left a job', 'waiting', 'completed'), agent('h1', 'At work')])
+  await start($)
+  const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
+  expect(seen).toContain('Keep open: 1 helper at work')
+  expect(seen).toContain('finished, job still runs')
+  expect(seen.indexOf('At work') < seen.indexOf('Left a job')).toBe(true)
+  expect((await rowOf($, agent('h0', 'Left a job', 'waiting', 'completed'))).isHidden).toBe(true)
+})
+
+test('only a finished helper with a job keeps the tab open', async ($, on) => {
+  engine(on, 0, null, [agent('h0', 'Left a job', 'waiting', 'completed')])
+  await start($)
+  const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
+  expect(seen).toContain('Keep open: 1 finished helper has a job running')
+  expect(seen.includes('at work')).toBe(false)
+})
+
+test('a sixth helper is counted in ours and hidden in theirs', async ($, on) => {
+  engine(on, 6, null)
+  await start($)
+  expect(await words(await $.ui.mount(hint(120)))).toContain('and 1 more')
+  const sixth = await rowOf($, agent('h5', 'Helper number 5'))
+  expect(sixth.isHidden).toBe(true)
+})
+
+test('a failed helper is not listed, and its row is hidden on the terminal', async ($, on) => {
+  const failed = agent('h0', 'Broke', 'failed')
+  engine(on, 0, null, [failed])
+  await start($)
+  expect(textOf(await (await $.ui.mount(hint(120))).drawn()).includes('Broke')).toBe(false)
+  expect((await rowOf($, failed)).isHidden).toBe(true)
+})
+
+test('a row is hidden before the first look', async ($, on) => {
+  engine(on, 0, null, [])
+  expect((await rowOf($, agent('new', 'Just started'))).isHidden).toBe(true)
+})
+
+test('off the terminal a row is Claude Code\'s', async ($, on) => {
+  engine(on, 0, null, [])
+  expect((await rowOf($, agent('new', 'Just started'), 'desktop')).isHidden).toBeFalsy()
 })
 
 test('red while something would stop, yellow while something is open, green only by a note', () => {
@@ -297,6 +363,10 @@ test('red while something would stop, yellow while something is open, green only
   expect(look('idle', 0, 0, note('checking'))).toBe('undefined Checking if it can be closed')
   expect(canClose('idle', 0, 0, null).color).toBe('warning')
   expect(canClose('idle', 0, 0, note('something new')).color).toBe('warning')
+})
+
+test('two finished helpers with jobs are named in the plural', () => {
+  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running')
 })
 
 test('a note counts only for the reply it was written for', () => {
