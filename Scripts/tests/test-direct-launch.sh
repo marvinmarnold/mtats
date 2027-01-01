@@ -36,6 +36,7 @@ Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Pl
 Scripts/session.sh|APP_EXEC="$APP/@mtats"
 Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
 Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"
+Scripts/check-panel-memory.sh|for _ in $(seq 20); do PID=$(pgrep -f "$COPY/@mtats" | head -1) && break; sleep 0.3; done
 Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
 LIST
 }
