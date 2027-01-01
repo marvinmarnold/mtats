@@ -99,6 +99,17 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
         <p class="links"><a class="tap" href="/agents">Try the list in a working model</a></p>
         <p>The panel can also show how much of another tool’s plan is used, when something on your Mac writes that to a small file in <a href="/agents-format#limits-h">this format</a>.</p>
       </section>
+      <section id="prompt" aria-labelledby="prompt-h">
+        <h2 id="prompt-h">The same under the prompt</h2>
+        <p>An add-on for Claude Code draws a few lines under the prompt: what would stop if you closed this tab, each helper and whether it still moves, and a token score for today.</p>
+        <p>Each token Claude writes is a point, but only part of it counts: reading a long conversation again takes its share. The add-on and the app's panel say why the score moved, with a tip for a higher one.</p>
+        <Clip name="6-score" label="A clip: the panel shows a token score of 6,534. The last turn counted for 20 percent, as it read a long conversation again. The tip is to start a new session or shorten the old one. After a better turn 77 percent counts." caption="The app’s own panel with sample sessions. The score is there once the add-on has run." />
+        <div>
+          <p>To install it, type this in Claude Code, version 2.1.333 or later:</p>
+          <pre><code>/plugin install mtats --marketplace marvinmarnold/mtats</code></pre>
+        </div>
+        <p>It starts with the next session. The lines need no app; the list of your other sessions comes from mtats. <a href={`${repo}/blob/main/mods/mtats/README.md`}>What it changes, reads and writes</a></p>
+      </section>
       <section id="monitor" aria-labelledby="monitor-h">
         <h2 id="monitor-h">And everything a monitor should show</h2>
         <Stage scene="monitor" caption="A working model with sample readings. Click CPU, Memory or Network in its menu bar, or change how CPU shows there." />

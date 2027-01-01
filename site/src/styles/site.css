@@ -120,9 +120,9 @@ td { color: var(--muted); }
   /* Two columns over the whole width. */
   .home main > section[aria-labelledby] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-12); align-content: start; align-items: start; }
   .home main > section[aria-labelledby] > * { grid-column: 1; min-width: 0; max-width: none; }
-  .home main > #agents > .clip, .home main > #monitor > .clip, .home main > #checkup > .clip { grid-column: 1 / -1; }
-  .home main > #agents > h2, .home main > #checkup > h2 { grid-column: 1 / -1; }
-  .home main > #agents > p, .home main > #checkup > p { grid-column: auto; }
+  .home main > #agents > .clip, .home main > #prompt > .clip, .home main > #monitor > .clip, .home main > #checkup > .clip { grid-column: 1 / -1; }
+  .home main > #agents > h2, .home main > #prompt > h2, .home main > #checkup > h2 { grid-column: 1 / -1; }
+  .home main > #agents > p, .home main > #prompt > :is(p, div), .home main > #checkup > p { grid-column: auto; }
   #monitor > h2, #privacy > h2, #install > h2, #install > .steps { grid-column: 1 / -1; }
   .home #monitor > .stage { grid-column: 1; grid-row: 2; }
   .home #monitor > table { grid-column: 2; grid-row: 2; margin: 0; }
