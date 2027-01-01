@@ -31,7 +31,7 @@ export async function newerThanRunning($: EngineInterface, cwd: string): Promise
     const list = (await json($, `${plugins}/installed_plugins.json`))?.plugins?.[`${name}@${market}`]
     // An install for another project's sessions is not one a reload here would take.
     for (const entry of Array.isArray(list) ? list : []) {
-      if (!entry?.projectPath || entry.projectPath === cwd) found.push(entry?.version)
+      if (!entry?.projectPath || `${cwd}/`.startsWith(`${entry.projectPath}/`)) found.push(entry?.version)
     }
   }
   return found.reduce<string | undefined>((best, v) => (isNewer(v, best ?? VERSION) ? (v as string) : best), undefined)

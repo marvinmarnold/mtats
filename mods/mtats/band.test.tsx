@@ -5,7 +5,7 @@ import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
 import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
-import { isNewer, VERSION } from './hooks/version'
+import { isNewer, newerThanRunning, VERSION } from './hooks/version'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
   plugin: 'mtats', component: 'PromptHint' as const, surface: 'terminal' as const,
@@ -1204,4 +1204,16 @@ test('a long name stands whole where its row has room', async ($, on) => {
   await $.command.run({ command: 'mtats', args: '' } as any)
   const ui = await $.ui.mount(hint(160))
   expect(textOf(await ui.drawn())).toContain(name)
+})
+
+test('a marketplace install asks the list of installed plugins, for this folder\'s installs only', async () => {
+  const root = '/h/.claude/plugins/cache/shop/mtats/0.0.9'
+  const newest = (entries: object[]) => newerThanRunning({ plugin: { root }, fs: { read: async (path: string) => {
+    if (path === '/h/.claude/plugins/installed_plugins.json') return JSON.stringify({ plugins: { 'mtats@shop': entries } })
+    if (path === `${root}/.claude-plugin/plugin.json`) return '{"version":"0.0.9"}'
+    throw new Error('ENOENT')
+  } } } as any, '/h/code/website/src')
+  expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/website' }])).toBe('99.0.0')
+  expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/web' }])).toBe('98.0.0')
+  expect(await newest([{ version: '0.0.9' }])).toBe(undefined)
 })
