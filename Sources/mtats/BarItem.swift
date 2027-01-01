@@ -3,23 +3,23 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Which items there are and what each holds, apart from AppKit for a test. macOS silently hides a status item
-/// that doesn't fit right of a notch, and an app can't claim more room: the only remedy is to take less.
+/// Which items there are and what each holds, apart from AppKit for a test. macOS silently hides a status item that doesn't fit right of a notch, and an app can't claim more room: the only remedy is to take less.
 enum BarLayout {
     /// What the person chose; with no choice ("Automatic"), one item for all when a display with a notch, which only
     /// a built-in one has, is the only display. Nothing asks whether an item is on screen.
     static func isCompact(asked: Bool?, notches: [Bool]) -> Bool { asked ?? (notches == [true]) }
 
-    /// Each item's `autosaveName` and its widgets. macOS keys an item's saved place and visibility on the name;
-    /// its own "Item-N" follows the order of creation and strands items after a relaunch or a display change.
+    /// Each item's `autosaveName` and its widgets. macOS keys an item's saved place and visibility on the name; its own "Item-N" follows the order of creation and strands items after a relaunch or a display change.
     static func groups(_ ids: [String], compact: Bool) -> [(name: String, ids: [String])] {
         if compact { return ids.isEmpty ? [] : [("mtats.compact", ids)] }
         return ids.map { ("mtats.widget.\($0)", [$0]) }
     }
+
+    /// Whose label lies under `x`, given where each begins: a gap is halved, a margin belongs to its neighbour.
+    static func index(at x: CGFloat, lefts: [CGFloat]) -> Int { lefts.lastIndex { x >= $0 - 1.5 } ?? 0 }
 }
 
-/// One status item and the labels of its widgets, drawn by one view.
-/// The view takes no clicks: they are the NSStatusBarButton's, which holds it.
+/// One status item and the labels of its widgets, drawn by one view. The view takes no clicks: they are the NSStatusBarButton's, which holds it.
 final class BarItem: NSView {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let widgets: [WidgetState]
@@ -57,6 +57,12 @@ final class BarItem: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     /// A light, dark or tinted bar: the same label in other colours.
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+
+    /// In the one item for all, the widget under the mouse press. None for a press by key or VoiceOver.
+    var pressed: String? {
+        guard widgets.count > 1, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window else { return nil }
+        return widgets[BarLayout.index(at: convert(event.locationInWindow, from: nil).x, lefts: widgets.indices.map(left))].widget.id
+    }
 
     /// Reads the labels, and asks to be told of the next change of any of them.
     private func refresh() {
