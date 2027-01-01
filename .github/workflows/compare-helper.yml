@@ -65,6 +65,9 @@ jobs:
           for side in base head; do
             Scripts/ci/compare-helper.sh "$RUNNER_TEMP/built/$side" "$RUNNER_TEMP/run" "$RUNNER_TEMP/compare/$side"
           done
+      - name: TEMPORARY sandbox log
+        if: steps.changes.outputs.run
+        run: log show --last 10m --style compact --predicate 'eventMessage CONTAINS "deny" AND eventMessage CONTAINS "mtats"' | cut -c1-400 | sed -E 's/\([0-9]+\)//' | head -80
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.run
         with:
@@ -97,7 +100,7 @@ jobs:
             out="$RUNNER_TEMP/compare/$side/steps/mod-old-tests.note"
             try "$side" "$RUNNER_TEMP/mod.txt" || true
             # How long each test took differs from run to run.
-            sed -E 's/[0-9]+(\.[0-9]+)? ?(ms|s)\b/<duration>/g' "$RUNNER_TEMP/mod.txt" >"$out"
+            sed -E 's/\[[0-9]+(\.[0-9]+)? ?(ms|s)\]/[<duration>]/g' "$RUNNER_TEMP/mod.txt" >"$out"
             # A run that names no passed test has run none.
             grep -qiE 'pass' "$out" || mv "$out" "${out%.note}.fail"
           done
