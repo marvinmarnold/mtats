@@ -36,6 +36,13 @@ final class BarLayoutTests: XCTestCase {
         for x: CGFloat in [-5, 2, 500] { XCTAssertEqual(BarLayout.index(at: x, lefts: [2]), 0) }
     }
 
+    func test_checkup_hasAnItemOnlyWhenNothingElseHasOne() {
+        for (ids, kept) in [(["cpu", "checkup", "ram"], ["cpu", "ram"]), (["checkup"], ["checkup"]), (["cpu"], ["cpu"])] {
+            XCTAssertEqual(BarLayout.groups(ids, compact: false).map(\.ids), kept.map { [$0] }, "\(ids)")
+            XCTAssertEqual(BarLayout.groups(ids, compact: true).map(\.ids), [kept], "\(ids)")
+        }
+    }
+
     func test_groups_ofNoWidgets_areNone() {
         for compact in [false, true] { XCTAssertTrue(BarLayout.groups([], compact: compact).isEmpty) }
     }

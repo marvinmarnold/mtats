@@ -76,7 +76,7 @@ public final class StatusBarController {
         guard !isLeaving else { return }
         let compact = BarLayout.isCompact(asked: settings.compactMenuBar, notches: NSScreen.screens.map { $0.safeAreaInsets.top > 0 })
         let groups = BarLayout.groups(shown.map(\.widget.id), compact: compact)
-        let looks = shown.map { settings.look(widgetID: $0.widget.id) }
+        let looks = groups.flatMap(\.ids).map(settings.look(widgetID:))
         guard !groups.elementsEqual(asked, by: { $0 == $1 }) || looks != askedLooks else { return }
         (asked, askedLooks) = (groups, looks)
         // With no item on the bar and no change under way, as at launch, there is nothing to wait for.

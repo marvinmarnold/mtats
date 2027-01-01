@@ -11,8 +11,8 @@ enum BarLayout {
 
     /// Each item's `autosaveName` and its widgets. macOS keys an item's saved place and visibility on the name; its own "Item-N" follows the order of creation and strands items after a relaunch or a display change.
     static func groups(_ ids: [String], compact: Bool) -> [(name: String, ids: [String])] {
-        if compact { return ids.isEmpty ? [] : [("mtats.compact", ids)] }
-        return ids.map { ("mtats.widget.\($0)", [$0]) }
+        let ids = ids == ["checkup"] ? ids : ids.filter { $0 != "checkup" } // it has an item only when nothing else has one
+        return compact ? (ids.isEmpty ? [] : [("mtats.compact", ids)]) : ids.map { ("mtats.widget.\($0)", [$0]) }
     }
 
     /// Whose label lies under `x`, given where each begins: a gap is halved, a margin belongs to its neighbour.
