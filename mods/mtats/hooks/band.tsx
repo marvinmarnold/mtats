@@ -572,7 +572,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const u = e.usage
-    if (u) {
+    // The score and the daily summary count every line, so another maker's model adds none.
+    if (u && /claude/i.test(u.model)) {
       try {
         const at = await $.clock.now()
         const d = new Date(at)
