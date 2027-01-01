@@ -5,8 +5,7 @@ import SwiftUI
 
 /// Which items there are and what each holds, apart from AppKit for a test. macOS silently hides a status item that doesn't fit right of a notch, and an app can't claim more room: the only remedy is to take less.
 enum BarLayout {
-    /// What the person chose; with no choice ("Automatic"), one item for all when a display with a notch, which only
-    /// a built-in one has, is the only display. Nothing asks whether an item is on screen.
+    /// What the person chose; with no choice ("Automatic"), one item for all when a display with a notch, which only a built-in one has, is the only display. Nothing asks whether an item is on screen.
     static func isCompact(asked: Bool?, notches: [Bool]) -> Bool { asked ?? (notches == [true]) }
 
     /// Each item's `autosaveName` and its widgets. macOS keys an item's saved place and visibility on the name; its own "Item-N" follows the order of creation and strands items after a relaunch or a display change.
@@ -80,6 +79,7 @@ final class BarItem: NSView {
         labels = zip(widgets, latest).map { state, label in
             WidgetLabel(icon: state.widget.icon, lines: label.lines, severity: label.severity, spoken: label.spoken, look: label.look, loads: label.loads, runsOut: label.runsOut)
         }
+        item.button?.toolTip = labels.compactMap(\.waiting).first // who waits, in words
         widest = zip(widest, labels).map { max($0, $1.size.width.rounded(.up)) }
         fit()
         for (index, element) in spoken.enumerated() {
