@@ -96,7 +96,7 @@ struct ScoreBoard {
         let words = [
             ("Re-reading", "Start a new session when the task changes, or /compact a long one."),
             ("Storing new context", "Ask for the part you need, not whole files and logs."),
-            ("Starting sessions", "Trim what each one loads: CLAUDE.md, plugins, MCP servers."),
+            ("First turns of new sessions", "Keep the first ask small, and trim what loads: CLAUDE.md, plugins, MCP servers."),
             ("Coming back after an hour", "It is all stored again. /compact before a long break, or start a new session."),
         ]
         return words.indices.map { i in

@@ -43,7 +43,7 @@ final class ScoreBoardTests: XCTestCase {
     }
     private func wanted(_ key: String) -> [String] { (expect[key] as! [[Any]]).map { "\($0[0]) \($0[1]) \($0[2])" } }
     private func causes(_ list: [ScoreBoard.Cause]) -> [String] {
-        let ids = ["Re-reading": "reread", "Storing new context": "store", "Starting sessions": "start", "Coming back after an hour": "pause"]
+        let ids = ["Re-reading": "reread", "Storing new context": "store", "First turns of new sessions": "start", "Coming back after an hour": "pause"]
         return list.map { "\(ids[$0.label]!) \(Int($0.percent.rounded())) \($0.session ?? "-")" }
     }
 
