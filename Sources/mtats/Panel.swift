@@ -87,7 +87,7 @@ final class Panel: NSObject, NSPopoverDelegate {
         popover.animates = true // it fades in
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.animates = false // and closes at once, so no close of this opening is reported during the next
-        guard popover.isShown else { return ended() } // it does nothing for an item that is out of sight
+        guard popover.isShown else { popover.contentViewController = nil; return ended() } // it does nothing for an item that is out of sight
         // An accessory app gets no keys until it is active and the popover is its key window.
         NSApp.activate(ignoringOtherApps: true)
         controller.view.window?.makeKey()
@@ -126,5 +126,5 @@ final class Panel: NSObject, NSPopoverDelegate {
     }
     func popoverWillClose(_ notification: Notification) { if open != nil { ended() } }
     /// AppKit keeps a closed popover's window: without this its whole view tree stays, about 13 MB of it.
-    func popoverDidClose(_ notification: Notification) { popover.contentViewController = nil }
+    func popoverDidClose(_ notification: Notification) { if open == nil { popover.contentViewController = nil } }
 }
