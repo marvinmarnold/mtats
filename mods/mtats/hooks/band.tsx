@@ -62,8 +62,7 @@ let cpu: Record<string, number> = {}
 let states: Record<string, { status: string; since: number }> = {}
 let commands: Record<string, Command> = {}
 let noteFile: unknown = null
-// Whether this session is still new, as last asked for this id, and which of the others are.
-let fresh = { id: '', is: false }
+// The sessions nothing was asked in yet.
 let news = new Set<string>()
 let drawn = ''
 // Each file as last read, by its path: one look at a folder says which of them changed.
@@ -261,25 +260,28 @@ export const noteFor = (file: any, id: string, replied: number | undefined, ende
   return now - Math.max(ended, (replied ?? 0) * 1000) < CHECK_MS ? { state: 'checking', words: '' } : null
 }
 
-// Nothing was ever asked in a new session, so there is nothing to lose. Slash commands alone do not count.
+// Nothing was ever asked in a new session, so there is nothing to lose.
 const NEW: Note = { state: 'done', words: '' }
-async function isUntouched($: EngineInterface): Promise<boolean> {
-  try {
-    const said = await $.session.messages({ last: 50 })
-    return Array.isArray(said) && said.every(m => m.role === 'user' && /^<(command|local-command)-/.test(m.text))
-  } catch {
-    return false
-  }
+// From this Claude Code on, its file on a session says when that was last prompted: a slash command does not count,
+// and /clear takes the time away. An older one may not say it, and then no session is called new.
+const PROMPTS_SINCE = [2, 1, 358]
+const saysPrompts = (version: unknown) => {
+  const parts = String(version).split('.').map(Number)
+  const i = PROMPTS_SINCE.findIndex((n, at) => parts[at] !== n)
+  return i < 0 || parts[i]! > PROMPTS_SINCE[i]!
 }
-// Of another session: its state has not changed since it started, and Claude Code has written no transcript.
-const START_S = 5
-async function readNew($: EngineInterface, id: string) {
+async function readNew($: EngineInterface) {
+  const folder = `${house}/.claude/sessions`
+  const files = await listing($, folder)
+  if (files) prune(folder, files)
   const found = new Set<string>()
-  for (const a of listed_) {
-    if (a.id === id || /[^\w-]/.test(a.id) || a.tool !== 'claude' || !a.live || !a.cwd || !a.started || !a.replied || a.replied - a.started > START_S) continue
-    if (await mark($, `${house}/.claude/projects/${a.cwd.replace(/[^a-zA-Z0-9]/g, '-')}/${a.id}.jsonl`) === '') found.add(a.id)
+  for (const [name, sig] of files ?? []) {
+    if (!/^\d+\.json$/.test(name)) continue
+    const own: any = await load($, `${folder}/${name}`, sig, JSON.parse)
+    if (typeof own?.sessionId === 'string' && own.status === 'idle' && own.promptedAt == null && saysPrompts(own.version)) found.add(own.sessionId)
   }
   news = found
+  return files
 }
 
 const homely = (path: string) => (house && (path + '/').startsWith(house + '/') ? '~' + path.slice(house.length) : path)
@@ -360,14 +362,12 @@ async function readOthers($: EngineInterface) {
 }
 
 // Claude Code's own file on each session changes at a turn's start and end: the slow tick is often enough.
-async function readStates($: EngineInterface) {
+async function readStates($: EngineInterface, files: Map<string, string> | undefined) {
   // With the list closed only the header's counts need them: a session can go only where a note says so or it is new.
   // Held from here on: the list may open while the files are read.
   const isFull = isListOpen
   const notes: any = isFull ? undefined : (noteFile as any)?.sessions ?? {}
   const folder = `${house}/.claude/sessions`
-  const files = await listing($, folder)
-  if (files) prune(folder, files)
   const said: typeof states = {}
   const id = await $.session.id()
   for (const a of listed_) {
@@ -468,12 +468,12 @@ export const register: Register = on => {
   on('session.state', async ($, e, next) => {
     if (e.status === 'idle') {
       ended = await $.clock.now()
-      // A slash command alone leaves it new, and /clear makes it new again.
-      fresh = { id: await $.session.id(), is: await isUntouched($) }
+      await readNew($)
     }
+    const isNew = e.status === 'idle' && news.has(await $.session.id())
     await update($, doing, () => e.status)
     // What was known belongs to the reply before; the next tick reads the note again.
-    await update($, snap, v => ({ ...v, note: fresh.is ? NEW : { state: 'checking', words: '' } }))
+    await update($, snap, v => ({ ...v, note: isNew ? NEW : { state: 'checking', words: '' } }))
     return next(e)
   })
 
@@ -507,7 +507,6 @@ export const register: Register = on => {
     states = {}
     commands = {}
     noteFile = null
-    fresh = { id: '', is: false }
     news = new Set()
     hot?.cancel()
     hot = undefined
@@ -606,7 +605,7 @@ export const register: Register = on => {
       // To the second, where the helper has it for this session; the status line says it to the hour.
       const own = await read_(`claude-${id}.json`)
       const resetsAt: number | undefined = typeof own?.reading?.resetsAt === 'number' ? own.reading.resetsAt : undefined
-      if (fresh.is || fresh.id !== id) fresh = { id, is: await isUntouched($) }
+      const files = await readNew($)
       const value: Snap = {
         now,
         id,
@@ -618,7 +617,7 @@ export const register: Register = on => {
         unrun: Number(file?.unrun) || 0,
         points: counted.sessions,
         resetsAt,
-        note: fresh.is ? NEW : noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
+        note: news.has(id) ? NEW : noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
       }
       // Only what is printed counts as news, and ages are printed in minutes.
       const printed = JSON.stringify({ ...value, now: Math.floor(now / 60_000) })
@@ -626,8 +625,7 @@ export const register: Register = on => {
       drawn = printed
       noteFile = notes
       listed_ = sessions ?? []
-      await readNew($, id)
-      await readStates($)
+      await readStates($, files)
       const isHot = value.top.split(' | ').some(p => weekOf(p, leftOf(resetsAt, now))?.pace === 'far')
       if (isHot) hot ??= $.clock.every(GLOW_MS, () => update($, glowing, v => !v))
       else {
@@ -672,7 +670,7 @@ export const register: Register = on => {
         const isReading = !hasAllStates || beats % (lively ? 2 : 8) === 0
         const isSampling = !processes || now - processes.at >= (lively ? 2500 : 15_000)
         if (isReading) await readOthers($)
-        if (!hasAllStates) await readStates($)
+        if (!hasAllStates) await readStates($, await readNew($))
         if (isSampling) await sample($, now)
         if (isReading || isSampling || isGlowing()) await paint($, now)
       } finally {

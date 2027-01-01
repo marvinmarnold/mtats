@@ -38,9 +38,9 @@ let files: Record<string, string> = {}
 // Each agent row as Claude Code would draw it.
 let rows: Record<string, any> = {}
 
-// The sessions that have a transcript.
-let written: string[] = []
-let transcript: { role: string; text: string }[] = []
+// Claude Code's file on a session, which has no time of a prompt while it is new.
+const fileOf = (id: string, promptedAt?: number, version = '2.1.358') =>
+  JSON.stringify({ sessionId: id, version, status: 'idle', statusUpdatedAt: NOW - 1_800_000, promptedAt })
 
 const markOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e9, 0)
 
@@ -50,15 +50,13 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   lives = {}
   reads = []
   rows = {}
-  written = []
-  transcript = [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello' }]
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
     const day = /^usage-(.*)\.jsonl$/.exec(name)?.[1]
     const text = day ? days[day] : name === 'agents.cache' ? cache ?? undefined
       : name === 'notes.json' ? notes && JSON.stringify(notes) : name === 'claude-me.json' ? own || undefined
-      : written.some(id => e.path === `/h/.claude/projects/-h-code-shop-api/${id}.jsonl`) ? '{}' : undefined
+      : undefined
     reads.push(e.path)
     if (text === undefined) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: text.length, mtimeMs: markOf(text), isLink: false } }
@@ -80,7 +78,6 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('command.register', () => ({ value: { command: 'mtats' } }))
   on('session.id', () => ({ value: 'me' }))
   on('session.cwd', () => ({ value: '/h/code/website' }))
-  on('session.messages', () => ({ value: transcript }) as any)
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
@@ -208,7 +205,7 @@ test('a new session is safe to close until something is asked in it', async ($, 
   const at = NOW / 1000
   const cache = { agents: [{ id: 'me', name: 'website-c5', tool: 'claude', state: 3, group: 2, live: true, started: at - 60, replied: at - 60 }] }
   const clock = engine(on, 0, JSON.stringify(cache), undefined, { at, sessions: {} })
-  transcript = [{ role: 'user', text: '<command-name>/clear</command-name>' }]
+  files = { 9: fileOf('me') }
   await start($)
   const ui = await $.ui.mount(hint(120, ''))
   expect(textOf(await ui.drawn())).toContain('● Safe to close · website-c5')
@@ -219,23 +216,23 @@ test('a new session is safe to close until something is asked in it', async ($, 
   await $.session.state({ status: 'idle' })
   expect(textOf(await ui.drawn())).toContain('● Safe to close')
   await $.session.state({ status: 'busy' })
-  transcript = [{ role: 'user', text: 'Hi' }]
+  files = { 9: fileOf('me', NOW) }
   await $.session.state({ status: 'idle' })
   await clock.advance(5000)
   expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
-  transcript = [{ role: 'user', text: '<command-name>/clear</command-name>' }]
+  files = { 9: fileOf('me') }
   await $.session.state({ status: 'idle' })
   expect(textOf(await ui.drawn())).toContain('● Safe to close')
+  files = {}
 })
 
-test('another session is new only without a transcript and with no change since it started', async ($, on) => {
+test('another session is new only where its file can say so and names no prompt', async ($, on) => {
   const at = NOW / 1000
-  const one = (id: string, pid: number, replied: number) =>
-    ({ id, name: 'tab ' + id, tool: 'claude', state: 3, group: 2, live: true, pid, cwd: '/h/code/shop.api', started: at - 3600, replied })
-  const clock = engine(on, 0, JSON.stringify({ agents: [one('n', 1, at - 3600), one('r', 2, at - 3600), one('o', 3, at - 1800)] }))
-  files = Object.fromEntries(['n', 'r', 'o'].map((id, i) => [i + 1, JSON.stringify({ sessionId: id, status: 'idle', statusUpdatedAt: (at - 1800) * 1000 })]))
-  // The second was resumed: its transcript is there.
-  written = ['r']
+  const one = (id: string, pid: number) =>
+    ({ id, name: 'tab ' + id, tool: 'claude', state: 3, group: 2, live: true, pid, cwd: '/h/code/shop.api', started: at - 3600, replied: at - 1800 })
+  const clock = engine(on, 0, JSON.stringify({ agents: [one('n', 1), one('p', 2), one('o', 3)] }))
+  // The second was asked something; the third runs in a Claude Code that may not write the time.
+  files = { 1: fileOf('n'), 2: fileOf('p', NOW - 1_900_000), 3: fileOf('o', undefined, '2.1.300') }
   await start($)
   const ui = await $.ui.mount(hint(160))
   // Counted with the list closed too.
