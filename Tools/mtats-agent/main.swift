@@ -4,6 +4,7 @@
 // mtats-agent statusline ['<your status line command>']   keeps this session's numbers, then runs yours unchanged
 // mtats-agent watch [interval s] [seconds]                live sessions and their load
 // mtats-agent receipt                                     one receipt for each session seen
+// mtats-agent top [seconds]                                the Mac and its agents, for a phone over SSH
 import AgentOpen
 import AgentsCore
 import Foundation
@@ -162,6 +163,7 @@ func setup() {
     do {
         if options.contains("--undo") {
             for t in targets { print(try setup.undo(t)) }
+            TopLink.remove(to: installed.path, places: TopLink.places(home: home))
             return
         }
         if let me = Bundle.main.executablePath, me != installed.path {
@@ -182,6 +184,7 @@ func setup() {
             }
         }
         for t in targets { print(try setup.install(t, binary: installed.path, wrap: options.contains("--wrap"), apply: apply)) }
+        print(TopLink.make(to: installed.path, path: environment["PATH"] ?? "", places: TopLink.places(home: home), apply: apply))
         if !apply { print("Nothing changed. Run `mtats-agent setup --yes` to do it.") }
     } catch {
         FileHandle.standardError.write(Data("\(error)\n".utf8))
@@ -191,7 +194,7 @@ func setup() {
 
 func usage() {
     FileHandle.standardError.write(Data(
-        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | watch [interval] [seconds] | receipt | term\n".utf8))
+        "usage: mtats-agent bar [--wrap command] | setup [--yes] [--wrap] | setup --undo | watch [interval] [seconds] | receipt | term | top [seconds]\n".utf8))
     exit(64)
 }
 
@@ -239,6 +242,7 @@ func receipt() {
 switch arguments.first {
 case "bar": bar()
 case "term": term(Array(arguments.dropFirst()))
+case "top": top(Array(arguments.dropFirst()))
 case "refresh": refresh()
 case "setup": setup()
 case "statusline": statusLine()

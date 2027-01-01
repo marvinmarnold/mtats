@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The tmux behind `mtats-agent term`: where it is, its private socket and the configuration written for it.
-// The person's own tmux and ~/.tmux.conf are never read or written.
+// `term` never reads or writes the person's own tmux or ~/.tmux.conf; `top` lists its panes to go to one.
 import AgentsCore
 import Foundation
 

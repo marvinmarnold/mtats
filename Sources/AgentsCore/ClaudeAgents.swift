@@ -38,7 +38,7 @@ public enum ClaudeAgents {
 
     /// What may change the list: the session files and whether their processes run, the background jobs' states
     /// and the daemon's roster. Names, sizes and times only: no file is opened.
-    static func stamp(claude: URL = Subtasks.claudeFolder()) -> [String] {
+    public static func stamp(claude: URL = Subtasks.claudeFolder()) -> [String] {
         var seen: [String] = []
         func add(_ at: Int32, _ name: String, _ more: String = "") {
             if let s = status(at, name) { seen.append("\(name) \(s.size) \(s.modified.timeIntervalSince1970) \(more)") }
