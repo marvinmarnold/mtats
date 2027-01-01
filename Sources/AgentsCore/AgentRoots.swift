@@ -42,7 +42,7 @@ public struct AgentRoots {
         let names = names ?? Self.known
         guard p.name == "node" || p.name.lowercased().hasPrefix("python") else {
             // The kernel keeps 16 characters of a name. One with no parent left is a server, as above.
-            return p.ppid == 1 ? nil : names.first { $0.prefix(16) == p.name }
+            return p.ppid == 1 ? nil : names.filter { $0.prefix(16) == p.name }.min()
         }
         guard let script = source.script(p.pid) else { return nil }
         if p.name == "node", script.hasSuffix("/node_modules/@deepseek-ai/dsh/lib/bin.js") { return "glm" }
