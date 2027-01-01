@@ -117,7 +117,7 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     /// A transient popover keeps a press on its own button from the button's action: it is answered here.
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        guard let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
+        guard popover === open, let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
         press(button)
         return false
     }
