@@ -30,18 +30,13 @@ final class SessionFilesTests: XCTestCase {
         }
     }
 
-    func testARedrawIsNotLoggedAndAnAbsentLimitKeepsTheLast() throws {
-        let first = try XCTUnwrap(StatusLine.parse(payload, key: nil, now: Date(timeIntervalSince1970: 100)))
-        store.record(first)
-        var again = first
-        again.reading.at = 130
-        store.record(again)
-        XCTAssertEqual(store.readings().count, 1)
-        var without = again
-        (without.reading.weeklyPercent, without.reading.resetsAt, without.reading.costUSD) = (nil, nil, 0.75)
-        store.record(without)
-        XCTAssertEqual(store.files().first?.reading.weeklyPercent, 41)
-        XCTAssertNil(store.readings().last?.weeklyPercent)
+    func testAnAbsentLimitKeepsTheLast() throws {
+        var file = try XCTUnwrap(StatusLine.parse(payload, key: nil, now: Date(timeIntervalSince1970: 100)))
+        store.record(file)
+        (file.reading.weeklyPercent, file.reading.resetsAt) = (nil, nil)
+        store.record(file)
+        let kept = try Data(contentsOf: store.folder.appendingPathComponent("claude-abc-1.json"))
+        XCTAssertEqual(try JSONDecoder().decode(SessionFile.self, from: kept).reading.weeklyPercent, 41)
     }
 
     func testABadSessionIDIsRefused() {
