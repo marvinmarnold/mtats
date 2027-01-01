@@ -27,7 +27,8 @@ private struct Board: Decodable {
     var omit: [String]?
     /// The panel's sections by widget id, in the app's order, all folded but the open one. Without it, one for each item.
     var sections: [String]?
-    /// CPU loads before the clip starts, in percent, one a second; the points between are filled in.
+    /// CPU loads before the clip starts, in percent, spread over the graph's five minutes. With fewer than one a second,
+    /// the points between are filled in; with one a second they are drawn as they are.
     var history: [Double]?
     var end: End?
     var tab: Tab?
@@ -84,7 +85,7 @@ private struct Scene {
 private struct Layout {
     let width, height: Int
     var tall: Bool { height > width }
-    var scale: CGFloat { tall ? 3 : 2.5 }
+    var scale: CGFloat { tall ? 3 : 2.8 }
     var barHeight: CGFloat { 24 * scale }
     var panelOrigin: CGPoint {
         CGPoint(x: tall ? (CGFloat(width) - Grid.width * scale) / 2 : CGFloat(width) - 110 - Grid.width * scale, y: barHeight + 6 * scale)
@@ -173,9 +174,10 @@ final class FilmTests: XCTestCase {
     private func history(_ board: Board, _ states: [Board.Step], upTo index: Int) -> [Double] {
         let points = board.history ?? []
         var loads: [Double] = []
+        let each = max(History.capacity / max(points.count - 1, 1), 1), ripple = each > 1 ? 3.0 : 0
         for i in 0..<max(points.count - 1, 0) {
             // A small ripple between the points, the same on every run.
-            loads += (0..<20).map { k in max(1, points[i] + (points[i + 1] - points[i]) * Double(k) / 20 + 3 * sin(Double(loads.count + k) * 1.7)) }
+            loads += (0..<each).map { k in max(1, points[i] + (points[i + 1] - points[i]) * Double(k) / Double(each) + ripple * sin(Double(loads.count + k) * 1.7)) }
         }
         var second = 0.0
         for state in states.prefix(index + 1) {
@@ -359,12 +361,18 @@ final class FilmTests: XCTestCase {
                 place(panel, rect)
                 fill(rect, .clear, radius: 10 * s, border: NSColor(white: 1, alpha: 0.2), width: 2)
             }
-            let caption = step.caption ?? ""
+            // Every caption of a board takes as many lines as its longest, so that a second line does not move the first.
+            let lines = { (text: String) in text.components(separatedBy: "\n").count }
+            let said = step.caption ?? ""
+            let most = board.steps.compactMap(\.caption).map(lines).max() ?? 1
+            let caption = said + String(repeating: "\n ", count: max(most - lines(said), 0))
             if layout.tall {
                 words(caption, in: CGRect(x: 60, y: CGFloat(layout.height) - 220, width: CGFloat(layout.width) - 120, height: 190), size: 48, centred: true)
             } else {
-                let room = (showsTab ? layout.tabRect.minX : layout.panelOrigin.x) - 160
-                words(caption, in: CGRect(x: 90, y: 300, width: room, height: 480), size: showsTab ? 54 : 62)
+                // Beside the panel, level with its middle, so that the two read as one picture.
+                let left: CGFloat = showsTab ? 90 : 110
+                let room = (showsTab ? layout.tabRect.minX - 160 : layout.panelOrigin.x - left - 40)
+                words(caption, in: CGRect(x: left, y: 310, width: room, height: 480), size: showsTab ? 54 : 70)
             }
         }
     }
