@@ -119,5 +119,12 @@ final class OtherLimitTests: XCTestCase {
             Row("Gemini (Antigravity)", "80% of the week", fraction: 0.8),
             Row("", "Resets \(when(1_123_200)) · 5 hours 15%, resets \(when(1_000_800))"),
         ])
+        // The same figures half an hour later: still true, and the file says so.
+        let second = try record(payload(0.2), 999_800)
+        XCTAssertNotEqual(try record(payload(0.2), 1_001_500), second)
+        // `true` is no share.
+        let third = try record(payload(0.2), 1_001_600)
+        let odd = #"{"quota":{"gemini-weekly":{"remaining_fraction":true,"reset_time":"1970-01-14T00:00:00Z"}}}"#
+        XCTAssertEqual(try record(Data(odd.utf8), 1_009_000), third)
     }
 }
