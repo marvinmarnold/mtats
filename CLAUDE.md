@@ -50,6 +50,7 @@ Sensor widgets or fan control. Alerts. Analytics or any identifier in the app. R
 |---|---|
 | Releases, tags, `release.yml` (also a Dependabot bump), feeds, the house install, toolchain, minimum macOS, CI job names | `docs/releasing.md` |
 | Terms | `CONTEXT.md` |
+| A feature, or how something should look or behave | `docs/DIRECTION.md` (what the owner wants; update it with the change) |
 | Plugin seam, panel, menu bar items, threads | `docs/adr/` |
 | Wakeups, CPU, memory, timers, helper processes (a change that costs wakeups names its budget row; the `hosted-look.yml` probe is not in the gate and not a required check) | `docs/budgets.md` |
 | Building or deploying `site/` | `docs/releasing.md`, "Site" |

@@ -23,6 +23,7 @@ Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.buil
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=12 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/compare-look.sh|EXE="$APP/@$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")"
 Scripts/ci/look-places.sh|xcrun swiftc -O "$T/markers.swift" -o "$T/Markers.app/@markers"
 Scripts/ci/look-places.sh|(cd "$APP/@" && mv "$(plist CFBundleExecutable)" "$2")
 Scripts/ci/look-places.sh|EXE="$APP/@$(plist CFBundleExecutable)"
@@ -33,9 +34,6 @@ Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | 
 Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)
 Scripts/tests/test-probe.sh|for w in Agents Battery CPU Checkup Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/@${w}Widget"; done
 Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Plugins/More.bundle/@More'
-Scripts/session.sh|APP_EXEC="$APP/@mtats"
-Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
-Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"
 Scripts/check-panel-memory.sh|for _ in $(seq 20); do PID=$(pgrep -f "$COPY/@mtats" | head -1) && break; sleep 0.3; done
 Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
 LIST
