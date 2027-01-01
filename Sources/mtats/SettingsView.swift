@@ -11,6 +11,7 @@ public struct SettingsView: View {
     let onToggle: () -> Void
     var hasLoad: (String) -> Bool = { _ in false }
     var onMove: (String, Int) -> Void = { _, _ in }
+    @AppStorage("agentsDailySummary") private var dailySummary = true // DailySummary reads it
 
     /// A setting that the items have to hear of.
     private func applied<Value>(_ key: ReferenceWritableKeyPath<SettingsStore, Value>) -> Binding<Value> {
@@ -47,6 +48,7 @@ public struct SettingsView: View {
             Picker("Refresh every", selection: applied(\.refreshInterval)) {
                 ForEach(SettingsStore.speeds, id: \.self) { Text("\(Int($0)) s").tag($0) }
             }.pickerStyle(.segmented)
+            Toggle("Daily agent summary", isOn: $dailySummary).help("A notification at 9:00: which projects used the most tokens yesterday.")
             Toggle("Launch at login", isOn: $settings.launchAtLoginEnabled)
             Toggle("Look up public IP", isOn: applied(\.publicIPLookupEnabled))
             Text("Asks an outside service when you open any mtats panel, at most once in five minutes, never in Low Power Mode.")
