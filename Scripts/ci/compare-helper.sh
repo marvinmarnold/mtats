@@ -113,16 +113,18 @@ echo '{"description":"read the invented logs","agentType":"general-purpose"}' >"
 echo '{"agentType":"reviewer"}' >"$SUB/agent-2.meta.json"
 echo '{"description":"over already","finished":true}' >"$SUB/agent-3.meta.json"
 : >"$H/.claude/projects/-work-shop-api/sess-live.jsonl"
-BAR=$(input sess-live 1.75 21 84)
-BAR="${BAR%\}},\"transcript_path\":\"$H/.claude/projects/-work-shop-api/sess-live.jsonl\"}"
+bar_input() { # made anew for each step: an old one could cross a full minute
+  local line; line=$(input sess-live 1.75 21 84)
+  echo "${line%\}},\"transcript_path\":\"$H/.claude/projects/-work-shop-api/sess-live.jsonl\"}"
+}
 AGY='{"product":"antigravity","session_id":"agy-1","model":{"id":"model-y"},"cwd":"/work/site","agent_state":"working","terminal_width":120,"context_window":{"used_percentage":61},"subagents":[{"status":"running","name":"tests","role":"runner"},{"status":"done","name":"x"}],"quota":{"model-5h":{"remaining_fraction":0.4},"model-weekly":{"remaining_fraction":0.9}}}'
-seed_agents; step bar-claude "$BAR" bar
-seed_agents; EXTRA=(COLUMNS=44); step bar-narrow "$BAR" bar
-seed_agents; step bar-wrapped "$BAR" bar --wrap "$MINE"
+seed_agents; step bar-claude "$(bar_input)" bar
+seed_agents; EXTRA=(COLUMNS=44); step bar-narrow "$(bar_input)" bar
+seed_agents; step bar-wrapped "$(bar_input)" bar --wrap "$MINE"
 seed_agents; step bar-antigravity "$AGY" bar
 mkdir -p "$H/.config/mtats"
 echo '{"lines":["agents","session"],"colour":false,"links":false,"nameLength":6}' >"$H/.config/mtats/agent.json"
-seed_agents; step bar-settings "$BAR" bar
+seed_agents; step bar-settings "$(bar_input)" bar
 rm "$H/.config/mtats/agent.json"
 seed_agents; step bar-empty "" bar
 seed_agents; EXTRA=(NO_COLOR=1); step bar-broken "not json" bar
@@ -131,7 +133,7 @@ seed_agents; EXTRA=(NO_COLOR=1); step bar-broken "not json" bar
 rm -f "$STATE/agents.cache"
 step refresh "" refresh
 must refresh "the fake claude was not asked" grep -qF sess-wait "$STATE/agents.cache"
-step bar-after-refresh "$BAR" bar
+step bar-after-refresh "$(bar_input)" bar
 
 # setup, on settings that hold other things, which must survive.
 mkdir -p "$H/.claude" "$H/.gemini/antigravity-cli"
@@ -171,9 +173,9 @@ step setup-wrap-undo "" setup --undo
 must setup-wrap-undo "undo after --wrap did not bring the settings back" settings_are back
 # A person changes the status line between setup and undo.
 fresh_settings
-step setup-changed-undo "" setup --yes
+step setup-changed "" setup --yes
 printf '%s\n' '{"statusLine":{"type":"command","command":"another-line"},"model":"model-z"}' >"$claude_settings"
-step setup-changed-undo "" setup --undo # the record of the undo replaces the one of the setup
+step setup-changed-undo "" setup --undo
 fresh_settings
 echo '[not an object' >"$claude_settings"
 step setup-broken "" setup --yes

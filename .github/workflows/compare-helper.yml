@@ -89,7 +89,8 @@ jobs:
             Scripts/ci/compare-mod.sh "$RUNNER_TEMP/$side/mods/mtats" "$RUNNER_TEMP/base/mods/mtats" "$RUNNER_TEMP/compare/$side"
           done
           # And the head's own, which must pass.
-          claude plugin test mods/mtats </dev/null
+          mkdir -p "$RUNNER_TEMP/mod-home"
+          env -i HOME="$RUNNER_TEMP/mod-home" PATH="$PATH" TZ=UTC LANG=en_US.UTF-8 DISABLE_AUTOUPDATER=1 claude plugin test mods/mtats </dev/null
       - name: Compare
         if: always()
         shell: bash

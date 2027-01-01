@@ -32,7 +32,7 @@ STEPS = [
     "statusline-normal", "statusline-again", "statusline-wrapped", "statusline-empty", "statusline-broken",
     "statusline-missing", "statusline-bad-id", "bar-claude", "bar-narrow", "bar-wrapped", "bar-antigravity",
     "bar-settings", "bar-empty", "bar-broken", "refresh", "bar-after-refresh", "setup-dry", "setup-yes", "setup-again",
-    "setup-undo", "setup-undo-again", "setup-wrap", "setup-wrap-again", "setup-wrap-undo", "setup-changed-undo",
+    "setup-undo", "setup-undo-again", "setup-wrap", "setup-wrap-again", "setup-wrap-undo", "setup-changed", "setup-changed-undo",
     "setup-broken", "setup-bad-flag", "help", "no-command", "unknown-command", "watch", "receipt-empty", "receipt",
     "term-start", "term-attach", "term-draw", "term-list", "term-go-next", "term-go-number", "term-new",
     "term-quit-refused", "term-quit-forced", "term-quit-gone", "term-unknown", "mod-old-tests",
