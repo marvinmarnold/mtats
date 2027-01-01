@@ -7,21 +7,21 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 ## Menu bar
 - The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.
 - One colour code with the terminal: red limit or danger, yellow waits for you, green at work, blue room to spare, gray normal **(wanted in the app)**.
-- Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over **(wanted in the app)**.
-- Less space inside and between items **(wanted)**.
+- Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over. The app has the yellow; the rest is **(wanted)**.
+- Little space inside and between items.
 
 ## Panel
-- A click shows only what was clicked: agents do not bring CPU and the rest **(wanted)**.
+- A click shows only what was clicked: agents do not bring CPU and the rest.
 - A click on an agent opens its session. Same order and names as in the terminal **(wanted)**.
 - A page with what people wonder about and common monitors do not show together, such as why a Mac is awake **(wanted)**.
-- Why the token score moves, and boards of your own sessions, projects and days, which can be copied to share, no server **(wanted)**.
+- Why the token score moves, and boards of your own sessions, projects and days, which can be copied to share (from the terminal so far), no server.
 - Token use of other coding tools too, here rather than the terminal **(wanted)**.
 
 ## Settings
-- Setting up should be enjoyable, not flat rows with helper text: minimal, well sized, no loud colours **(wanted)**.
+- Setting up should be enjoyable, not flat rows with helper text: minimal, well sized, no loud colours. A live preview shows the person's own bar.
 
 ## Agents and names
-- mAgents is installed by default, with its own Settings tab **(wanted: the tab)**.
+- mAgents is installed by default, with its own Settings page.
 - Names made from folder, project and task, in mtats only **(wanted)**. Choices at setup: on-device (Apple Intelligence; gets folder, session name, recent context) or your own key or model (gets only path and session name). A fallback where Apple's model is missing, as in a VM. Ask once, at setup, before spending someone's tokens.
 - Never rename a terminal tab unasked. A discreet button renames it, in the common Mac terminals (few tried).
 
@@ -33,7 +33,7 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - A phone over SSH is a use: narrow screens work; a `top`-like view **(wanted)**.
 
 ## Daily summary
-- One notification each morning: which projects used the most tokens the day before **(wanted)**.
+- One notification each morning: which projects used the most tokens the day before. A switch turns it off.
 
 ## Releases and testing
 - Run on as many Macs as an 80/20 effort allows: Intel **(wanted)**; older than macOS 15, no.
