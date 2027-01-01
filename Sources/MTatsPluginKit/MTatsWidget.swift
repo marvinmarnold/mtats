@@ -24,6 +24,7 @@ public struct SampleContext {
 /// The contract: `sample` is called on the main thread. A widget that gets an answer on another thread brings it
 /// back to the main queue before `sample` reads it. nil means nothing new: the host keeps what it shows. A widget
 /// schedules nothing, and starts a request only inside `sample` and only when `mayFetch` is true.
+/// A finished reading may also be posted to the host, which an older host ignores (ADR-0012).
 public protocol MTatsWidget: AnyObject {
     var id: String { get }
     var displayName: String { get }
