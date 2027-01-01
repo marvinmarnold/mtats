@@ -23,6 +23,14 @@ public enum TabMatch {
         return (parts[1].trimmingCharacters(in: .whitespaces), true)
     }
 
+    /// The tabs as the script for Ghostty writes them: U+001F ends a field, U+001E a tab.
+    public static func tabs(_ list: String) -> [TerminalTab] {
+        list.split(separator: "\u{1E}").compactMap {
+            let f = $0.split(separator: "\u{1F}", omittingEmptySubsequences: false).map { $0 == "missing value" ? "" : String($0) }
+            return f.count == 3 ? TerminalTab(id: f[0], title: f[1], folder: f[2]) : nil
+        }
+    }
+
     private static func path(_ p: String) -> String { (p as NSString).standardizingPath }
 
     /// For an agent of another tool, which gives its tab no name: a tab in its folder whose title names the tool,
