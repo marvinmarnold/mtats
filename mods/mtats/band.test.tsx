@@ -230,9 +230,11 @@ test('another session is new only where its file can say so and names no prompt'
   const at = NOW / 1000
   const one = (id: string, pid: number) =>
     ({ id, name: 'tab ' + id, tool: 'claude', state: 3, group: 2, live: true, pid, cwd: '/h/code/shop.api', started: at - 3600, replied: at - 1800 })
-  const clock = engine(on, 0, JSON.stringify({ agents: [one('n', 1), one('p', 2), one('o', 3)] }))
-  // The second was asked something; the third runs in a Claude Code that may not write the time.
-  files = { 1: fileOf('n'), 2: fileOf('p', NOW - 1_900_000), 3: fileOf('o', undefined, '2.1.300') }
+  const clock = engine(on, 0, JSON.stringify({ agents: [one('n', 1), one('p', 2), one('o', 3), one('k', 4)] }))
+  // The second was asked something; the third runs in a Claude Code that may not write the time; the fourth
+  // was asked something, and an earlier process of it left a file that says nothing of it.
+  files = { 1: fileOf('n'), 2: fileOf('p', NOW - 1_900_000), 3: fileOf('o', undefined, '2.1.300'),
+    4: fileOf('k', NOW - 1_900_000), 5: fileOf('k') }
   await start($)
   const ui = await $.ui.mount(hint(160))
   // Counted with the list closed too.

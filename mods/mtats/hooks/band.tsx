@@ -266,7 +266,7 @@ const NEW: Note = { state: 'done', words: '' }
 // and /clear takes the time away. An older one may not say it, and then no session is called new.
 const PROMPTS_SINCE = [2, 1, 358]
 const saysPrompts = (version: unknown) => {
-  const parts = String(version).split('.').map(Number)
+  const parts = (/^(\d+)\.(\d+)\.(\d+)/.exec(String(version)) ?? []).slice(1).map(Number)
   const i = PROMPTS_SINCE.findIndex((n, at) => parts[at] !== n)
   return i < 0 || parts[i]! > PROMPTS_SINCE[i]!
 }
@@ -275,12 +275,16 @@ async function readNew($: EngineInterface) {
   const files = await listing($, folder)
   if (files) prune(folder, files)
   const found = new Set<string>()
+  // A session may have a second file, left by a process that was killed.
+  const asked = new Set<string>()
   for (const [name, sig] of files ?? []) {
     if (!/^\d+\.json$/.test(name)) continue
     const own: any = await load($, `${folder}/${name}`, sig, JSON.parse)
-    if (typeof own?.sessionId === 'string' && own.status === 'idle' && own.promptedAt == null && saysPrompts(own.version)) found.add(own.sessionId)
+    if (typeof own?.sessionId !== 'string') continue
+    if (own.promptedAt != null || !saysPrompts(own.version)) asked.add(own.sessionId)
+    else if (own.status === 'idle') found.add(own.sessionId)
   }
-  news = found
+  news = new Set([...found].filter(id => !asked.has(id)))
   return files
 }
 
