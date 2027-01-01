@@ -17,7 +17,7 @@
   "Weekly limit"
  ],
  "end": {
-  "at": 5.8,
+  "at": 6.0,
   "title": "mtats.app",
   "line": "The app's own panel with sample sessions."
  },
@@ -56,10 +56,23 @@
      "minutes": 7
     }
    ],
-   "panel": "agents"
+   "panel": "agents",
+   "cursor": {
+    "frame": [
+     0.47,
+     0.52
+    ]
+   }
   },
   {
-   "at": 1.0,
+   "at": 0.2,
+   "cpu": 23,
+   "down": 48000
+  },
+  {
+   "at": 0.4,
+   "cpu": 19,
+   "down": 120000,
    "sessions": [
     {
      "name": "tide",
@@ -86,10 +99,17 @@
      "state": "working",
      "minutes": 7
     }
-   ]
+   ],
+   "cursor": {
+    "panel": [
+     297,
+     60
+    ],
+    "move": 1.0
+   }
   },
   {
-   "at": 1.8,
+   "at": 0.9,
    "sessions": [
     {
      "name": "tide",
@@ -119,7 +139,7 @@
    ]
   },
   {
-   "at": 2.4,
+   "at": 1.7,
    "caption": "Working. Idle.",
    "sessions": [
     {
@@ -150,7 +170,7 @@
    ]
   },
   {
-   "at": 3.8,
+   "at": 3.0,
    "caption": "Working. Idle. Waiting for you.",
    "sessions": [
     {

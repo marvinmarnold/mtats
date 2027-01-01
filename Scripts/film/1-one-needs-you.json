@@ -34,7 +34,7 @@
   ]
  },
  "end": {
-  "at": 6.8,
+  "at": 7.0,
   "title": "mtats.app",
   "line": "The app's own panel with sample sessions. The terminal is drawn."
  },
@@ -75,18 +75,23 @@
    "panel": "",
    "cursor": {
     "frame": [
-     0.6,
-     0.5
+     0.47,
+     0.52
     ]
    }
   },
   {
-   "at": 1.0,
-   "cpu": 19,
-   "down": 20000
+   "at": 0.2,
+   "cpu": 23,
+   "down": 48000
   },
   {
-   "at": 1.8,
+   "at": 0.4,
+   "cpu": 19,
+   "down": 120000
+  },
+  {
+   "at": 0.7,
    "caption": "One needs you.",
    "sessions": [
     {
@@ -117,15 +122,17 @@
    ]
   },
   {
-   "at": 3.2,
+   "at": 1.3,
+   "cpu": 27,
+   "down": 20000,
    "panel": "agents",
    "cursor": {
     "item": "agents",
-    "move": 0.9
+    "move": 1.6
    }
   },
   {
-   "at": 4.6,
+   "at": 3.0,
    "caption": "One click.",
    "chosen": "moth",
    "cursor": {
@@ -133,11 +140,11 @@
      120,
      95
     ],
-    "move": 0.9
+    "move": 1.0
    }
   },
   {
-   "at": 5.2,
+   "at": 3.7,
    "caption": "You are there.",
    "panel": "",
    "showsTab": true,
