@@ -168,8 +168,8 @@ const age = (ms: number) => {
 }
 const count = (n: number) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n > 0 ? String(n) : '-')
 
-// Whole columns go, the one with the highest `drop` first; only then is a name cut. No row is wider than `width`
-// with its 2 spaces at the end: a row that wraps takes a line nobody counted.
+// Whole columns go, the one with the highest `drop` first; only then is a name cut. No row's words are wider than
+// `width`, which the 2 spaces after the last column come on top of: a row that wraps takes a line nobody counted.
 type Column = { drop?: number; name?: true; cells: string[] }
 // A name is counted as no wider than this when columns are dropped, and then takes what room there is.
 const NAME = 20
