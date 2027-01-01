@@ -6,6 +6,7 @@
 # The agents plugin (Sources/AgentsCore, Plugins/AgentsWidget) is counted by itself, against the number in
 # Scripts/line-ceiling-agents.txt, and not in the app's count or its rungs. So is Checkup (Sources/CheckupCore,
 # Plugins/CheckupWidget), against Scripts/line-ceiling-checkup.txt.
+# The helper (Tools) and the mod (mods) are counted the same way, against line-ceiling-helper.txt and line-ceiling-mod.txt.
 # --release also looks at the rung for that version. Only release-preflight.sh uses it: a check that fires
 # for the first time in a tag run burns the tag.
 set -euo pipefail
@@ -45,6 +46,15 @@ for plugin in agents:Agents checkup:Checkup; do
   ceiling=$(number "Scripts/line-ceiling-$name.txt")
   echo "$name plugin: $lines lines, ceiling $ceiling, room $((ceiling - lines))"
   (( lines <= ceiling )) || fail "the $name plugin is $((lines - ceiling)) lines too many for Scripts/line-ceiling-$name.txt"
+done
+# The helper and the Claude Code mod, without their tests. Like the plugins: no rung, and no check of a raise.
+for part in helper:Tools mod:mods; do
+  name=${part%:*} folder=${part#*:}
+  [[ -d "$folder" ]] || continue
+  lines=$(find "$folder" -type f \( -name '*.swift' -o -name '*.ts' -o -name '*.tsx' \) ! -name '*.test.*' ! -path '*/fixtures/*' ! -path '*/node_modules/*' -exec cat {} + | wc -l | tr -d ' ')
+  ceiling=$(number "Scripts/line-ceiling-$name.txt")
+  echo "$name: $lines lines, ceiling $ceiling, room $((ceiling - lines))"
+  (( lines <= ceiling )) || fail "$folder is $((lines - ceiling)) lines too many for Scripts/line-ceiling-$name.txt"
 done
 
 if BASE=$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null) && git cat-file -e "$BASE:$NUMBER" 2>/dev/null; then
