@@ -8,12 +8,14 @@ final class CheckupWidgetTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 2_000_000_000)
     private let checking = Reading(lines: [], rows: [Row("", "Checking…")])
     private var scans = 0
+    private var openings: [Bool] = []
     private var took = 0.001
     private var jobs: [() -> Void] = []
     private var clock = Date(timeIntervalSince1970: 2_000_000_000)
 
-    private lazy var widget = CheckupWidget(scan: { [unowned self] in
+    private lazy var widget = CheckupWidget(scan: { [unowned self] opening in
         scans += 1
+        openings.append(opening)
         return ([Row("Kept awake by", "scan \(scans)")], took, clock)
     }, start: { [unowned self] in jobs.append($0) })
 
@@ -68,5 +70,15 @@ final class CheckupWidgetTests: XCTestCase {
             XCTAssertEqual(jobs.count, 1, "work \(work)")
             jobs = []
         }
+    }
+
+    func test_onlyTheFirstScanOfAnOpening_startsAfresh_howeverLateTheNextIs() {
+        _ = call(0, opened: true)
+        finish()
+        _ = call(11)
+        finish()
+        _ = call(22, opened: true)
+        finish()
+        XCTAssertEqual(openings, [true, false, true])
     }
 }

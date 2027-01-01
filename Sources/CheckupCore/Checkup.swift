@@ -23,7 +23,7 @@ public enum Checkup {
     static let tools: Set<String> = ["node", "bun", "deno", "python", "ruby", "java", "php", "go", "cargo", "rustc", "esbuild", "watchman", "ffmpeg", "docker"]
     private static let day = 86_400.0
 
-    /// `names` keeps each process's path between scans, by `ProcessRecord.key`, so that it is read once.
+    /// `names` keeps each process's path between scans, by `ProcessRecord.key` and the kernel's name, which an exec changes, so that it is read once.
     /// Of other users' processes only those are read that hold an assertion.
     public static func scan(_ source: CheckupSource, names: inout [String: String], user: UInt32 = getuid(), now: Date = Date()) -> Scan {
         let holds = source.holds()
@@ -32,8 +32,9 @@ public enum Checkup {
         for record in source.table() {
             let own = record.uid == user
             guard own || holders.contains(record.pid) else { continue }
-            let path = names[record.key] ?? source.path(record.pid)
-            paths[record.key] = path
+            let key = record.key + " " + record.name
+            let path = names[key] ?? source.path(record.pid)
+            paths[key] = path
             var process = Scan.Process(record: record, path: path)
             if own {
                 process.usage = source.usage(record.pid)

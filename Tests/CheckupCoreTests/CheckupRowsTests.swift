@@ -42,6 +42,15 @@ private struct Fake: CheckupSource {
 final class CheckupRowsTests: XCTestCase {
     private let node = "/opt/homebrew/bin/node"
 
+    func test_anExec_readsThePathAgain() {
+        var mac = Fake(), names: [String: String] = [:]
+        mac.add(1, "/bin/sh", ports: [Listener(3000)])
+        _ = Checkup.scan(mac, names: &names, user: me, now: start)
+        mac.records = []
+        mac.add(1, node, ports: [Listener(3000)])
+        XCTAssertEqual(Checkup.scan(mac, names: &names, user: me, now: start).processes[1]?.path, node)
+    }
+
     func test_ages() {
         for (seconds, words) in [(59.0, "1 min"), (3599, "59 min"), (3600, "1 h"), (86399, "23 h"), (86400, "1 d")] {
             XCTAssertEqual(Checkup.age(seconds), words)

@@ -12,7 +12,7 @@ public final class CheckupWidget: MTatsWidget {
     /// One scan: its rows, how long it worked, and when it ended.
     typealias Result = (rows: [Row], took: TimeInterval, ended: Date)
 
-    private let scan: () -> Result
+    private let scan: (_ opening: Bool) -> Result
     private let start: (@escaping () -> Void) -> Void
     private var pending: Reading?
     private var due = Date.distantPast
@@ -24,12 +24,12 @@ public final class CheckupWidget: MTatsWidget {
         let source = SystemCheckup()
         var names: [String: String] = [:]
         var last: Scan?
-        self.init(scan: {
+        self.init(scan: { opening in
             func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
-            var earlier = last, waited = 0.0
+            var earlier = opening ? nil : last, waited = 0.0
             let began = now()
             // CPU figures take two scans; the first of an opening has none to compare with.
-            if earlier.map({ Date().timeIntervalSince($0.time) > 10 }) ?? true {
+            if earlier == nil {
                 earlier = Checkup.scan(source, names: &names)
                 let from = now()
                 Thread.sleep(forTimeInterval: 0.5) // on the queue of its own
@@ -42,7 +42,7 @@ public final class CheckupWidget: MTatsWidget {
         }, start: { job in queue.async(execute: job) })
     }
 
-    init(scan: @escaping () -> (rows: [Row], took: TimeInterval, ended: Date), start: @escaping (@escaping () -> Void) -> Void) {
+    init(scan: @escaping (Bool) -> (rows: [Row], took: TimeInterval, ended: Date), start: @escaping (@escaping () -> Void) -> Void) {
         (self.scan, self.start) = (scan, start)
     }
 
@@ -50,21 +50,21 @@ public final class CheckupWidget: MTatsWidget {
         if context.reason == .panelOpened {
             // A new turn: whatever an earlier opening still brings is thrown away.
             (turn, pending) = (turn + 1, nil)
-            begin()
+            begin(opening: true)
             return Reading(lines: [], rows: [Row("", "Checking…")])
         }
         guard context.panelOpen else { return nil }
         let reading = pending
         pending = nil
-        if !busy, context.now >= due { begin() }
+        if !busy, context.now >= due { begin(opening: false) }
         return reading
     }
 
-    private func begin() {
+    private func begin(opening: Bool) {
         busy = true
         let (mine, scan) = (turn, scan)
         start { [weak self] in
-            let result = scan()
+            let result = scan(opening)
             Self.onMain {
                 guard let self, self.turn == mine else { return }
                 self.pending = Reading(lines: [], rows: result.rows)
