@@ -20,6 +20,8 @@ final class StatusBarControllerTests: XCTestCase {
         controller.openSettings()
         let window = NSApp.windows.first { $0.title == "mtats Settings" }
         XCTAssertNotNil(window)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertTrue(window?.firstResponder === window, "no focus ring before a key is pressed")
         window?.close()
     }
 

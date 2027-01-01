@@ -5,8 +5,7 @@ import SwiftUI
 
 // Everything the host draws, from plain values, so that a test draws it with no store.
 extension Severity { var color: Color { self == .critical ? .red : self == .warning ? .orange : .primary } }
-/// Somebody waits for the person: yellow, which a busy load's orange is not. The system's own yellow is too
-/// pale to read on a light background.
+/// Somebody waits for the person: yellow, which a busy load's orange is not. The system's own yellow is too pale to read on a light background.
 extension NSColor { static let needsYou = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) } }
 
 /// A widget's icon by name: one of the host's own glyphs, or a system symbol's. A name that cannot be drawn takes no room.
@@ -33,14 +32,16 @@ struct WidgetLabel {
     private var pieces: [(piece: Piece, frame: CGRect)] = []
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
-    let spokenValue: String
+    let spokenValue: String, waiting: String? // waiting: a first line's mark "● 2" in words, for the tooltip and VoiceOver
 
     init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
-        spokenValue = shown.map { line in
-            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
+        let mark = "^● [0-9]+ *"
+        waiting = shown.first.flatMap { line in line.text.range(of: mark, options: .regularExpression).map { let n = line.text[$0].filter(\.isNumber); return "\(n) need\(n == "1" ? "s" : "") you" } }
+        spokenValue = (waiting.map { $0 + ", " } ?? "") + shown.map { line in
+            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.replacingOccurrences(of: mark, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken)
-        let color: NSColor = severity == .critical ? .systemRed : shown.first?.icon == "exclamationmark.circle.fill" ? .needsYou : severity == .warning ? .systemOrange : .labelColor
+        let color: NSColor = severity == .critical ? .systemRed : waiting != nil ? .labelColor : severity == .warning ? .systemOrange : .labelColor
         let points: CGFloat = shown.count > 1 ? 9 : 11
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: points, weight: .medium), .foregroundColor: color]
         // An icon as a piece of its own size; a name that cannot be drawn takes no room.
@@ -71,6 +72,7 @@ struct WidgetLabel {
                     x = side.width + 1
                 }
                 let styled = NSMutableAttributedString(string: text as String, attributes: attributes)
+                if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign) }
                 if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
                 content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
@@ -139,8 +141,7 @@ private enum BarSymbols {
     }
 }
 
-/// SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws one: a card with
-/// a fan and a mounting bracket, as a template image that takes the colour of the text around it.
+/// SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws one: a card with a fan and a mounting bracket, as a template image that takes the colour of the text around it.
 private enum GPUGlyph {
     private static var made: [CGFloat: NSImage] = [:]
     static func image(side: CGFloat) -> NSImage {
@@ -358,8 +359,7 @@ private struct StateMark: View {
     }
 }
 
-/// A row that opens something: a button, so that the keyboard and VoiceOver reach it. The name stands over the
-/// value, and one that needs the person has two lines for it.
+/// A row that opens something: a button, so that the keyboard and VoiceOver reach it. The name stands over the value, and one that needs the person has two lines for it.
 private struct LinkedRow: View {
     @Environment(PanelSelection.self) private var selection: PanelSelection?
     let row: Row
