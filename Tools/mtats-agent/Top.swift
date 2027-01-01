@@ -178,11 +178,12 @@ private func hand(to command: [String], folder: String? = nil) -> String? {
     posix_spawn_file_actions_init(&actions)
     defer { posix_spawn_file_actions_destroy(&actions) }
     if let folder, FileManager.default.fileExists(atPath: folder) { posix_spawn_file_actions_addchdir_np(&actions, folder) }
-    var pid = pid_t(), status: Int32 = 0
+    var status: Int32 = 0
+    defer { topChild = 0 }
     // Nothing typed before the other program shows is meant for it.
     tcflush(0, TCIFLUSH)
-    guard posix_spawn(&pid, command[0], &actions, nil, argv, envp) == 0 else { return "could not be started" }
-    while waitpid(pid, &status, 0) < 0, errno == EINTR {}
+    guard posix_spawn(&topChild, command[0], &actions, nil, argv, envp) == 0 else { return "could not be started" }
+    while waitpid(topChild, &status, 0) < 0, errno == EINTR {}
     return status == 0 ? nil : "did not work"
 }
 
@@ -255,7 +256,7 @@ func top(_ arguments: [String]) {
     tcgetattr(0, &topSaved)
     watchSignals()
     enterScreen()
-    var drawn: [String] = [], drawnSize = (width: 0, height: 0)
+    var drawn: [String] = [], drawnSize = (width: 0, height: 0), visible = 0
     var next = Date.distantPast, messageUntil = Date.distantPast, opened = "", first = true
     while true {
         let now = Date(), area = size()
@@ -266,7 +267,8 @@ func top(_ arguments: [String]) {
             first = false
         }
         if now >= messageUntil { model.screen.message = nil }
-        let lines = TopLayout.lines(model.screen, width: area.width, height: area.height, now: now)
+        let lines: [String]
+        (lines, visible) = TopLayout.frame(model.screen, width: area.width, height: area.height, now: now)
         var out = ""
         if area != drawnSize { (out, drawn, drawnSize) = ("\u{1B}[2J", [], area) }
         // Only lines that changed are sent.
@@ -302,7 +304,7 @@ func top(_ arguments: [String]) {
             chosen = open.isEmpty ? waiting.first : open[(last + 1) % open.count]
             if chosen == nil { (model.screen.message, messageUntil) = ("Nobody needs you.", now.addingTimeInterval(4)) }
         case UInt8(ascii: "1")...UInt8(ascii: "9"):
-            chosen = TopLayout.choice(digit: Int(bytes[0] - UInt8(ascii: "0")), rows: rows, sinceMoved: Date().timeIntervalSince(model.moved))
+            chosen = TopLayout.choice(digit: Int(bytes[0] - UInt8(ascii: "0")), rows: Array(rows.prefix(visible)), sinceMoved: Date().timeIntervalSince(model.moved))
         default: break
         }
         guard let agent = chosen else { continue }

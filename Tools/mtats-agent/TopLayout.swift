@@ -177,6 +177,11 @@ public enum TopLayout {
 
     /// No line is wider than `width`, and with a height there are no more lines than that.
     public static func lines(_ screen: TopScreen, width: Int, height: Int?, now: Date) -> [String] {
+        frame(screen, width: width, height: height, now: now).lines
+    }
+
+    /// The same, with how many sessions are among them: a folded one has no number to press.
+    static func frame(_ screen: TopScreen, width: Int, height: Int?, now: Date) -> (lines: [String], rows: Int) {
         let aged = width >= 40, name = max(6, min(40, width - (aged ? 26 : 21)))
         func row(_ n: String, _ agent: String, _ state: Part, _ age: String) -> [Part] {
             [(pad(n, 2, right: true) + "  ", nil), (pad(agent, name) + " ", nil), (pad(state.text, 15), state.colour)]
@@ -208,6 +213,6 @@ public enum TopLayout {
         var all = top + body + stopped + foot
         // A very low screen loses the empty lines first, then the last ones.
         if let height, all.count > height { all.removeAll { $0.isEmpty } }
-        return all.prefix(height ?? all.count).map { paint($0, width, screen) }
+        return (all.prefix(height ?? all.count).map { paint($0, width, screen) }, shown.count)
     }
 }

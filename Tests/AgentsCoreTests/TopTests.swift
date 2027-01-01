@@ -62,6 +62,7 @@ final class TopTests: XCTestCase {
         // A phone with the keyboard up still shows ten.
         let low = TopLayout.lines(screen(rows(2, 8, 0)), width: 45, height: 24, now: now).map(bare)
         XCTAssertEqual(low.filter { $0.contains("! ") || $0.contains("* ") }.count, 10)
+        XCTAssertEqual(TopLayout.frame(screen(rows(1, 1, 20)), width: 45, height: 16, now: now).rows, 4)
         // The numbers run down the screen, and only nine have one.
         let many = TopLayout.lines(screen(rows(1, 11, 0)), width: 45, height: 40, now: now).map(bare)
         let numbers = many.filter { $0.contains("! ") || $0.contains("* ") }.map { String($0.prefix(4)).trimmingCharacters(in: .whitespaces) }
