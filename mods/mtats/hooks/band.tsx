@@ -5,7 +5,7 @@
 // list of installed plugins, the process list, its own manifest, ~/.config/mtats/agent.json if there is one, and
 // the files in the mtats agents folder. It runs four programs: /bin/ps to see what a session's commands are doing,
 // /bin/sh to write its two kinds of file there and to remove live counts a day old, /bin/rm to remove day files
-// older than 31 days, and /usr/bin/open on a click, with the link of a session. On a press it also writes the
+// older than 31 days, and /usr/bin/open (on Linux xdg-open) on a click, with the link of a session. On a press it also writes the
 // clipboard (Copy card) or puts /rename into an empty prompt box.
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
@@ -91,6 +91,8 @@ let drawn = ''
 // Each file as last read, by its path: one look at a folder says which of them changed.
 let cache = new Map<string, { sig: string; value: unknown }>()
 let house = ''
+// Where Linux keeps such files: '' on a Mac, undefined until looked up.
+let linuxData: string | undefined
 // What `ps` has said of the command lines in the sessions' commands.
 let known: Known = new Map()
 let kinds: { at: number; names: Record<string, string> } = { at: 0, names: {} }
@@ -356,7 +358,22 @@ const homely = (path: string) => (house && (path + '/').startsWith(house + '/') 
 
 const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
 
-const agentsFolder = () => `${house}/Library/Application Support/mtats/agents`
+const agentsFolder = () => `${linuxData || `${house}/Library/Application Support`}/mtats/agents`
+
+// A file tells Linux from a Mac, which has no /proc: no process is run for it.
+async function settle($: EngineInterface) {
+  house ||= (await $.env.get('HOME')) ?? ''
+  if (linuxData !== undefined) return
+  let found = ''
+  try {
+    if ((await $.fs.read('/proc/sys/kernel/ostype')).startsWith('Linux')) {
+      const set = await $.env.get('XDG_DATA_HOME')
+      // A relative path there counts as unset.
+      found = set?.startsWith('/') ? set : `${house}/.local/share`
+    }
+  } catch {} // no such file: a Mac
+  linuxData = found
+}
 
 // The files of a folder with a mark that changes when one does. One call, where reading each would be many.
 async function listing($: EngineInterface, folder: string): Promise<Map<string, string> | undefined> {
@@ -655,8 +672,8 @@ export const register: Register = on => {
           i: u.input_tokens, o: u.output_tokens, w: u.cache_creation_input_tokens, h: u.ephemeral_1h_input_tokens ?? 0,
           r: u.cache_read_input_tokens, a: await kindOf($, e.agentId), ok: committed.delete(e.agentId ?? '') ? 1 : undefined,
         })
-        const home = (await $.env.get('HOME')) ?? ''
-        await $.process.run(['/bin/sh', '-c', APPEND, 'sh', `${home}/Library/Application Support/mtats/agents`,
+        await settle($)
+        await $.process.run(['/bin/sh', '-c', APPEND, 'sh', agentsFolder(),
           `usage-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.jsonl`], { stdin: line + '\n' })
       } catch {} // a turn is never held up or lost over its count
     }
@@ -684,6 +701,7 @@ export const register: Register = on => {
     drawn = ''
     cache = new Map()
     house = ''
+    linuxData = undefined
     known = new Map()
     kinds = { at: 0, names: {} }
     lastBeat = 0
@@ -745,7 +763,7 @@ export const register: Register = on => {
     recount = countDay
 
     const tick = async () => {
-      house ||= (await $.env.get('HOME')) ?? ''
+      await settle($)
       const folder = agentsFolder()
       await countDay()
       await clean($, dayName(new Date(await $.clock.now())))
@@ -1098,7 +1116,7 @@ export const register: Register = on => {
     const tail = [need, counts].filter(Boolean).join(' · ')
     // The app brings the terminal tab of that session to the front.
     const jump = async (a: Session) => {
-      const { exitCode } = await $.process.run(['/usr/bin/open', a.link ?? 'mtats://agent/' + a.id])
+      const { exitCode } = await $.process.run([linuxData ? '/usr/bin/xdg-open' : '/usr/bin/open', a.link ?? 'mtats://agent/' + a.id])
       if (exitCode !== 0) await $.ui.toast('mtats is not running, so it cannot open that session.')
     }
     // Claude Code's own /rename names the session and writes the title of its tab, in every terminal that takes one.
