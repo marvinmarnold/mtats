@@ -19,9 +19,8 @@ public enum TokenScore {
     }
 
     /// Nil when nothing has ever written such a file; 0 on a day with no turn yet.
-    public static func read(folder: URL = WeeklyLimit.folder, cache: inout Cache, now: Date, calendar: Calendar = .current) -> Int? {
-        let d = calendar.dateComponents([.year, .month, .day], from: now)
-        let file = String(format: "usage-%04d-%02d-%02d.jsonl", d.year ?? 0, d.month ?? 0, d.day ?? 0)
+    public static func read(folder: URL = WeeklyLimit.folder, cache: inout Cache, now: Date, calendar: Calendar = days) -> Int? {
+        let file = "usage-\(day(now, calendar)).jsonl"
         if cache.file != file { (cache.file, cache.offset, cache.size, cache.changed, cache.points) = (file, 0, 0, .distantPast, 0) }
         let url = folder.appendingPathComponent(file)
         // Only an ordinary file: opening a pipe would never return.
@@ -48,6 +47,17 @@ public enum TokenScore {
             }
         }
         return Int(min(cache.points.rounded(), 1e15))
+    }
+
+    /// The mod names its files by the Gregorian calendar, whatever the Mac is set to.
+    public static var days: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+    static func day(_ date: Date, _ calendar: Calendar) -> String {
+        let d = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
     }
 
     /// What one turn is worth; a missing or bad value counts as 0.
