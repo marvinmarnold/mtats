@@ -31,7 +31,7 @@ The lines stand in place of the hint line under the prompt and cover the mode la
 
 Everything stays on your Mac. The mod makes no network request.
 
-- From Claude Code: the session's id, working folder and repository folder, the list of its helpers, the status line, the hint line, the permission mode, the kind of each piece of a reply as it arrives (not kept) and token counts. When you click the session's name to rename it, the prompt box, to see that it is empty.
+- From Claude Code: the session's id, working folder and repository folder, the list of its helpers and their types, whether a `git commit` in a shell command succeeded (the command and its output are looked at, not kept), the optional `MTATS_AGENT_TYPE` variable, the status line, the hint line, the permission mode, the kind of each piece of a reply as it arrives (not kept) and token counts. When you click the session's name to rename it, the prompt box, to see that it is empty.
 - From disk: Claude Code's files on each session in `~/.claude/sessions`, its list of installed plugins and the mod's own manifest (to say when a newer version of itself is on disk), the files in `~/Library/Application Support/mtats/agents`, and `~/.config/mtats/agent.json` if you made one. The `HOME` variable, to find these.
 - The running processes (`/bin/ps`). Of a command line it keeps the program's name and, for a few tools, the subcommand; never the rest, which can hold secrets.
 
@@ -41,7 +41,7 @@ It does not open the record of your conversations and saves no prompt or answer.
 
 All in `~/Library/Application Support/mtats/agents`, in files readable by your account alone:
 
-- `usage-<date>.jsonl`: one line for each turn of a Claude model (time, session id, the project folder's name, the model's name, token counts). A file dated more than 31 days back is removed the next time the mod, or the app, runs.
+- `usage-<date>.jsonl`: one line for each turn of a Claude model (time, session id, the project folder's name, the model's name, token counts, and where known the helper's type and that the turn made a commit). A file dated more than 31 days back is removed the next time the mod, or the app, runs.
 - `live/<session id>`: the token count of the running turn, when tokens last moved, and whether the session can be closed (the words of its line, without the reason, and since when). It is written again once a minute while the session runs. A file more than a day old is removed when a session next starts.
 
 To remove everything, delete that folder; the app keeps its own files there too.
