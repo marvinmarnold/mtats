@@ -1,7 +1,6 @@
 ---
 // SPDX-License-Identifier: MIT
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import '../styles/site.css';
 import { trace as drawn, walk } from '../scripts/stage.js';
 import Stage from '../components/Stage.astro';
@@ -23,20 +22,6 @@ const year = new Date().getUTCFullYear();
 const licenseURL = `${repo}/blob/main/LICENSE`;
 const title = 'mtats · Mac menu bar monitor for your system and your coding agents';
 
-// Screenshots are 2x PNGs; read the IHDR so width/height attributes always match the file.
-// Screenshots not yet captured (spec §3.7) are skipped, and the section is omitted when none exist.
-// Resolved against the project root (astro build/dev run from site/); import.meta.url points into the bundle.
-const publicFile = (path: string) => resolve(process.cwd(), `public${path}`);
-function png(path: string) {
-  const b = readFileSync(publicFile(path));
-  return { src: path, w: Math.round(b.readUInt32BE(16) / 2), h: Math.round(b.readUInt32BE(20) / 2) };
-}
-const shots = [
-  { src: '/screens/cpu.png', caption: 'CPU', alt: 'The mtats panel with the CPU section open: a five-minute history graph, total usage, one column for each of eight cores, thermal state, load average, uptime and the busiest app' },
-  { src: '/screens/memory.png', caption: 'Memory', alt: 'The mtats panel with the Memory section open: a history graph, used percentage, memory pressure, swap, app memory, cached files, wired, active, inactive, compressed and free bytes, and the apps using the most memory' },
-  { src: '/screens/network.png', caption: 'Network', alt: 'The mtats panel with the Network section open: download and upload rates and the rate of each of two interfaces' },
-];
-const screens = shots.filter((s) => existsSync(publicFile(s.src))).map((s) => ({ ...s, ...png(s.src) }));
 // The logo's line as a load trace; it ends in the M.
 const trace = drawn(walk().now().history);
 // The macOS of the Mac the wakeups were measured on, not the minimum (docs/budgets.md).
@@ -130,19 +115,7 @@ const description = 'A free, open-source menu-bar monitor for CPU, memory, GPU, 
             <tr><th scope="row">Switches</th><td>Every reading, the agents included, can be switched off in Settings.</td></tr>
           </tbody>
         </table>
-        {screens.length > 0 && (
-          <>
-            <p class="shots-note">The app's own views, drawn with live readings from a virtual Mac; address rows and some app names are left out.</p>
-            <div class="screens">
-              {screens.map((s) => (
-                <figure>
-                  <img src={s.src} width={s.w} height={s.h} alt={s.alt} loading="lazy" decoding="async" />
-                  <figcaption>{s.caption}</figcaption>
-                </figure>
-              ))}
-            </div>
-          </>
-        )}
+        <Clip name="4-quiet-monitor" label="A clip: a click on CPU opens the panel with a five-minute graph, the load of each core and the busiest apps. The load rises, the menu bar item turns to a graph in a warning colour, and then it falls again." caption="The app’s own panel with sample readings." />
       </section>
       <section id="checkup" aria-labelledby="checkup-h">
         <h2 id="checkup-h">Checkup: what your Mac is up to</h2>
