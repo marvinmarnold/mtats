@@ -43,7 +43,12 @@ public struct SettingsView: View {
             }.formStyle(.grouped).controlSize(.small).scrollBounceBehavior(.basedOnSize) // no margins of our own: less than its own shows a scroll bar
             if page == "general" {
                 // With no Dock icon and no app menu, this is a person's usual way to quit.
-                HStack { VersionLabel(); Spacer(); Button("Quit mtats") { NSApp.terminate(nil) } }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
+                let info = Bundle.main.infoDictionary
+                HStack {
+                    Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quit mtats") { NSApp.terminate(nil) }
+                }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
             }
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }
@@ -209,13 +214,5 @@ private struct UpdatesSection: View {
             Button("Check for Updates…") { controls.checkForUpdates() }
                 .disabled(!controls.canCheckForUpdates)
         }
-    }
-}
-
-private struct VersionLabel: View {
-    var body: some View {
-        let info = Bundle.main.infoDictionary
-        Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")
-            .foregroundStyle(.secondary)
     }
 }
