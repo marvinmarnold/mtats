@@ -14,7 +14,7 @@ public final class DiskWidget: MTatsWidget {
     private var previous: (counters: [UInt64: DiskBytes], at: Date)?
     private var rates: (read: Double, written: Double)?
 
-    /// Space is asked off the main thread (ADR-0012): a volume that hangs holds up only the next answer.
+    /// Space is asked off the main thread (ADR-0013): a volume that hangs holds up only the next answer.
     public convenience init() {
         let queue = DispatchQueue(label: "com.mtats.disk", qos: .utility)
         self.init(gather: { done in

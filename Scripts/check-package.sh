@@ -18,9 +18,9 @@ rejects() { # <expected words>: check-bundle.sh refuses the copy, and for that r
   local out; out=$(Scripts/check-bundle.sh "$T/mtats.app" --release 2>&1) && fail "should be rejected: $1"
   grep -qF -- "$1" <<<"$out" || fail "expected '$1', got: $out"
 }
-# The minimum macOS of each of our nine binaries, and no fewer than nine.
+# The minimum macOS of each of our ten binaries, and no fewer than ten.
 OURS=(MacOS/mtats Frameworks/libMTatsPluginKit.dylib)
-for w in Agents CPU RAM GPU Network Disk Battery; do OURS+=("Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"); done
+for w in Agents CPU RAM GPU Network Disk Battery Checkup; do OURS+=("Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"); done
 for f in "${OURS[@]}"; do
   ditto "$APP" "$T/mtats.app"
   vtool -set-build-version macos 14.0 14.0 -replace -output "$T/old" "$T/mtats.app/Contents/$f" 2>/dev/null
@@ -39,7 +39,7 @@ restamped() { # <sdk> <ld version> <expected words>
 restamped 27.0 "$(<Scripts/linker-version.txt)" "is stamped sdk 27.0"
 restamped "$SDK_STAMP" 1267.0 "was linked by ld 1267.0"
 ditto "$APP" "$T/mtats.app"; rm -r "$T/mtats.app/Contents/Resources/Plugins/GPUWidget.bundle"
-rejects "found 8"
+rejects "found 9"
 # A copy for the smoke test can never ship.
 rm -r "$T/mtats.app"; Scripts/smoke-copy.sh "$APP" "$T/mtats.app"
 rejects "CFBundleIdentifier must be com.mtats.app"

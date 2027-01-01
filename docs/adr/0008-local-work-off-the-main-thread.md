@@ -1,6 +1,6 @@
 # A widget may start local work off the main thread from any call
 
-Superseded by ADR-0012.
+Superseded by ADR-0013.
 
 The agents widget reads session state from a command (`claude agents --json`) and from the process table. The command takes about 0.1 s, far too long for the main thread, and the menu bar must show that a session needs the person while no panel is open, so it cannot wait for one to be opened.
 

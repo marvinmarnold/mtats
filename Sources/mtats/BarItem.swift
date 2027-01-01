@@ -11,8 +11,14 @@ enum BarLayout {
 
     /// Each item's `autosaveName` and its widgets. macOS keys an item's saved place and visibility on the name; its own "Item-N" follows the order of creation and strands items after a relaunch or a display change.
     static func groups(_ ids: [String], compact: Bool) -> [(name: String, ids: [String])] {
-        if compact { return ids.isEmpty ? [] : [("mtats.compact", ids)] }
-        return ids.map { ("mtats.widget.\($0)", [$0]) }
+        let ids = ids == ["checkup"] ? ids : ids.filter { $0 != "checkup" } // it has an item only when nothing else has one
+        return compact ? (ids.isEmpty ? [] : [("mtats.compact", ids)]) : ids.map { ("mtats.widget.\($0)", [$0]) }
+    }
+
+    /// What the panel shows for a press on `ids`: those alone, and Checkup, which has no item, below CPU or else below the first widget.
+    static func opened(_ ids: [String], shown: [String]) -> [String] {
+        let host = shown.contains("cpu") ? "cpu" : shown.first { $0 != "checkup" }
+        return shown.contains("checkup") && host.map(ids.contains) == true ? ids + ["checkup"] : ids
     }
 
     /// Whose label lies under `x`, given where each begins: a gap is halved, a margin belongs to its neighbour.
@@ -72,7 +78,7 @@ final class BarItem: NSView {
         guard latest != contents else { return }
         contents = latest
         labels = zip(widgets, latest).map { state, label in
-            WidgetLabel(icon: state.widget.icon, lines: label.lines, severity: label.severity, spoken: label.spoken, look: label.look, loads: label.loads)
+            WidgetLabel(icon: state.widget.icon, lines: label.lines, severity: label.severity, spoken: label.spoken, look: label.look, loads: label.loads, runsOut: label.runsOut)
         }
         widest = zip(widest, labels).map { max($0, $1.size.width.rounded(.up)) }
         fit()
@@ -83,12 +89,12 @@ final class BarItem: NSView {
         needsDisplay = true
     }
 
-    /// Where a widget's place begins: 2 of margin, then 3 between neighbours.
-    private func left(_ index: Int) -> CGFloat { widest.prefix(index).reduce(2) { $0 + $1 + 3 } }
+    /// Where a widget's place begins: no margin of our own, 3 between neighbours.
+    private func left(_ index: Int) -> CGFloat { widest.prefix(index).reduce(0) { $0 + $1 + 3 } }
 
     /// Written only when it differs, so that a label that keeps its width costs the window server nothing more.
     private func fit() {
-        let size = NSSize(width: left(widest.count) - 3 + 2, height: NSStatusBar.system.thickness)
+        let size = NSSize(width: max(0, left(widest.count) - 3), height: NSStatusBar.system.thickness)
         if frame.size != size { frame = NSRect(origin: .zero, size: size) }
         if item.length != size.width { item.length = size.width }
     }
