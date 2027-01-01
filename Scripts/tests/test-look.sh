@@ -131,11 +131,15 @@ json.dump({"panels": [{"frame": {"x": 1, "y": 2, "w": 286, "h": 203}, "content":
 }
 check() { $PY Scripts/ci/look.py check "$@" 2>&1 || true; }
 FOOT=("Settings…" "Check for Updates…" "Quit")
-panel_of "$T/panel.json" CPU Total Memory Used "${FOOT[@]}"
+panel_of "$T/panel.json" CPU Total Used "${FOOT[@]}"
 is "$(check open "$T/panel.json" CPU Memory)" ok
 # The second click of 0.1.3: the panel is still there.
 is "$(check closed "$T/panel.json" | cut -c1-11)" "MISS: open:"
-panel_of "$T/panel.json" CPU Total Memory "${FOOT[@]}" # one widget without its rows
+panel_of "$T/panel.json" CPU Total Checkup Awake "${FOOT[@]}" # Checkup stands below CPU
+is "$(check open "$T/panel.json" CPU Checkup Memory)" ok
+panel_of "$T/panel.json" CPU Total Memory Used "${FOOT[@]}" # more than the pressed widget
+is "$(check open "$T/panel.json" CPU Memory)" "MISS: not one widget alone: CPU, Memory"
+panel_of "$T/panel.json" Memory "${FOOT[@]}" # the widget without its rows
 is "$(check open "$T/panel.json" CPU Memory)" "MISS: no Memory with a row"
 echo '{"panels": []}' >"$T/panel.json"
 is "$(check closed "$T/panel.json")" ok
@@ -197,8 +201,8 @@ case $name in
       items)
         case $open in
           none) panels= ;;
-          settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Launch at login' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
-          *) rows=; for w in Agents CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
+          settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Refresh every' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
+          *) rows=; for w in mAgents; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
              panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$rows$(node 'Settings…' 40 60), $(node 'Check for Updates…' 50 60), $(node Quit 70 60)]}}" ;;
         esac
         if [ "$(cat "$NOW/compactMenuBar")" = true ]; then xs="10"; w=70; else xs="8 26 44 62 80"; w=16; fi
@@ -209,7 +213,7 @@ case $name in
         [ $# -lt 7 ] || open=none
         echo "click at x $2, y $3"; echo "before the press: $open"; echo "80: button released"
         if [ "$3" -gt 20 ]; then case "$2 $3" in "45 65") now=settings ;; "65 35") now=$open ;; *) now=none ;; esac
-        elif [ "$open" != panel ] || [ "$BUG" = yes ]; then now=panel; else now=none; fi
+        elif [ "$open" != panel ] || [ "$2" != "$(cat "$NOW/at")" ] || [ "$BUG" = yes ]; then now=panel; echo "$2" >"$NOW/at"; else now=none; fi
         case $now in panel) echo "120: 7 1.0" ;; *) echo "120: $now" ;; esac
         echo "$now" >"$NOW/open" ;;
       press) echo panel >"$NOW/open" ;;
@@ -223,7 +227,7 @@ for name in sleep caffeinate log lsappinfo spctl vtool xcodebuild; do ln -s /usr
 whole_look() { # <name> <exit status> [NAME=value ...]
   local rc=0
   mkdir "$T/$1"
-  echo none >"$T/$1/open"; echo true >"$T/$1/reduceMotion"; echo false >"$T/$1/compactMenuBar"
+  : >"$T/$1/at"; echo none >"$T/$1/open"; echo true >"$T/$1/reduceMotion"; echo false >"$T/$1/compactMenuBar"
   env PATH="$T/sys:$PATH" HOME="$T/home" CI=true RUNNER_ENVIRONMENT=github-hosted NOW="$T/$1" REFUSE= BUG= "${@:3}" \
     Scripts/ci/look.sh "$T/Long.app" "$T/$1/out" >"$T/$1/log" 2>&1 || rc=$?
   [[ $rc == "$2" ]] || { cat "$T/$1/log" >&2; echo "exit $rc" >&2; return 1; }
@@ -231,7 +235,7 @@ whole_look() { # <name> <exit status> [NAME=value ...]
 has() { grep -qF -- "$2" "$T/$1/out/results.md" || { echo "$1: missing: $2" >&2; grep -n MISS "$T/$1/out/results.md" >&2; return 1; }; }
 whole_look good 0
 has good 'Misses: 0'
-has good '| item 1 | Agents / 1 % (90 x 70 at 1, 26) | closed: nothing |'
+has good '| item 1 | mAgents / 1 % (90 x 70 at 1, 26) | closed: nothing |'
 has good 'Return not proven'
 has good 'First launch: Drawn: 5 of 5 items drawn; the app itself lists 5'
 has good 'Sockets from launch on: 60 in 60 looks'

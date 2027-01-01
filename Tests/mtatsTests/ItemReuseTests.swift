@@ -45,6 +45,24 @@ final class ItemReuseTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.double(forKey: keys[2]), 123)
     }
 
+    func test_switchingCheckupOffAndOn_keepsTheVerySameItems() {
+        _ = NSApplication.shared
+        for compact in [false, true] {
+            let defaults = temporaryDefaults()
+            let settings = SettingsStore(defaults: defaults)
+            settings.compactMenuBar = compact
+            let controller = StatusBarController(settings: settings, loader: PluginLoader(defaults: defaults))
+            controller.present(widgets: [StubWidget("same-a"), StubWidget("checkup")])
+            let before = controller.items
+            XCTAssertEqual(before.count, 1)
+            for isOn in [false, true] {
+                settings.setEnabled(isOn, widgetID: "checkup"); controller.applyEnabledState()
+                XCTAssertEqual(controller.items.count, 1)
+                XCTAssertTrue(controller.items.allSatisfy { before[$0.key] === $0.value }, "compact: \(compact)")
+            }
+        }
+    }
+
     // 0.2 hid the compact item while the items were separate, and macOS kept that under its name.
     func test_theStoredHiddenCompactItem_isForgottenBeforeItIsMade() {
         _ = NSApplication.shared

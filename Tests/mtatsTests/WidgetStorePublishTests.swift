@@ -106,4 +106,18 @@ final class WidgetStorePublishTests: XCTestCase {
         XCTAssertTrue(first.notified)
         XCTAssertFalse(others.notified)
     }
+
+    func test_aPanelOfOneWidget_callsAndFillsThatOneOnly() {
+        let fixture = StoreFixture(self)
+        let (mine, other) = (CountingWidget("mine"), CountingWidget("other"))
+        for widget in [mine, other] {
+            widget.next = Reading(lines: [Line("1%")], rows: [Row("r", "1")])
+            _ = fixture.store.add(widget)
+        }
+        fixture.store.panel(isOpen: true, only: ["mine"])
+        fixture.store.tick()
+        XCTAssertEqual(mine.calls.map(\.panelOpen), [false, true, true])
+        XCTAssertEqual(other.calls.map(\.panelOpen), [false, false])
+        XCTAssertEqual(fixture.store.states.map(\.rows), [[Row("r", "1")], []])
+    }
 }

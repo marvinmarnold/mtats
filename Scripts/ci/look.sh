@@ -100,7 +100,7 @@ expect() {
   why=$($PY "$HERE/look.py" check "$2" "$OUT/data/$1-ax.json" ${widgets[@]+"${widgets[@]}"} 2>&1) && return
   miss "$3: ${why#MISS: }"
 }
-WIDGETS=(Agents CPU GPU Memory Network)
+WIDGETS=(mAgents CPU Checkup GPU Memory Network)
 
 # items_are <name> <n> <what>: n items in the app's own list, each of them drawn.
 items_are() {
@@ -206,7 +206,7 @@ normal_clicks() { # name
   # shellcheck disable=SC2086
   press "$1-other-first" $one >/dev/null; expect "$1-other-first" open "first item"
   # shellcheck disable=SC2086
-  press "$1-other" ${two:-$one} >/dev/null; expect "$1-other" closed "a click on another item"
+  press "$1-other" ${two:-$one} >/dev/null; expect "$1-other" open "a click on another item moves the panel"
   # shellcheck disable=SC2086
   press "$1-away-first" $one >/dev/null; expect "$1-away-first" open "first item"
   desktop "$1-away"; expect "$1-away" closed "a click on the desktop"

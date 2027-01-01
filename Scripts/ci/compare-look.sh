@@ -79,7 +79,7 @@ find_click() {
   # shellcheck disable=SC2086  # two numbers
   click $at
 }
-# on <id> <widget>: its switch in Settings on, and the items after it.
+# on <id> <name>: the switch or the first segment of that name in Settings on, and the items after it.
 on() {
   local state
   ax; state=$($PY "$HERE/compare_look.py" checked "$T/ax.json" "$2")
@@ -93,9 +93,16 @@ on() {
   ready "$1" settings || true
   items_step "items-$1"
 }
-# pick <id> <entry> [<what the picker shows now>]
+# page <id> <name>: another page of Settings; its button comes first in the window, before a switch of the same name.
+page() {
+  find_click "$2" || { failed "$1" "nothing reads $2"; return; }
+  ax
+  [[ "$($PY "$HERE/compare_look.py" checked "$T/ax.json" "$2")" == 1 ]] || { failed "$1" "the page $2 did not open"; return; }
+  ready "$1" settings || true
+}
+# pick <id> <entry of the layout picker>
 pick() {
-  "$T/menubar" choose "$PID" "$2" ${3:+"$3"} 2>"$T/why" || { failed "$1" "picking $2: $(cat "$T/why")"; return; }
+  "$T/menubar" choose "$PID" "$2" 2>"$T/why" || { failed "$1" "picking $2: $(cat "$T/why")"; return; }
   sleep 3
   ready "$1" settings || true
   items_step "items-$1"
@@ -136,13 +143,16 @@ while IFS=$'\t' read -r -u 3 item _; do
   away
 done 3<"$T/first.tsv"
 
-# Settings, by the footer of a panel. It is one page: it has no tabs.
+# Settings, by the footer of a panel, and its pages.
 press_item "$(head -1 "$T/first.tsv" | cut -f1)"; sleep 1; ax
 find_click "Settings…" || say "no Settings… in a panel"
 if ready settings settings; then
+  page settings-agents mAgents
+  page settings-general General
+  page settings-back "Menu Bar"
   on disk-on Disk
   on battery-on Battery
-  pick graph-on Graph Text
+  on graph-on Graph
   pick compact-on "One item for all"
   press_item "$(head -1 "$T/items.tsv" | cut -f1)"
   ready panel-compact panel || true

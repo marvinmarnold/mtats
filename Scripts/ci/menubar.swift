@@ -8,8 +8,7 @@
 //                             there first and the measured one 0.3 s after its release: a press while a panel fades.
 //   menubar key <code>        one key down and up (53 is Escape)
 //   menubar press <pid> <n>   the accessibility press on the app's n-th status item (from 0), as VoiceOver does it
-//   menubar choose <pid> <title> [<now>]   picks an entry of a pop-up button in the app's open windows: the first that
-//                             shows <now>, without it the layout picker
+//   menubar choose <pid> <title>   picks an entry of the pop-up button in the app's open windows (the layout picker)
 //   menubar widen             puts the first display in its mode nearest 1920 points wide, for this login: a runner's
 //                             1024 has no room for every item, and macOS leaves out what does not fit
 //   menubar quit <pid>        asks the app to quit, as the Dock would
@@ -133,16 +132,16 @@ func all(_ element: AXUIElement, role: String, depth: Int = 0) -> [AXUIElement] 
     return (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).flatMap { all($0, role: role, depth: depth + 1) }
 }
 
-func choose(_ pid: pid_t, _ title: String, showing: String? = nil) {
+func choose(_ pid: pid_t, _ title: String) {
     guard AXIsProcessTrusted() else { fail("accessibility is not granted to this process") }
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 5)
     let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
     // Settings has a pop-up button for each look too: the layout's is the one that shows a layout.
-    let layouts = showing.map { [$0] } ?? ["Automatic", "One item for each", "One item for all"]
+    let layouts = ["Automatic", "One item for each", "One item for all"]
     let buttons = windows.flatMap { all($0, role: kAXPopUpButtonRole) }
     guard let button = buttons.first(where: { layouts.contains(attribute($0, kAXValueAttribute) as? String ?? "") }) else {
-        fail("no \(layouts.joined(separator: " or ")) among \(buttons.count) pop-up buttons in \(windows.count) windows")
+        fail("no layout among \(buttons.count) pop-up buttons in \(windows.count) windows")
     }
     guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { fail("the pop-up button did not open") }
     for _ in 0..<40 {
@@ -240,7 +239,7 @@ func quit(_ pid: pid_t) {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-if args.first == "choose", [3, 4].contains(args.count), let pid = pid_t(args[1]) { choose(pid, args[2], showing: args.count == 4 ? args[3] : nil); exit(0) }
+if args.first == "choose", args.count == 3, let pid = pid_t(args[1]) { choose(pid, args[2]); exit(0) }
 switch (args.first, args.dropFirst().compactMap(Double.init)) {
 case ("system", _): system()
 case ("widen", _): widen()
@@ -251,5 +250,5 @@ case ("click", let n) where [3, 4, 6].contains(n.count):
 case ("key", let n) where n.count == 1: key(Int(n[0]))
 case ("press", let n) where n.count == 2: press(pid_t(n[0]), Int(n[1]))
 case ("quit", let n) where n.count == 1: quit(pid_t(n[0]))
-default: fail("usage: menubar system | widen | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> [now] | quit <pid>")
+default: fail("usage: menubar system | widen | windows | items <pid> | click <x> <y> <pid> [ms [x0 y0]] | key <code> | press <pid> <n> | choose <pid> <title> | quit <pid>")
 }

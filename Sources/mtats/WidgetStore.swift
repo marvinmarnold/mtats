@@ -8,6 +8,7 @@ struct LabelContent: Equatable {
     var lines: [Line] = []; var severity = Severity.normal
     /// For VoiceOver alone: a bar with an on-track figure, in words.
     var spoken = ""
+    var runsOut = false // the week's percent
     var look = BarLook.text
     /// What a bar or a graph draws, oldest first, in steps coarse enough that a resting load is not drawn again.
     var loads: [Double] = []
@@ -35,7 +36,8 @@ final class WidgetStore {
     private(set) var tickCount = 0
     private(set) var timer: Timer?
     private var displayAsleep = false
-    private var panelIsOpen = false
+    /// The widgets an open panel shows; none while it is closed.
+    private var inPanel: Set<String> = []
     private let settings: SettingsStore
     private let printsTicks: Bool
     private let lowPower: () -> Bool
@@ -76,10 +78,10 @@ final class WidgetStore {
     }
 
     /// An opened panel shows the rows held, then what one call to each widget brings; a closed one is written no more.
-    func panel(isOpen: Bool) {
-        panelIsOpen = isOpen
-        for state in states { state.graph = isOpen && state.isOn ? state.history.samples : [] }
-        for state in states where isOpen && state.isOn {
+    func panel(isOpen: Bool, only: Set<String>? = nil) {
+        inPanel = isOpen ? only ?? Set(states.map(\.widget.id)) : []
+        for state in states { state.graph = state.isOn && inPanel.contains(state.widget.id) ? state.history.samples : [] }
+        for state in states where state.isOn && inPanel.contains(state.widget.id) {
             if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
             call(state, .panelOpened)
         }
@@ -98,23 +100,27 @@ final class WidgetStore {
 
     private func call(_ state: WidgetState, _ reason: SampleContext.Reason) {
         state.waited = 0
+        let isShown = inPanel.contains(state.widget.id)
         let context = SampleContext(reason: reason, now: now(), lowPower: lowPower(),
-                                    lookupAllowed: settings.publicIPLookupEnabled, panelOpen: panelIsOpen)
+                                    lookupAllowed: settings.publicIPLookupEnabled, panelOpen: isShown)
         guard let reading = state.widget.sample(context) else { return }
         state.held = (reading, context.now)
         if reason == .tick, let load = reading.load {
             state.history.append(load, at: context.now)
-            if panelIsOpen { state.graph = state.history.samples }
+            if isShown { state.graph = state.history.samples }
         }
         relabel(state)
-        if panelIsOpen, reading.rows != state.rows { state.rows = reading.rows }
+        if isShown, reading.rows != state.rows { state.rows = reading.rows }
     }
 
     /// A widget without a load stays text, whatever is chosen.
     private func relabel(_ state: WidgetState) {
         guard let reading = state.held?.reading else { return }
         var label = LabelContent(lines: reading.lines, severity: reading.severity)
-        if let row = reading.rows.first(where: { $0.fraction != nil && PanelLayout.mark($0.value) != nil }) { label.spoken = row.label + " " + row.value }
+        if let row = reading.rows.first(where: { $0.fraction != nil && PanelLayout.mark($0.value) != nil }) {
+            label.spoken = row.label + " " + row.value.replacingOccurrences(of: ", runs short", with: ", may run out before it resets")
+            label.runsOut = row.value.contains(", runs short")
+        }
         let look = settings.look(widgetID: state.widget.id)
         if look != .text, reading.load != nil {
             label.look = look

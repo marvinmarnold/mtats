@@ -102,9 +102,4 @@ enum PanelLayout {
         sections.filter { !folded.contains($0.id) }.flatMap(\.rows).filter { showsStopped || !isStopped($0) }
             .compactMap(\.link).filter { $0.hasPrefix("mtats:") }
     }
-
-    /// Where the panel opens: at the one widget pressed (its own item or label), which is then unfolded, and at the first section for a press on several, which unfolds nothing.
-    static func opening(item: [String], all: [String]) -> (at: String?, unfold: String?) {
-        item.count == 1 && all.count > 1 ? (item[0], item[0]) : (all.first, all.count == 1 ? all.first : nil)
-    }
 }
