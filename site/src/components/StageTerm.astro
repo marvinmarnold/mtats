@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: MIT
+// The tabs the sample sessions sit in: a plain box that stands for no program.
+import { output, tabs } from '../data/scenes.js';
+const m = output.moth;
+---
+<div class="term">
+  <div class="tabs" role="radiogroup" aria-label="Tabs of the model">
+    {tabs.map((name) => (
+      <>
+        <input class="visually-hidden" type="radio" name="tab" id={`tab-${name}`} value={name} checked={name === 'tide'} aria-label={`Show the tab of ${name}`} />
+        <label class="tab" for={`tab-${name}`} data-s={name}>{name}{name === 'moth' && <span class="w dot" aria-hidden="true"></span>}</label>
+      </>
+    ))}
+  </div>
+  {tabs.map((name) => (
+    <div class="pane" data-s={name}>
+      {name === 'moth' ? (
+        <>
+          <p>{m.asked.join('\n')}</p>
+          <p class="c before">{m.before.join('\n')}</p>
+          <div class="w">
+            <p class="ask">{m.waiting.join(' ')}</p>
+            <input class="visually-hidden answer-box" type="checkbox" id="answer" />
+            <label class="answer" for="answer">Answer</label>
+          </div>
+          <p class="after">{m.after.join('\n')}</p>
+        </>
+      ) : (
+        <p>{output[name].join('\n')}</p>
+      )}
+    </div>
+  ))}
+</div>
