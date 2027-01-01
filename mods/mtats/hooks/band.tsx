@@ -732,6 +732,8 @@ export const register: Register = on => {
     const width = (e.viewport?.columns ?? 80) - 4
     const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
     const covered = (LABELS[mode] ?? '').length
+    // A narrow terminal, a phone over SSH among them: shorter words, and the columns one can do without go.
+    const isNarrow = width < 60
 
     const others = (s.sessions ?? []).filter(a => a.id !== s.id)
     const live = others.filter(a => groupOf(a) < 3)
@@ -780,7 +782,7 @@ export const register: Register = on => {
     const liveText = (id: string, isOn: boolean) => {
       if (!isOn) return ''
       const n = l.shown[id] ?? 0
-      return n > 0 ? `\u25cf ${tokensText(n)} tok` : '\u25cf'
+      return n > 0 && !isNarrow ? `\u25cf ${tokensText(n)} tok` : '\u25cf'
     }
     const helperMoves = (a: Helper) => !a.held && isMoving(l.helpers[a.id], l.now)
     const helperWord = (a: Helper) => {
@@ -805,14 +807,14 @@ export const register: Register = on => {
     const liveCells = [...shown.map(a => liveText(a.id, helperMoves(a))), ...listed.map(a => liveText(a.id, moves(a)))]
     const liveWidth = Math.max(0, ...liveCells.map(x => x.length))
     // Both lists share the first columns, wide enough together to clear what Claude Code draws at the left.
-    const stateWidth = Math.min(26, Math.max(9, ...listed.map(a => stateOf(a).length), ...shown.map(a => helperWord(a).length)))
+    const stateWidth = Math.min(isNarrow ? 16 : 26, Math.max(9, ...listed.map(a => stateOf(a).length), ...shown.map(a => helperWord(a).length)))
     const verdicts = listed.map(verdictOf)
-    const verdictWidth = Math.max(0, ...verdicts.map(v => v?.text.length ?? 0))
+    const verdictWidth = isNarrow ? 0 : Math.max(0, ...verdicts.map(v => v?.text.length ?? 0))
     const lead = (state: string[], tokens: string[], verdict: string[], time: string[], model: string[]): Column[] => [
       { cells: state.map(x => cut(x, stateWidth).padEnd(stateWidth)) },
       ...(liveWidth ? [{ cells: tokens.map(x => x.padEnd(liveWidth)) }] : []),
       ...(verdictWidth ? [{ cells: verdict.map(x => x.padEnd(verdictWidth)) }] : []),
-      { cells: time.map(x => x.padStart(3)) }, { cells: model.map(x => cut(x, 10).padEnd(10)) }]
+      { cells: time.map(x => x.padStart(3)) }, { cells: model.map(x => (width < 80 ? '' : cut(x, 10).padEnd(10))) }]
     const at = liveWidth ? 1 : 0
     const atVerdict = verdictWidth ? 1 : 0
     const helperRows = table([
@@ -847,10 +849,10 @@ export const register: Register = on => {
     const close = canClose(now, atWork, Math.max(0, tasks - atWork), s.note, s.helpers.length - atWork)
     const sign = `● ${close.text}`
     // First, as it says what this terminal is for; cut in the middle, so that a worktree keeps its name.
-    const place = 'This session · ' + (s.cwd ? cut(s.cwd, Math.max(12, Math.min(40, width - 60))) + ' · ' : '')
+    const place = (isNarrow ? '' : 'This session · ') + (s.cwd ? cut(s.cwd, Math.max(12, Math.min(40, width - 60))) + ' · ' : '')
     const rest = (close.why && `: ${close.why}`) + (own?.name ? ` · ${cut(own.name, 40)}` : '')
     const first = waiting[0]
-    const summary = 'Other sessions'
+    const summary = isNarrow ? 'Others' : 'Other sessions'
     const working = active.filter(moves).length
     const still = active.length - waiting.length - working
     const safe = live.filter(a => verdictOf(a)?.text === 'Safe to close').length
@@ -905,7 +907,8 @@ export const register: Register = on => {
     const busy = listed.filter(a => open_.includes(a)).length
 
     return (
-      <Box flexDirection="column" marginLeft={-covered}>
+      // With a width of its own: lines that ask for more make Claude Code squeeze its label, and ours slide off the edge.
+      <Box flexDirection="column" marginLeft={-covered} width={width} flexShrink={0}>
         {/* The band starts left of the place the engine gave it, and clicks are taken only over that place unless
             the tree holds an absolute Box. This empty one makes every column react. */}
         <Box position="absolute" top={0} left={0} width={1} height={1} />
