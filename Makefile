@@ -35,4 +35,5 @@ smoke:
 
 # Builds nothing and starts no app: this alone is the gate for a change that touches only documents.
 shell:
+	Scripts/check-shell.sh
 	Scripts/tests/run.sh
