@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import AgentsCore
 import AppKit
 import CPUCore
 import GPUCore
@@ -15,7 +16,7 @@ import XCTest
 final class SitePicturesTests: XCTestCase {
     /// The apps that may be named in a public picture: macOS, mtats and widely used tools. Every other row of a
     /// busy-apps list is left out, as it can tell what the person works on.
-    private static let nameable: Set<String> = ["mtats", "Finder", "Spotlight", "Dock", "SystemUIServer", "Control Center",
+    static let nameable: Set<String> = ["mtats", "Finder", "Spotlight", "Dock", "SystemUIServer", "Control Center",
                                                 "WindowManager", "Notification Center", "Terminal", "Safari", "Web pages (WebKit)",
                                                 "mds_stores", "mdworker_shared", "launchd", "cfprefsd", "distnoted",
                                                 "Google Chrome", "Xcode", "Visual Studio Code"]
@@ -49,7 +50,10 @@ final class SitePicturesTests: XCTestCase {
     }
 
     /// Draws as the popover and the Settings window do in use: with the controls of a key window.
-    private final class KeyWindow: NSWindow {
+    final class KeyWindow: NSWindow {
+        /// The pixels for each point that layers are drawn at, when not the display's own.
+        var factor: CGFloat?
+        override var backingScaleFactor: CGFloat { factor ?? super.backingScaleFactor }
         override var isKeyWindow: Bool { true }
         override var isMainWindow: Bool { true }
         override var canBecomeKey: Bool { true }
@@ -110,7 +114,7 @@ final class SitePicturesTests: XCTestCase {
         }
 
         // Every widget the app comes with. No update controls: the test has no version of its own to show.
-        let widgets: [MTatsWidget] = [Named("agents", "Agents"), Named("battery", "Battery"), states[0].widget, Named("disk", "Disk"),
+        let widgets: [MTatsWidget] = [Named("agents", AgentsWidget().displayName), Named("battery", "Battery"), states[0].widget, Named("disk", "Disk"),
                                       GPUWidget(), states[1].widget, states[2].widget]
         try write(SettingsView(settings: settings, loader: PluginLoader(defaults: temporaryDefaults()), widgets: widgets, updateControls: nil,
                                onToggle: {}, hasLoad: { store.hasLoad($0) }), to: folder.appendingPathComponent("settings.png"))

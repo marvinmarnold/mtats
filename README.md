@@ -1,6 +1,6 @@
 # mtats
 
-A small system monitor for your Mac's menu bar.
+See which agent needs you. A small system monitor for your Mac's menu bar.
 
 It shows CPU, memory, GPU and network use, with history graphs and the busiest apps, and the coding agents running on your Mac. Click an item to see the details, or an agent to bring its terminal tab to the front. Disk and battery readings can be switched on in Settings.
 
@@ -40,7 +40,7 @@ Quit a copy of mtats that is already running before you start another: "Quit mta
 
 ## In development
 
-A reading for a coding agent's plan limits is in development and is in no release yet; the draft file format is at <https://mtats.app/agents>.
+A reading for a coding agent's plan limits is in development and is in no release yet; the draft file format is at <https://mtats.app/agents-format>.
 
 ## License
 

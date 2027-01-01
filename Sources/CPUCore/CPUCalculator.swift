@@ -18,8 +18,7 @@ enum CPUCalculator {
         return CPUSnapshot(perCoreUsage: perCore, totalUsage: total)
     }
 
-    /// A counter that went down was reset (CPU offline and on again, overflow): that tick adds zero,
-    /// never a negative figure.
+    /// A counter that went down was reset (CPU offline and on again, overflow): that tick adds zero, never a negative figure.
     private static func delta(_ current: UInt32, _ previous: UInt32) -> UInt32 {
         current >= previous ? current - previous : 0
     }

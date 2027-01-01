@@ -1,0 +1,26 @@
+---
+// SPDX-License-Identifier: MIT
+// One model. It is whole without scripts, in the frame that says most: the agents model with moth waiting.
+import StageBar from './StageBar.astro';
+import StagePanel from './StagePanel.astro';
+import StageTerm from './StageTerm.astro';
+const { scene, caption } = Astro.props;
+---
+<figure class={`stage stage-${scene}`} data-scene={scene} data-state={scene === 'agents' ? 'waiting' : 'calm'}>
+  <StageBar scene={scene} />
+  <div class="desk">
+    <StagePanel scene={scene} />
+    {scene === 'agents' ? <StageTerm /> : (
+      <fieldset class="looks">
+        <legend>CPU in the menu bar</legend>
+        {['text', 'bar', 'graph'].map((look) => (
+          <label><input type="radio" name="look" value={look} checked={look === 'text'} />{look}</label>
+        ))}
+      </fieldset>
+    )}
+  </div>
+  <figcaption><span>{caption}</span><button type="button" class="play" hidden><span class="pause-word">Pause</span> <span class="play-word">Play</span></button></figcaption>
+</figure>
+<script>
+  import '../scripts/stage.js';
+</script>

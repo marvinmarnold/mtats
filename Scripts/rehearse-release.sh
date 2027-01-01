@@ -25,7 +25,7 @@ plan() { cat <<'PLAN'
 build-sign-notarize|uses: actions/checkout|ci.yml does it itself, with the same depth
 build-sign-notarize|run: sudo xcode-select -s "$MTATS_XCODE_PATH"|ci.yml does it itself, with the same value
 build-sign-notarize|Validate tag, derive version|as is; the tag, the notes and main are local to the checkout
-build-sign-notarize|Gate|as is for the candidate; for the stable version make gate-light, which leaves out the unit tests
+build-sign-notarize|Gate|as is for the candidate; for the stable version make gate-light, which leaves out the unit tests and the shell tests that no version changes
 build-sign-notarize|Update guard|as is, against the live feed
 build-sign-notarize|Import Developer ID|not rehearsable: needs the signing certificate
 build-sign-notarize|Sign|stand-in: ad hoc identity
