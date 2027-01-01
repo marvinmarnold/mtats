@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Usage: compare-helper.sh <folder with mtats-agent and its library> <work folder> <out-dir>
+# Usage: compare-helper.sh <folder with mtats-agent> <work folder> <out-dir>
 # Runs one build of mtats-agent against invented fixtures and leaves what each step printed, its exit code and every
 # file of its HOME in <out-dir>/steps; compare_helper.py compares two such folders. Give both sides the same
 # <work folder>, which is deleted first: the helper prints paths.
@@ -15,7 +15,7 @@ rm -rf "$2"; mkdir -p "$2" "$3/steps"
 W=$(cd "$2" && pwd -P); OUT=$(cd "$3" && pwd -P)
 H=$W/home; BIN=$W/bin
 mkdir -p "$H/tmp" "$BIN" "$W/fake"
-cp "$BUILT/mtats-agent" "$BUILT/libMTatsPluginKit.dylib" "$BIN/"
+cp "$BUILT/mtats-agent" "$BIN/"
 STATE="$H/Library/Application Support/mtats/agents"
 NOW=$(date +%s)
 PY=/usr/bin/python3
