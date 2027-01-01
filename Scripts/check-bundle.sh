@@ -56,7 +56,7 @@ while IFS= read -r -d '' f; do
       $1 == "minos" || (old && $1 == "version") { print $2 }')
     [[ -n "$minos" ]] || fail "$f has no minimum macOS ($arch)"
     awk -v a="$minos" -v b="$MIN_MACOS" 'BEGIN { split(a, x, "."); split(b, y, ".")
-      exit !(x[1] + 0 < y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 <= y[2] + 0)) }' \
+      for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0) }' \
       || fail "$f needs macOS $minos ($arch), later than $MIN_MACOS"
   done
 done < <(find "$APP" -type f -print0)
