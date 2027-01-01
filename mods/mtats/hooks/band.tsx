@@ -271,10 +271,10 @@ async function isUntouched($: EngineInterface): Promise<boolean> {
 }
 // Of another session: its state has not changed since it started, and Claude Code has written no transcript.
 const START_S = 5
-async function readNew($: EngineInterface) {
+async function readNew($: EngineInterface, id: string) {
   const found = new Set<string>()
   for (const a of listed_) {
-    if (a.tool !== 'claude' || !a.live || !a.cwd || !a.started || !a.replied || a.replied - a.started > START_S) continue
+    if (a.id === id || /[^\w-]/.test(a.id) || a.tool !== 'claude' || !a.live || !a.cwd || !a.started || !a.replied || a.replied - a.started > START_S) continue
     if (await mark($, `${house}/.claude/projects/${a.cwd.replace(/[^a-zA-Z0-9]/g, '-')}/${a.id}.jsonl`) === '') found.add(a.id)
   }
   news = found
@@ -359,7 +359,7 @@ async function readOthers($: EngineInterface) {
 
 // Claude Code's own file on each session changes at a turn's start and end: the slow tick is often enough.
 async function readStates($: EngineInterface) {
-  // With the list closed only the header's counts need them: a session can go only where a note says so.
+  // With the list closed only the header's counts need them: a session can go only where a note says so or it is new.
   // Held from here on: the list may open while the files are read.
   const isFull = isListOpen
   const notes: any = isFull ? undefined : (noteFile as any)?.sessions ?? {}
@@ -370,7 +370,7 @@ async function readStates($: EngineInterface) {
   const id = await $.session.id()
   for (const a of listed_) {
     if (a.id === id || !a.live || a.tool !== 'claude' || !a.pid) continue
-    if (notes && !/^(done|open)$/.test(notes[a.id]?.state)) continue
+    if (notes && !news.has(a.id) && !/^(done|open)$/.test(notes[a.id]?.state)) continue
     // Without it the list's group says whether its turn has ended.
     const own: any = await load($, `${folder}/${a.pid}.json`, files?.get(`${a.pid}.json`), JSON.parse)
     if (own?.sessionId === a.id) said[a.id] = { status: String(own.status), since: Number(own.statusUpdatedAt) / 1000 || 0 }
@@ -466,8 +466,8 @@ export const register: Register = on => {
   on('session.state', async ($, e, next) => {
     if (e.status === 'idle') {
       ended = await $.clock.now()
-      // A slash command alone leaves it new.
-      if (fresh.is) fresh.is = await isUntouched($)
+      // A slash command alone leaves it new, and /clear makes it new again.
+      fresh = { id: await $.session.id(), is: await isUntouched($) }
     }
     await update($, doing, () => e.status)
     // What was known belongs to the reply before; the next tick reads the note again.
@@ -624,8 +624,8 @@ export const register: Register = on => {
       drawn = printed
       noteFile = notes
       listed_ = sessions ?? []
+      await readNew($, id)
       await readStates($)
-      await readNew($)
       const isHot = value.top.split(' | ').some(p => weekOf(p, leftOf(resetsAt, now))?.pace === 'far')
       if (isHot) hot ??= $.clock.every(GLOW_MS, () => update($, glowing, v => !v))
       else {

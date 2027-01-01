@@ -219,6 +219,9 @@ test('a new session is safe to close until something is asked in it', async ($, 
   await $.session.state({ status: 'idle' })
   await clock.advance(5000)
   expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
+  transcript = [{ role: 'user', text: '<command-name>/clear</command-name>' }]
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Safe to close')
 })
 
 test('another session is new only without a transcript and with no change since it started', async ($, on) => {
@@ -231,6 +234,8 @@ test('another session is new only without a transcript and with no change since 
   written = ['r']
   await start($)
   const ui = await $.ui.mount(hint(160))
+  // Counted with the list closed too.
+  expect(textOf(await ui.drawn())).toContain('1 safe to close')
   await ui.press({ key: 'others' })
   await ui.press({ key: 'quiet' })
   await clock.advance(6000)
