@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import AgentsCore
 import AppKit
 import CPUCore
 import GPUCore
@@ -50,9 +51,9 @@ final class SitePicturesTests: XCTestCase {
 
     /// Draws as the popover and the Settings window do in use: with the controls of a key window.
     final class KeyWindow: NSWindow {
-        /// The pixels for each point that layers are drawn at, whatever display the Mac has.
-        var factor: CGFloat = 2
-        override var backingScaleFactor: CGFloat { factor }
+        /// The pixels for each point that layers are drawn at, when not the display's own.
+        var factor: CGFloat?
+        override var backingScaleFactor: CGFloat { factor ?? super.backingScaleFactor }
         override var isKeyWindow: Bool { true }
         override var isMainWindow: Bool { true }
         override var canBecomeKey: Bool { true }
@@ -113,7 +114,7 @@ final class SitePicturesTests: XCTestCase {
         }
 
         // Every widget the app comes with. No update controls: the test has no version of its own to show.
-        let widgets: [MTatsWidget] = [Named("agents", "mAgents"), Named("battery", "Battery"), states[0].widget, Named("disk", "Disk"),
+        let widgets: [MTatsWidget] = [Named("agents", AgentsWidget().displayName), Named("battery", "Battery"), states[0].widget, Named("disk", "Disk"),
                                       GPUWidget(), states[1].widget, states[2].widget]
         try write(SettingsView(settings: settings, loader: PluginLoader(defaults: temporaryDefaults()), widgets: widgets, updateControls: nil,
                                onToggle: {}, hasLoad: { store.hasLoad($0) }), to: folder.appendingPathComponent("settings.png"))

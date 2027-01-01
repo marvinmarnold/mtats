@@ -7,7 +7,9 @@ import SwiftUI
 import XCTest
 @testable import AgentsCore
 @testable import CPUCore
+@testable import GPUCore
 @testable import NetworkCore
+@testable import RAMCore
 @testable import mtats
 
 /// One storyboard of `Scripts/film/`: what stands on screen at which time. Every step keeps what the ones before it
@@ -23,6 +25,8 @@ private struct Board: Decodable {
     var items: [String]?
     /// Panel rows left out, by their label or, for a note, the start of their words.
     var omit: [String]?
+    /// The panel's sections by widget id, in the app's order, all folded but the open one. Without it, one for each item.
+    var sections: [String]?
     /// CPU loads before the clip starts, in percent, one a second; the points between are filled in.
     var history: [Double]?
     var end: End?
@@ -118,6 +122,7 @@ final class FilmTests: XCTestCase {
     }
 
     func test_drawTheFilm() throws {
+        let all = try boards()
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["MTATS_FILM"], !path.isEmpty else { return }
         folder = URL(fileURLWithPath: path)
@@ -126,7 +131,6 @@ final class FilmTests: XCTestCase {
         app.setActivationPolicy(.accessory)
         app.appearance = Self.dark
 
-        let all = try boards()
         let named = environment["MTATS_FILM_BOARDS"].map { $0.split(separator: ",").map(String.init) } ?? []
         for name in named { XCTAssert(all.contains { $0.name == name }, "no storyboard \(name)") }
         for (name, board) in all where named.isEmpty ? board.later != true : named.contains(name) {
@@ -201,14 +205,17 @@ final class FilmTests: XCTestCase {
 
     private func cpuRows(_ step: Board.Step) -> [Row] {
         let cpu = step.cpu ?? 0
-        // Eight cores around the total.
+        // Eight cores around the total, a third of each load the system's.
         let ticks = [-6.0, -3, 2, -4, 12, 7, -2, -6].map { offset -> host_cpu_load_info in
             let busy = UInt32(min(max(cpu + offset * min(cpu / 20, 1), 0), 100) * 10)
-            return host_cpu_load_info(cpu_ticks: (busy, 0, 1000 - busy, 0))
+            return host_cpu_load_info(cpu_ticks: (busy - busy / 3, busy / 3, 1000 - busy, 0))
         }
         let idle = Array(repeating: host_cpu_load_info(cpu_ticks: (0, 0, 0, 0)), count: ticks.count)
         var rows = CPUWidget.reading(previous: idle, current: ticks).rows
-        rows.insert(contentsOf: CPUDetails.appRows((step.apps ?? []).map { AppUse($0.name, cpu: $0.cpu) }), at: 1)
+        // The rows of an open panel, as `CPUWidget` puts them together.
+        let details = CPUDetails(thermal: .nominal, load: [2.14, 1.87, 1.62], uptime: 3 * 86400 + 4 * 3600, groups: [("Efficiency", 4), ("Performance", 4)])
+        let apps = (step.apps ?? []).map { AppUse($0.name, cpu: $0.cpu) }
+        rows.insert(contentsOf: details.rows(previous: idle, current: ticks) + CPUDetails.appRows(apps), at: 1)
         return rows
     }
 
@@ -245,18 +252,27 @@ final class FilmTests: XCTestCase {
 
     private func panel(_ board: Board, _ step: Board.Step, loads: [Double], scale: CGFloat) throws -> (image: CGImage, size: CGSize)? {
         guard let open = step.panel, !open.isEmpty else { return nil }
+        let ids = board.sections ?? (board.items ?? []).reversed()
+        XCTAssert(ids.contains(open), "the panel has no section \(open)")
         let selection = PanelSelection()
         selection.link = step.chosen.flatMap { AgentLink.url(id($0)) }
-        let cpu = open == "cpu"
-        let reading = cpu ? nil : agents(step)
-        let rows = kept(reading?.rows ?? cpuRows(step), board)
-        let now = Date()
-        let graph = cpu ? loads.suffix(History.capacity).enumerated().map { i, load in
+        selection.folded = Set(ids).subtracting([open])
+        let agents = agents(step), now = Date()
+        let graph = loads.suffix(History.capacity).enumerated().map { i, load in
             Sample(time: now.addingTimeInterval(Double(i - min(loads.count, History.capacity))), value: load)
-        } : []
+        }
+        func section(_ id: String) -> PanelSection {
+            let (title, icon, rows, severity): (String, String?, [Row], Severity) = switch id {
+            case "agents": (AgentsWidget().displayName, AgentsWidget().icon, kept(agents.rows, board), agents.severity)
+            case "cpu": (CPUWidget().displayName, CPUWidget().icon, kept(cpuRows(step), board), Severity(fraction: (step.cpu ?? 0) / 100))
+            case "network": (NetworkWidget().displayName, NetworkWidget().icon, [], .normal)
+            case "gpu": (GPUWidget().displayName, GPUWidget().icon, [], .normal)
+            default: (RAMWidget().displayName, RAMWidget().icon, [], Severity(fraction: (step.ram ?? 0) / 100))
+            }
+            return PanelSection(title: title, icon: icon, rows: rows, graph: id == "cpu" ? graph : [], id: id, severity: severity)
+        }
         let drawn = try bitmap(PanelFrame(updates: updates, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: 1000, selection: selection) {
-            PanelSection(title: cpu ? "CPU" : AgentsWidget().displayName, icon: cpu ? "cpu" : AgentsWidget().icon, rows: rows, graph: graph,
-                         id: open, severity: reading?.severity ?? Severity(fraction: (step.cpu ?? 0) / 100))
+            ForEach(ids, id: \.self) { section($0) }
         }, scale: scale)
         XCTAssert(drawn.size.height <= 340, "the \(open) panel is \(drawn.size.height) points high: leave rows out")
         return drawn
