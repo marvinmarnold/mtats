@@ -16,7 +16,7 @@ export const loop = { length: 10, waitsAt: 3, hintAt: 6 };
 
 /** In the order the panel lists them while moth waits. `calm` is the place while nobody does. */
 export const sessions = [
-  { name: 'moth', folder: 'docs-site', age: '12m', state: 'working', calm: 1 },
+  { name: 'moth', folder: 'docs', age: '12m', state: 'working', calm: 1 },
   { name: 'fern', folder: 'ios-app', age: '47m', state: 'working', calm: 0 },
   { name: 'tide', folder: 'shop-api', age: '2h', state: 'working', calm: 2 },
   { name: 'kite', folder: 'web-tests', age: '1h', state: 'idle', calm: 3 },
