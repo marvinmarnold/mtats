@@ -41,10 +41,8 @@ public final class GPUWidget: MTatsWidget {
         var service = IOIteratorNext(iterator)
         while service != 0 {
             defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
-            guard let props = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] else { continue }
-            if let value = utilization(fromPerformanceStatistics: props) {
-                return value
-            }
+            if let props = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+               let value = utilization(fromPerformanceStatistics: props) { return value }
         }
         return nil
     }
