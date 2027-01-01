@@ -12,6 +12,8 @@
     { "id": "free-open-source", "description": "The app is free and open source under the MIT licence", "release": "0.1.0" },
     { "id": "agents", "description": "Lists the coding agents running on this Mac, with what each waits for", "release": "0.4.0" },
     { "id": "agents-open", "description": "A click on an agent in the panel brings its terminal tab to the front", "release": "0.4.0" },
+    { "id": "agents-claude-code", "tool": "Claude Code", "vendor": "Anthropic", "also": ["Claude"],
+      "description": "The list of agents shows the sessions of Claude Code", "release": "0.4.0" },
     { "id": "history", "description": "History graphs for CPU, memory and GPU, kept in memory only", "release": "0.4.0" },
     { "id": "busy-apps", "description": "The five apps of your own using the most CPU and memory, measured while the panel is open", "release": "0.4.0" },
     { "id": "disk", "description": "Free disk space, and read and write speeds while the panel is open", "release": "0.4.0" },
@@ -19,7 +21,7 @@
     { "id": "menu-bar-looks", "description": "CPU, memory or GPU as text, a bar or a small graph, in an order you choose", "release": "0.4.0" }
   ],
   "not_shipped": [
-    { "id": "limits-claude-code", "tool": "Claude Code", "vendor": "Anthropic", "also": ["Claude"],
+    { "id": "limits-claude-code",
       "description": "Shows the session and weekly limits that Claude Code reports on this Mac", "release": null },
     { "id": "limits-codex", "tool": "Codex", "vendor": "OpenAI", "also": ["ChatGPT"],
       "description": "Shows the limits that Codex reports on this Mac", "release": null },
