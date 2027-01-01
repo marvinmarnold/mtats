@@ -2,7 +2,7 @@
 
 Update this file in every change that alters it. It holds what mtats should be; a later decision replaces an earlier one. **(wanted)** = wanted, not built yet.
 
-A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**.
+A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**. The status line helper that setup copied follows the app's updates by itself.
 
 ## Menu bar
 - The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.

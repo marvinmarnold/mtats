@@ -82,3 +82,15 @@ public final class UpdateControls: ObservableObject {
         set { objectWillChange.send(); updater.automaticallyChecksForUpdates = newValue }
     }
 }
+
+/// The status line calls a copy of the helper that setup made, and an app update brings it along: a regular file
+/// with other bytes is replaced, none is made. Only from an Applications folder, so no test copy writes an older one.
+func updateHelper(app: URL = Bundle.main.bundleURL, home: String = NSHomeDirectory(), applications: [String]? = nil) {
+    let files = FileManager.default, installed = home + "/Library/Application Support/mtats/bin/mtats-agent", next = installed + ".new\(getpid())"
+    guard app.pathExtension == "app", (applications ?? ["/Applications", home + "/Applications"]).contains(app.deletingLastPathComponent().path),
+          (try? files.attributesOfItem(atPath: installed))?[.type] as? FileAttributeType == .typeRegular,
+          let bytes = try? Data(contentsOf: app.appendingPathComponent("Contents/Helpers/mtats-agent")), files.contents(atPath: installed) != bytes else { return }
+    if files.createFile(atPath: next, contents: bytes, attributes: [.posixPermissions: 0o755]), rename(next, installed) == 0 { return }
+    try? files.removeItem(atPath: next)
+    NSLog("mtats: the status line helper could not be updated")
+}
