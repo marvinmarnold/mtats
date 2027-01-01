@@ -1,6 +1,6 @@
 {
   "name": "mtats",
-  "version": "0.12.3",
+  "version": "0.13.3",
   "description": "Your agents under the prompt: this session, its helpers and the other sessions.",
   "author": { "name": "mtats" },
   "license": "MIT",
