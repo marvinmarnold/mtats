@@ -16,6 +16,7 @@ mkdir -p "$2"
 OUT=$(cd "$2" && pwd)
 T=$(mktemp -d)
 running() { pgrep -f "^$EXE" || true; }
+# shellcheck disable=SC2154 # p is set by the loop itself
 trap 'for p in $(running); do kill "$p" 2>/dev/null || true; done; rm -rf "$T"' EXIT
 fail() { echo "restart-check: $*" >&2; screencapture -x "$OUT/failed.png" || true; exit 1; }
 xcrun swiftc -O "$HERE/menubar.swift" -o "$T/menubar"
