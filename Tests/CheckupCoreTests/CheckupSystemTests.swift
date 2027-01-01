@@ -34,6 +34,33 @@ final class CheckupSystemTests: XCTestCase {
         }
     }
 
+    private func listening6(_ address: in6_addr) -> (fd: Int32, port: UInt16) {
+        let fd = socket(AF_INET6, SOCK_STREAM, 0)
+        var off: Int32 = 0 // `::` takes IPv4 too
+        XCTAssertEqual(setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, socklen_t(MemoryLayout<Int32>.size)), 0)
+        var a = sockaddr_in6()
+        a.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        a.sin6_family = sa_family_t(AF_INET6)
+        a.sin6_addr = address
+        var size = socklen_t(MemoryLayout<sockaddr_in6>.size)
+        withUnsafeMutablePointer(to: &a) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { p in
+                XCTAssertEqual(Darwin.bind(fd, p, size), 0)
+                XCTAssertEqual(listen(fd, 1), 0)
+                XCTAssertEqual(getsockname(fd, p, &size), 0)
+            }
+        }
+        return (fd, UInt16(bigEndian: a.sin6_port))
+    }
+
+    func test_anIPv6Socket_isLocalOnlyOnTheLoopback() {
+        for (address, isLocal) in [(in6addr_loopback, true), (in6addr_any, false)] {
+            let (fd, port) = listening6(address)
+            XCTAssertEqual(system.listeners(getpid()).filter { $0.port == port }, [Listener(port, isLocal: isLocal)])
+            close(fd)
+        }
+    }
+
     func test_anAssertion_isFoundAndGone() {
         var id = IOPMAssertionID(0)
         let type = "PreventUserIdleSystemSleep"
