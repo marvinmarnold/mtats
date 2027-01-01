@@ -154,6 +154,7 @@ at() {
   [[ -n "$d" ]] || return 1
   "$T/menubar" items "$d" >"$T/panel.json" 2>/dev/null || return 1
   cp "$T/panel.json" "$OUT/data/$ROUND-panel-ax.json"
+  RX=""
   read -r RX RY < <($PY "$T/q.py" find "$T/panel.json" "$1")
   [[ -n "${RX:-}" ]]
 }
