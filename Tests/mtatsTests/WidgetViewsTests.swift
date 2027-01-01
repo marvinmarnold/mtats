@@ -153,7 +153,7 @@ final class WidgetViewsTests: XCTestCase {
     private typealias Section = (name: String, icon: String, rows: [Row])
 
     private func panel(_ sections: [Section], updates: UpdateControls?, maxHeight: CGFloat = 2000) -> some View {
-        PanelFrame(updates: updates, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: maxHeight) {
+        PanelFrame(updates: updates?.reminder, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: maxHeight) {
             ForEach(sections, id: \.name) { PanelSection(title: $0.name, icon: $0.icon, rows: $0.rows) }
         }
     }

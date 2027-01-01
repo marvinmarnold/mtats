@@ -346,7 +346,7 @@ final class FilmTests: XCTestCase {
             }
             return PanelSection(title: title, icon: icon, rows: rows, graph: id == "cpu" ? graph : [], id: id, severity: severity)
         }
-        let drawn = try bitmap(PanelFrame(updates: updates, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: 1000, selection: selection) {
+        let drawn = try bitmap(PanelFrame(updates: updates.reminder, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: 1000, selection: selection) {
             ForEach(ids, id: \.self) { section($0) }
         }, scale: scale)
         XCTAssert(drawn.size.height <= 340, "the \(open) panel is \(drawn.size.height) points high: leave rows out")

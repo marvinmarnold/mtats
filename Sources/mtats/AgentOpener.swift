@@ -35,6 +35,8 @@ final class AgentOpener {
     /// One sentence for the panel about the last link, or nil.
     private(set) var notice: String?
     private var busy = false
+    /// The program that had the front before a press in the helper's panel: a question gives it back.
+    private var front: NSRunningApplication?
     private var gate = OpenGate()
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private let queue = DispatchQueue(label: "com.mtats.open", qos: .userInitiated)
@@ -44,9 +46,9 @@ final class AgentOpener {
 
     /// `inApp` is a press on a row of the built-in agents widget; any other link may come from anywhere, a web
     /// page too. While one is being handled, also while it asks, others are dropped.
-    func open(_ url: URL, inApp: Bool = false) {
+    func open(_ url: URL, inApp: Bool = false, front: NSRunningApplication? = nil) {
         guard !busy, let link = AgentLink.parse(url), gate.accept(at: now, inApp: inApp) else { return }
-        busy = true
+        (busy, self.front) = (true, front)
         let id = link.id
         let folder = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents")
         let source: LinkSource = inApp ? .inApp
@@ -213,7 +215,13 @@ final class AgentOpener {
         alert.buttons[0].keyEquivalent = "\r"
         alert.buttons[1].keyEquivalent = ""
         alert.window.initialFirstResponder = alert.buttons[0]
-        return alert.runModal() == .alertSecondButtonReturn
+        let open = alert.runModal() == .alertSecondButtonReturn
+        if let front {
+            alert.window.orderOut(nil)
+            NSApp.yieldActivation(to: front)
+            front.activate()
+        }
+        return open
     }
 
     /// The terminal app a process runs in.

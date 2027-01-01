@@ -10,6 +10,7 @@ public struct SettingsView: View {
     let store: WidgetStore
     let updateControls: UpdateControls?
     var welcome = false
+    var panelNote: String? = nil
     let onToggle: () -> Void
     var onMove: (String, Int) -> Void = { _, _ in }
     @State var page = "" // "" is Menu Bar, "general" is General, "agents" is that plugin's
@@ -129,6 +130,7 @@ public struct SettingsView: View {
             Toggle("Launch at login", isOn: $settings.launchAtLoginEnabled)
             Toggle("Look up public IP", isOn: applied(\.publicIPLookupEnabled))
                 .help("Asks an outside service when you open a panel, at most once in five minutes, never in Low Power Mode.")
+            if let panelNote { Text(panelNote).font(.subheadline).foregroundStyle(.secondary) }
         }
         if let updateControls { Section { UpdatesSection(controls: updateControls) } }
     }

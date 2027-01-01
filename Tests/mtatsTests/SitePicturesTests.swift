@@ -106,7 +106,7 @@ final class SitePicturesTests: XCTestCase {
             let selection = PanelSelection()
             selection.folded = Set(states.map(\.widget.id).filter { $0 != state.widget.id })
             print("PICTURE \(name): " + state.rows.map { "\($0.label)=\($0.value)" }.joined(separator: " | "))
-            try write(PanelFrame(updates: updates, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: 1000, selection: selection) {
+            try write(PanelFrame(updates: updates.reminder, checkForUpdates: {}, openSettings: {}, quit: {}, maxHeight: 1000, selection: selection) {
                 ForEach(states, id: \.widget.id) { state in
                     PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph,
                                  id: state.widget.id, severity: state.label.severity)

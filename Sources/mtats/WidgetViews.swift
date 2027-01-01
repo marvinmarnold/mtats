@@ -177,7 +177,7 @@ private enum GPUGlyph {
 
 /// The one panel: the update row, every widget's section and the footer. It scrolls when it would not fit on the lowest display.
 struct PanelFrame<Content: View>: View {
-    let updates: UpdateControls?
+    let updates: UpdateReminder?
     var notice: String? = nil
     let checkForUpdates, openSettings, quit: () -> Void
     var maxHeight = min((NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 80, 640)
@@ -185,7 +185,7 @@ struct PanelFrame<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
-            if let updates { UpdateRow(reminder: updates.reminder, show: checkForUpdates).padding(.vertical, 6) }
+            if let updates { UpdateRow(reminder: updates, show: checkForUpdates).padding(.vertical, 6) }
             if let notice { Text(notice).font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 6).frame(width: Grid.width, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
             ScrollViewReader { proxy in
                 // The first section's divider is moved out of sight.

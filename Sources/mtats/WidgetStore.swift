@@ -33,6 +33,8 @@ struct LabelContent: Equatable {
 /// Every widget, and the app's one sampling clock. All of it runs on the main thread: the clock is on the main run loop and the notices are delivered on the main queue.
 final class WidgetStore {
     private(set) var states: [WidgetState] = []
+    /// Hears of every reading an open panel takes, with the point it added to the history: a helper is fed them.
+    var onShown: (PanelState) -> Void = { _ in }
     private(set) var tickCount = 0
     private(set) var timer: Timer?
     private var displayAsleep = false
@@ -125,6 +127,20 @@ final class WidgetStore {
         }
         relabel(state)
         if isShown, reading.rows != state.rows { state.rows = reading.rows }
+        if isShown { onShown(PanelState(id: state.widget.id, reading: reading, points: isTick ? reading.load.map { [Sample(time: date, value: $0)] } ?? [] : [])) }
+    }
+
+    /// For a helper's `show`.
+    func held(_ state: WidgetState) -> PanelState { PanelState(id: state.widget.id, reading: state.held?.reading, points: state.history.samples) }
+
+    /// In the helper: what the app measured is drawn and nothing is sampled.
+    func feed(_ sent: PanelState, fresh: Bool) {
+        guard let state = states.first(where: { $0.widget.id == sent.id }) else { return }
+        if fresh { state.history = History() }
+        sent.points.forEach { state.history.append($0.value, at: $0.time) }
+        if let reading = sent.reading { (state.held, state.rows) = ((reading, now()), reading.rows) }
+        state.graph = state.history.samples
+        relabel(state)
     }
 
     /// A widget without a load stays text, whatever is chosen.

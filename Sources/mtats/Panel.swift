@@ -53,6 +53,13 @@ final class Panel: NSObject, NSPopoverDelegate {
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
     var onPress: (NSStatusBarButton, String?) -> Void = { _, _ in }
+    /// The helper that draws the panel when it can.
+    var link: PanelLink? {
+        didSet {
+            link?.onClosed = { [weak self] in self?.ended() }
+            link?.fallBack = { [weak self] in self?.ended(); self?.show(below: $0) }
+        }
+    }
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
@@ -60,18 +67,26 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     @objc func press(_ button: NSStatusBarButton) {
         let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
-        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, otherItem: button !== anchor, pressed: pressed, openedAt: openedAt) {
+        switch PanelPress.answer(isOpen: open != nil || link?.isOpen == true, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, otherItem: button !== anchor, pressed: pressed, openedAt: openedAt) {
         case .open:
             close()
-            openedAt = pressed
+            (openedAt, anchor) = (pressed, button)
             onPress(button, pressed)
-            show(below: button)
+            guard let link, link.usable else { return show(below: button) }
+            onChange(true)
+            link.show(below: button)
         case .close: close()
         case .nothing: break
         }
     }
 
-    func close() { open?.close() }
+    func close() {
+        open?.close()
+        if link?.isOpen == true {
+            link?.close()
+            ended()
+        }
+    }
 
     static func isOwn(_ clicked: NSWindow?, panel: NSWindow?) -> Bool { clicked != nil && clicked === panel }
 

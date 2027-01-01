@@ -22,6 +22,8 @@ if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
+// The same program, packed a second time, only draws the panel.
+if PanelHelper.isThis { PanelHelper.run() }
 
 /// Read before anything writes a preference: an install that has any is not new. A test or a probe is not a person.
 let isFirstLaunch = !isSmokeTest && !printsTicks && (UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]).isEmpty
@@ -92,6 +94,7 @@ if let index = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--smoke-t
     for message in loader.diagnosticMessages {
         print("SMOKE_TEST_DIAGNOSTIC: \(message)")
     }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { statusBar.smokePanel { print("SMOKE_TEST_PANEL: \($0)") } }
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { app.terminate(nil) }
 }
 

@@ -22,15 +22,19 @@ public final class StatusBarController {
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
     private let store: WidgetStore
-    private let selection = PanelSelection()
+    private let content = PanelContent()
+    private let link = PanelLink(program: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Panel.app/Contents/MacOS/mtats"))
+    private var selection: PanelSelection { content.selection }
     private lazy var panel: Panel = {
-        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
+        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection = content.selection] in
             (selection.link, selection.showsStopped) = (nil, true)
             store.panel(isOpen: $0, only: Set(selection.only))
         })
-        panel.onKey = { [unowned self] in key($0) }
+        panel.onKey = { [content] in content.key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
         selection.save = { [settings] in settings.foldedSections = $0 }
+        content.shown = { [unowned self] in shown }
+        connect(panel)
         return panel
     }()
 
@@ -122,8 +126,6 @@ public final class StatusBarController {
 
     // MARK: - What the panel and Settings show
 
-    private var inPanel: [WidgetState] { selection.only.compactMap { id in shown.first { $0.widget.id == id } } }
-
     /// Before the panel of a pressed item is made: what it shows and what is folded. A widget alone is unfolded.
     private func openAt(_ button: NSStatusBarButton, _ pressed: String?) {
         let name = items.first { $0.value.item.button === button }?.key
@@ -133,36 +135,66 @@ public final class StatusBarController {
         if ids.count == 1, selection.folded.contains(ids[0]) { selection.toggle(ids[0]) }
     }
 
-    /// Down and up choose among the rows that open something; Return and Enter press the chosen one.
-    private func key(_ code: UInt16) -> Bool {
-        let links = PanelLayout.links(inPanel.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
-        switch code {
-        case 125, 126: selection.link = PanelSelection.step(links, from: selection.link, by: code == 125 ? 1 : -1)
-        case 36, 76:
-            guard let link = selection.link, links.contains(link) else { return false }
-            selection.presses += 1
-        default: return false
-        }
-        return true
-    }
-
     private func panelView() -> AnyView {
         // The panel goes first, so that it is not in front of what the button opens.
         func closing(_ act: @escaping () -> Void) -> () -> Void { { [weak self] in self?.panel.close(); act() } }
-        return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
-                                  openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
-                                  selection: selection) {
-            ForEach(self.inPanel, id: \.widget.id) { state in
-                // Only a press on a row of the built-in agents widget counts as the person's own.
-                let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
-                Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }
-                    .environment(\.openURL, OpenURLAction { [weak self] url in
-                        self?.panel.close()
-                        self?.opener.open(url, inApp: own)
-                        return .handled
-                    })
+        return content.view(updates: updateControls?.reminder, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
+                            openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) }) { [weak self] url, state in
+            self?.panel.close()
+            self?.opener.open(url, inApp: Self.isOwn(state))
+        }
+    }
+
+    /// Only a press on a row of the built-in agents widget counts as the person's own.
+    private static func isOwn(_ state: WidgetState) -> Bool {
+        state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
+    }
+
+    // MARK: - The panel helper
+
+    private func connect(_ panel: Panel) {
+        panel.link = link
+        link.hello = { [unowned self] in
+            .hello(domain: Bundle.main.bundleIdentifier ?? "", widgets: store.states.map { PanelWidget(id: $0.widget.id, name: $0.widget.displayName, icon: $0.widget.icon) })
+        }
+        link.messages = { [unowned self] item, opening in
+            let widgets = selection.only.compactMap { id in shown.first { $0.widget.id == id }.map(store.held) }
+            return [.facts(notice: opener.notice, updateWaiting: updateControls?.reminder.updateAvailable ?? false, hasUpdates: updateControls != nil),
+                    .show(PanelShow(opening: opening, item: item, widgets: widgets, folded: selection.folded))]
+        }
+        store.onShown = { [link] in if link.isOpen { link.send(.reading($0)) } }
+        link.received = { [unowned self] message in
+            switch message {
+            case .open(let url, let widget):
+                // A link is the person's own only when the built-in agents widget holds it in its rows.
+                let own = shown.contains { $0.widget.id == widget && Self.isOwn($0) && $0.rows.contains { $0.link.flatMap(URL.init(string:)) == url } }
+                panel.close()
+                opener.open(url, inApp: own, front: link.previous)
+            case .folded(let folded):
+                settings.foldedSections = folded
+                selection.folded = folded
+            case .openSettings:
+                panel.close()
+                openSettings()
+            case .checkForUpdates:
+                panel.close()
+                // The updater's window closes: the front goes back to where it was.
+                updateControls?.reminder.finished = { [previous = link.previous] in
+                    guard NSApp.isActive, let previous else { return }
+                    NSApp.yieldActivation(to: previous)
+                    previous.activate()
+                }
+                updateControls?.checkForUpdates()
+            case .quit: NSApp.terminate(nil)
+            case .shown, .closed: break
             }
-        })
+        }
+    }
+
+    /// Opens the panel once for the smoke test, which says who drew it.
+    func smokePanel(_ drew: @escaping (String) -> Void) {
+        link.drew = { [weak self] in drew($0); self?.panel.close() }
+        items.values.first?.item.button.map(panel.press)
     }
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where the person put it, but its view tree goes when it is closed and is made again at the next opening.
@@ -171,7 +203,7 @@ public final class StatusBarController {
         if !(window.contentView is NSHostingView<SettingsView>) {
             DispatchQueue.main.async { window.makeFirstResponder(nil) } // no focus ring before a key; Tab still works
             window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, store: store, updateControls: updateControls,
-                                                                      welcome: welcome, onToggle: { [weak self] in self?.applyEnabledState() }, onMove: { [weak self] in self?.move($0, by: $1) }))
+                                                                      welcome: welcome, panelNote: link.note, onToggle: { [weak self] in self?.applyEnabledState() }, onMove: { [weak self] in self?.move($0, by: $1) }))
             window.setContentSize(window.contentView?.fittingSize ?? window.frame.size) // every row, before it is centred
         }
         if settingsWindow == nil {

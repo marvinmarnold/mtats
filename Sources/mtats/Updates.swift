@@ -33,6 +33,8 @@ final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
 public final class UpdateReminder: ObservableObject {
     @Published public internal(set) var updateAvailable = false
     private let activate: () -> Void
+    /// Called once when the updater's next session ends.
+    var finished: () -> Void = {}
     init(activate: @escaping () -> Void) { self.activate = activate }
 
     /// LSUIElement apps aren't frontmost; without activating, Sparkle's window opens behind others.
@@ -55,7 +57,11 @@ final class UserDriverDelegate: NSObject, SPUStandardUserDriverDelegate {
         reminder.willShow(updaterShowsIt: handleShowingUpdate)
     }
     func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) { reminder.updateAvailable = false }
-    func standardUserDriverWillFinishUpdateSession() { reminder.updateAvailable = false }
+    func standardUserDriverWillFinishUpdateSession() {
+        reminder.updateAvailable = false
+        reminder.finished()
+        reminder.finished = {}
+    }
 }
 
 public final class UpdateControls: ObservableObject {
