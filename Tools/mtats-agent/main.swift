@@ -168,20 +168,7 @@ func setup() {
         }
         if let me = Bundle.main.executablePath, me != installed.path {
             print("helper: \(me) -> \(installed.path)")
-            if apply {
-                try FileManager.default.createDirectory(at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
-                // The helper loads the kit's library from its own folder, so the two go together. Both are copied
-                // before either takes its place, so a full disk leaves the former pair.
-                let built = URL(fileURLWithPath: me).resolvingSymlinksInPath()
-                let kit = "libMTatsPluginKit.dylib", folder = installed.deletingLastPathComponent()
-                let files = [(built.deletingLastPathComponent().appendingPathComponent(kit), folder.appendingPathComponent(kit)),
-                             (built, installed)].map { ($0.0, $0.1, $0.1.appendingPathExtension("new\(getpid())")) }
-                defer { for (_, _, next) in files { try? FileManager.default.removeItem(at: next) } }
-                for (from, _, next) in files { try FileManager.default.copyItem(at: from, to: next) }
-                for (_, to, next) in files {
-                    guard rename(next.path, to.path) == 0 else { throw Setup.Failure(description: "could not install the helper") }
-                }
-            }
+            if apply { try copyHelper(to: installed) }
         }
         for t in targets { print(try setup.install(t, binary: installed.path, wrap: options.contains("--wrap"), apply: apply)) }
         print(TopLink.make(to: installed.path, path: environment["PATH"] ?? "", places: TopLink.places(home: home), apply: apply))
@@ -190,6 +177,18 @@ func setup() {
         FileHandle.standardError.write(Data("\(error)\n".utf8))
         exit(1)
     }
+}
+
+/// The bytes are written, not the file copied, so that no quarantine flag travels with them. The helper is whole
+/// by itself, and a full disk leaves the former one.
+func copyHelper(to installed: URL) throws {
+    guard let me = Bundle.main.executablePath else { return }
+    let bytes = try Data(contentsOf: URL(fileURLWithPath: me).resolvingSymlinksInPath())
+    try FileManager.default.createDirectory(at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let next = installed.appendingPathExtension("new\(getpid())")
+    defer { try? FileManager.default.removeItem(at: next) }
+    guard FileManager.default.createFile(atPath: next.path, contents: bytes, attributes: [.posixPermissions: 0o755]),
+          rename(next.path, installed.path) == 0 else { throw Setup.Failure(description: "could not install the helper") }
 }
 
 func usage() {

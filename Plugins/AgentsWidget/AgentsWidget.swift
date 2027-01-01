@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import AgentOpen
+import AgentsCore
 import Foundation
 import MTatsPluginKit
 
@@ -120,7 +121,7 @@ public final class AgentsWidget: MTatsWidget {
         if summary.agents.count > 40 { rows.append(Row("", "And \(summary.agents.count - 40) more.")) }
         if let busiest = summary.busiest { rows.append(Row("Busiest", busiest)) }
         switch weekly {
-        case .notSetUp: rows.append(Row("", "Weekly limit: not set up. It needs the mtats status line helper in Claude Code."))
+        case .notSetUp: rows.append(Row("", "Weekly limit: not set up. Turn it on in Settings."))
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
             var used = String(format: "%.0f%%", percent)

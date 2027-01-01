@@ -65,12 +65,12 @@ public enum TokenScore {
     }
 
     /// For the menu bar: 950, 48.2k, 1.206M. Cut, not rounded, so that it never shows more than was earned.
-    static func short(_ score: Int) -> String {
+    public static func short(_ score: Int) -> String {
         if score < 1000 { return "\(score)" }
         if score < 1_000_000 { return String(format: "%d.%dk", score / 1000, score % 1000 / 100) }
         return String(format: "%d.%03dM", score / 1_000_000, score % 1_000_000 / 1000)
     }
 
     /// For the panel: 1,206,469.
-    static func full(_ score: Int) -> String { score.formatted(.number.locale(Locale(identifier: "en_US"))) }
+    public static func full(_ score: Int) -> String { score.formatted(.number.locale(Locale(identifier: "en_US"))) }
 }

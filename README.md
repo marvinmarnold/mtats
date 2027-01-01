@@ -42,6 +42,8 @@ Quit a copy of mtats that is already running before you start another: "Quit mta
 
 A reading for a coding agent's plan limits is in development and is in no release yet; the draft file format is at <https://mtats.app/agents-format>.
 
+`mtats top` is in development too, and in no release yet: one screen in a terminal with the Mac's readings and its coding agents, narrow enough for a phone connected over SSH. A release that carries it will run it as `/Applications/mtats.app/Contents/Helpers/mtats-agent top`; `… mtats-agent setup --yes` also adds the short name `mtats`, and points Claude Code's status line at the helper.
+
 ## License
 
 MIT, see [`LICENSE`](LICENSE).

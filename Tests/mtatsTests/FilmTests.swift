@@ -6,6 +6,7 @@ import Sparkle
 import SwiftUI
 import XCTest
 @testable import AgentsCore
+@testable import AgentsWidget
 @testable import CPUCore
 @testable import GPUCore
 @testable import NetworkCore

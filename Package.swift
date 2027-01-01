@@ -20,9 +20,9 @@ let package = Package(
         .testTarget(name: "ProcessCoreTests", dependencies: ["ProcessCore"]),
         .target(name: "AgentOpen"),
         .testTarget(name: "AgentOpenTests", dependencies: ["AgentOpen"]),
-        .target(name: "AgentsCore", dependencies: ["AgentOpen", "ProcessCore", kit]),
-        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "mtats-agent"]),
-        .target(name: "AgentsWidget", dependencies: ["AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
+        .target(name: "AgentsCore", dependencies: ["AgentOpen", "ProcessCore"]),
+        .testTarget(name: "AgentsCoreTests", dependencies: ["AgentsCore", "AgentsWidget", "mtats-agent"]),
+        .target(name: "AgentsWidget", dependencies: ["AgentOpen", "AgentsCore", kit], path: "Plugins/AgentsWidget", exclude: ["Info.plist"]),
         .binaryTarget(
             name: "Sparkle",
             url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
@@ -30,7 +30,7 @@ let package = Package(
         ),
         .executableTarget(name: "mtats", dependencies: ["AgentOpen", "ProcessCore", kit, "Sparkle"]),
         .executableTarget(name: "mtats-agent", dependencies: ["AgentOpen", "AgentsCore"], path: "Tools/mtats-agent"),
-        .testTarget(name: "mtatsTests", dependencies: ["mtats", "AgentsCore", "CPUCore", "RAMCore", "GPUCore", "NetworkCore", kit, "Sparkle"]),
+        .testTarget(name: "mtatsTests", dependencies: ["mtats", "AgentsCore", "AgentsWidget", "CPUCore", "RAMCore", "GPUCore", "NetworkCore", kit, "Sparkle"]),
     ] + widgets.flatMap { name, needs -> [Target] in [
         .target(name: name + "Core", dependencies: needs + [kit]),
         .testTarget(name: name + "CoreTests", dependencies: [.target(name: name + "Core")]),

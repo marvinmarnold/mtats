@@ -25,9 +25,9 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
 
 public enum ClaudeAgents {
     /// `claude` is started when its list may have changed, and after five minutes anyway: an opened panel always asks.
-    struct Gate {
-        var seen: [String] = [], at = Date.distantPast
-        mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
+    public struct Gate {
+        var seen: [String] = [], at = Date.distantPast; public init() {}
+        public mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
             let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 299.5
             if passes { (seen, at) = (stamp, now) }
             return passes

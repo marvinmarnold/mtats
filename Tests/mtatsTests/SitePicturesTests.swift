@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import AgentsCore
+@testable import AgentsWidget
 import AppKit
 import CPUCore
 import GPUCore
