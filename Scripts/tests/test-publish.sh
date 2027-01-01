@@ -12,7 +12,6 @@ echo dmg-bytes >"$A/mtats-1.0.0.dmg"
 (cd "$A" && shasum -a 256 mtats-1.0.0.dmg >mtats-1.0.0.dmg.sha256)
 for f in appcast.xml latest.json; do echo x >"$A/$f"; done
 pub() { PUBLISH_DRY_RUN=1 Scripts/publish.sh "$A" "$@"; }
-export MTATS_LAST_OLD_BETA_VERSION=1.0.0-rc.2
 
 # New version: DMG absent (404) → uploaded with a server-side creation precondition.
 OUT=$(pub stable 1.0.0)
@@ -32,16 +31,8 @@ grep -q 'gs://mtats-releases/beta/appcast.xml' <<<"$OUT" && fail "a candidate mu
 grep -q 'gs://mtats-releases/beta/latest.json' <<<"$OUT" || fail "beta latest.json"
 grep -q 'gs://mtats-releases/latest.json' <<<"$OUT" && fail "beta must not touch stable latest.json"
 
-# The one version that closes the old beta feed writes both, and its artifact must have the second.
-echo dmg-bytes >"$A/mtats-1.0.0-rc.2.dmg"
-(cd "$A" && shasum -a 256 mtats-1.0.0-rc.2.dmg >mtats-1.0.0-rc.2.dmg.sha256)
-OUT=$(pub beta 1.0.0-rc.2 2>/dev/null) && fail "without beta/appcast.xml the last old-beta release must fail"
-[[ -z "$OUT" ]] || fail "nothing may be uploaded when the old beta feed is missing: $OUT"
+# A release with the old beta feed in its artifact fails before anything is uploaded.
 mkdir "$A/beta"; echo old-beta >"$A/beta/appcast.xml"
-OUT=$(pub beta 1.0.0-rc.2) || fail "the last old-beta release should pass"
-grep -q "cp $A/appcast.xml gs://mtats-releases/appcast.xml " <<<"$OUT" || fail "last old beta: the one feed"
-grep -q "cp $A/beta/appcast.xml gs://mtats-releases/beta/appcast.xml " <<<"$OUT" || fail "last old beta: the old beta feed"
-# Any other version with that file in its artifact fails before anything is uploaded.
 for version in "stable 1.0.0" "beta 1.0.0"; do
   # shellcheck disable=SC2086  # two arguments
   OUT=$(pub $version 2>/dev/null) && fail "$version must fail with a beta/appcast.xml in the artifact"

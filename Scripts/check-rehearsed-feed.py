@@ -2,9 +2,8 @@
 """Checks the feed and the latest.json that the release steps made, before anything is uploaded.
 
 Usage: check-rehearsed-feed.py <published appcast.xml> <artifact dir> <version> <build> <channel>
-                               [<published beta/appcast.xml>]
-The last argument is given for the one version that also writes the old beta feed. Without it the
-artifact must not contain that feed. Which items carry a channel is check-feed.sh's rule, not checked
+The artifact must not contain the old beta/appcast.xml, which no release writes. Which items
+carry a channel is check-feed.sh's rule, not checked
 here. Called by rehearse-release.sh. Prints latest.json; exits 1 with the reason when something is off.
 """
 import datetime
@@ -87,17 +86,14 @@ def check_feed(published_path, feed_path):
     return new
 
 
-published_path, out, version, build, channel, *old_beta = sys.argv[1:]
+published_path, out, version, build, channel = sys.argv[1:]
 build = int(build)
 name = f"mtats-{version}.dmg"
 url = f"https://mtats.app/releases/{name}"
 with open(f"{out}/{name}", "rb") as f:
     dmg = f.read()
 new = check_feed(published_path, f"{out}/appcast.xml")
-if old_beta:
-    check_feed(old_beta[0], f"{out}/beta/appcast.xml")
-else:
-    check(not os.path.exists(f"{out}/beta/appcast.xml"), f"{version} must not write the old beta feed")
+check(not os.path.exists(f"{out}/beta/appcast.xml"), f"{version} must not write the old beta feed")
 
 with open(f"{out}/latest.json", encoding="utf-8") as f:
     text = f.read()

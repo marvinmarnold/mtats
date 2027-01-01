@@ -130,20 +130,10 @@ good; feed 0.1.1:3 0.0.9:5 0.0.8:4 | tagged 0.0.9 | tagged 0.0.8 >"$T/published.
 feed 0.0.0:10 0.1.1:3 0.0.9:5 | tagged 0.0.9 | tagged 0.0.0 >"$T/out/appcast.xml"
 check && fail "a tagged item must not go while no untagged one is newer than the channel's newest"
 grep -q 'published item 0.0.8 is gone' "$T/log" || fail "wrong reason: $(cat "$T/log")"
-# The old beta feed: there only for the version that writes it, and held to the same comparison.
-old_check() { /usr/bin/python3 Scripts/check-rehearsed-feed.py "$T/published.xml" "$T/out" 0.0.0 10 stable "$T/published-beta.xml" >"$T/log" 2>&1; }
-both() { good; feed 0.0.5:6 >"$T/published-beta.xml"; mkdir "$T/out/beta"; feed 0.0.0:10 0.0.5:6 >"$T/out/beta/appcast.xml"; }
-both; old_check || fail "a good old beta feed should pass: $(cat "$T/log")"
-check && fail "a version that does not write the old beta feed must not have one"
+# No release writes the old beta feed.
+good; mkdir "$T/out/beta"; cp "$T/out/appcast.xml" "$T/out/beta/appcast.xml"
+check && fail "a release that writes the old beta feed must fail"
 grep -q 'must not write the old beta feed' "$T/log" || fail "wrong reason: $(cat "$T/log")"
-both; feed 0.0.0:10 >"$T/out/beta/appcast.xml"
-old_check && fail "an old beta feed that lost its published items must fail"
-grep -q 'published item 0.0.5 is gone' "$T/log" || fail "wrong reason: $(cat "$T/log")"
-both; feed 0.0.5:6 >"$T/out/beta/appcast.xml"
-old_check && fail "an old beta feed without the new item must fail"
-grep -q 'expected build 10 as the only new' "$T/log" || fail "wrong reason: $(cat "$T/log")"
-good; old_check && fail "a missing old beta feed must fail"
-grep -q 'does not parse' "$T/log" || fail "wrong reason: $(cat "$T/log")"
 # A new item below the newest published build would never be offered.
 good; feed 0.1.1:7 0.1.2:8 0.1.3:11 >"$T/published.xml"; feed 0.1.3:11 0.0.0:10 0.1.2:8 >"$T/out/appcast.xml"
 check && fail "a build below the newest published one must fail"
