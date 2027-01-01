@@ -5,8 +5,7 @@ mtats is a small system monitor for the Mac's menu bar.
 This page holds the rules for all public copy: the site, the README, the repository's description and topics, release notes and posts. `docs/claims.json` lists what the app does today and what it does not do yet. A check on every pull request looks in the built pages and the README for the listed words and names, the minimum macOS and the download size. The rest of this page is for a person to check.
 
 ## The description
-- Until a release shows the plan limits of a coding agent: "A small system monitor for your Mac's menu bar".
-- From that release on: "See whether your Mac or your plan will run out first".
+"See which agent needs you", with "A small system monitor for your Mac's menu bar" beside it.
 
 ## Naming other companies and their products
 1. **Never in a name or a headline.** Not in the name of the app, a plugin, a plugin list or the repository; not in the repository's description, a package name, a domain or the path of a page; not in a page title, a main heading, a share title, the title of a post or of a panel section, a logo or the file name of a picture. No logo and no window of another company in a picture. No trademark sign.

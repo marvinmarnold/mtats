@@ -2,12 +2,13 @@
 import AppKit
 import SwiftUI
 
-/// What a press on an item does, apart from AppKit for a test. Items act at the press, so a panel that the same
-/// press closed first (transient behaviour or click-away monitor) closed milliseconds ago, however long it is held.
+/// What a press on an item does, apart from AppKit for a test. Items act at the press, so a panel that the same press closed first (transient behaviour or click-away monitor) closed milliseconds ago, however long it is held.
 enum PanelPress: Equatable {
     case open, close, nothing
     static let samePress: TimeInterval = 0.25
-    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval) -> PanelPress {
+    static func answer(isOpen: Bool, closedAt: TimeInterval?, now: TimeInterval, pressed: String? = nil, openedAt: String? = nil) -> PanelPress {
+        // Another label moves the panel there, also when this same press has just closed it.
+        if pressed != nil && pressed != openedAt { return .open }
         if isOpen { return .close }
         return closedAt.map { now - $0 < samePress } ?? false ? .nothing : .open
     }
@@ -38,27 +39,32 @@ enum PanelPress: Equatable {
     }
 }
 
-/// The one panel, which every item opens, and everything that closes it. Each opening makes a popover of its own, so
-/// that one whose closing animation still runs is never asked to show again, and nothing is kept while it is closed.
+/// The one panel, which every item opens, and everything that closes it. Each opening makes a popover of its own, so that one whose closing animation still runs is never asked to show again, and nothing is kept while it is closed.
 final class Panel: NSObject, NSPopoverDelegate {
     private(set) var open: NSPopover?
     /// Held until it has finished closing.
     private var closing: NSPopover?
     private var closedAt: TimeInterval?
+    private weak var anchor: NSStatusBarButton?
+    /// The label of the one item for all that was pressed for the latest opening.
+    private var openedAt: String?
     /// For keys, and for clicks elsewhere.
     private var monitors: [Any?] = []
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
-    var onPress: (NSStatusBarButton) -> Void = { _ in }
+    var onPress: (NSStatusBarButton, String?) -> Void = { _, _ in }
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
     init(content: @escaping () -> AnyView, onChange: @escaping (Bool) -> Void) { (self.content, self.onChange) = (content, onChange) }
 
     @objc func press(_ button: NSStatusBarButton) {
-        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime) {
+        let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
+        switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, pressed: pressed, openedAt: openedAt) {
         case .open:
-            onPress(button)
+            close()
+            openedAt = pressed
+            onPress(button, pressed)
             show(below: button)
         case .close: close()
         case .nothing: break
@@ -69,7 +75,7 @@ final class Panel: NSObject, NSPopoverDelegate {
 
     static func isOwn(_ clicked: NSWindow?, panel: NSWindow?) -> Bool { clicked != nil && clicked === panel }
 
-    private func show(below button: NSView) {
+    private func show(below button: NSStatusBarButton) {
         guard button.window != nil else { return } // `show` throws without one
         onChange(true) // before it is shown, so that it opens at the size of its rows
         let controller = NSHostingController(rootView: content())
@@ -78,7 +84,7 @@ final class Panel: NSObject, NSPopoverDelegate {
         popover.contentViewController = controller
         popover.behavior = .transient
         popover.delegate = self
-        open = popover
+        (open, anchor) = (popover, button)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         guard popover.isShown else { return ended() } // it does nothing for an item that is out of sight
         // An accessory app gets no keys until it is active and the popover is its key window.
@@ -94,8 +100,7 @@ final class Panel: NSObject, NSPopoverDelegate {
             if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
             return nil
         })
-        // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window
-        // don't reliably close the popover.
+        // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window don't reliably close the popover.
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             // While the app is becoming active, macOS can report a click on the panel itself here too. Another app's names no window.
             guard let self, !Self.isOwn(event.window, panel: self.open?.contentViewController?.view.window) else { return }
@@ -110,6 +115,12 @@ final class Panel: NSObject, NSPopoverDelegate {
         onChange(false)
     }
 
+    /// A transient popover keeps a press on its own button from the button's action: it is answered here.
+    func popoverShouldClose(_ popover: NSPopover) -> Bool {
+        guard let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
+        press(button)
+        return false
+    }
     func popoverWillClose(_ notification: Notification) { if notification.object as? NSPopover === open { ended() } }
     func popoverDidClose(_ notification: Notification) {
         // AppKit keeps a closed popover's window: without this its whole view tree stays, about 13 MB of it.

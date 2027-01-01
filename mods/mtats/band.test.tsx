@@ -1,8 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import SCENE from './fixtures/agents.cache'
+import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
-import { pointsOf, scoreOf } from './hooks/score'
+import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 
 const hint = (columns: number, text = '2 shells · (shift+tab to cycle) · ← 5 agents') => ({
@@ -35,19 +36,35 @@ let reads: string[] = []
 // Claude Code's own file on each session, by pid.
 let files: Record<string, string> = {}
 
+// Each agent row as Claude Code would draw it.
+let rows: Record<string, any> = {}
+
+// Claude Code's file on a session, which has no time of a prompt while it is new.
+const fileOf = (id: string, promptedAt?: number, version = '2.1.358') =>
+  JSON.stringify({ sessionId: id, version, status: 'idle', statusUpdatedAt: NOW - 1_800_000, promptedAt })
+
 const markOf = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e9, 0)
+
+let panes: string[] = []
+let copies: string[] = []
+// What the clipboard and the pane answer.
+let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
+let isOld = false
+let isUnplaced = false
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
   lives = {}
   reads = []
+  rows = {}
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
     const day = /^usage-(.*)\.jsonl$/.exec(name)?.[1]
     const text = day ? days[day] : name === 'agents.cache' ? cache ?? undefined
-      : name === 'notes.json' ? notes && JSON.stringify(notes) : name === 'claude-me.json' ? own || undefined : undefined
+      : name === 'notes.json' ? notes && JSON.stringify(notes) : name === 'claude-me.json' ? own || undefined
+      : undefined
     reads.push(e.path)
     if (text === undefined) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: text.length, mtimeMs: markOf(text), isLink: false } }
@@ -65,9 +82,30 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     })
   })
   mock.env(on, { HOME: '/h' })
+  panes = []
+  copies = []
+  clipboard = 'takes'
+  isOld = false
+  isUnplaced = false
+  on('ui.open', (_: any, e: any) => {
+    if (isOld) return { deny: 'unknown call' }
+    panes = [e.id]
+    return { value: isUnplaced ? { isPlaced: false, reason: 'no surface' } : { isPlaced: true } }
+  })
+  on('ui.close', () => {
+    panes = []
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: panes.map(id => ({ id, title: id })) }))
+  on('ui.copy', (_: any, e: any) => {
+    copies.push(e.text)
+    if (clipboard === 'throws') return { deny: 'no clipboard' }
+    return { value: clipboard === 'takes' ? { isCopied: true } : { isCopied: false, reason: 'no' } }
+  })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'mtats' } }))
   on('session.id', () => ({ value: 'me' }))
+  on('session.cwd', () => ({ value: '/h/code/website' }))
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
@@ -92,6 +130,11 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     const { Text } = $.ui.resolve(e)
     return <Text>{String(e.props.text).replace(/\x1b\[[0-9;]*m/g, '')}</Text>
   })
+  on('ui.render', { component: 'AgentRow' }, ($: any, e: any) => {
+    rows[e.props.id] = e.props
+    const { Text } = $.ui.resolve(e)
+    return <Text>{e.props.id}</Text>
+  })
   on('ui.render', { component: 'PromptHint' }, ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
     return <Text>{e.props.hint}</Text>
@@ -107,22 +150,26 @@ const textOf = (node: any): string =>
     : Array.isArray(node) ? node.map(textOf).join('')
       : node ? textOf(node.children ?? node.props?.children ?? '') + (node.props?.label ?? '') : ''
 
-for (const width of [60, 100, 200]) {
+for (const width of [45, 60, 76, 100, 200]) {
   test(`draws at ${width} columns`, async ($, on) => {
     engine(on, 3, CACHE)
     await start($)
     const ui = await $.ui.mount(hint(width))
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
-    expect(textOf(await ui.drawn())).toContain('This session · ● Keep open: 3 helpers at work')
-    expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you')
+    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
+    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
     expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     await ui.press({ key: 'quiet' })
     const open = await words(ui)
     expect(open).toContain('and 1 stopped')
-    expect(open).toContain('Codex')
+    // A narrow terminal goes without the model and the verdict, and the lines keep to their own width.
+    expect(open.includes('Codex')).toBe(width >= 100)
+    expect((await ui.drawn() as any).props.width).toBe(width - 4)
+    // This session's own verdict, and in the list that of the one that waits.
+    expect(open.split('Keep open').length - 1).toBe(width >= 64 ? 2 : 1)
     await ui.unmount()
   })
 }
@@ -148,16 +195,85 @@ test('no helpers and no cache', async ($, on) => {
 test('the general line: mode in red, the week by its pace', async ($, on) => {
   engine(on, 0, CACHE)
   await start($)
-  for (const [week, left, tight] of [[84, '3h48m', false], [84, '2d0h', true], [49, '3d12h', false], [50, '3d12h', true],
-    [10, '6d23h', false], [95, '3h00m', false], [100, '20m', true]] as const) {
+  for (const [week, left, look] of [[50, '3d12h', null], [45, '3d12h', null], [55, '3d12h', null], [44, '3d12h', '#2f9bff'],
+    [56, '3d12h', 'warning'], [69, '3d12h', 'warning'], [70, '3d12h', '#ff3b30'], [100, '20m', 'warning']] as const) {
     const ui = await $.ui.mount(line(STATUS.replace('week 82% resets 3d4h', `week ${week}% resets ${left}`)))
     const seen = await words(ui)
     expect(seen).toContain('bypass permissions')
-    expect(seen).toContain(`week ${week}%`)
+    expect(textOf(await ui.drawn())).toContain(`week ${week}% / `)
     expect(seen.split('"error"').length - 1).toBe(1)
-    expect(seen.includes('"warning"')).toBe(tight)
+    for (const color of ['#2f9bff', 'warning', '#ff3b30']) expect(seen.includes(`"${color}"`)).toBe(color === look)
     await ui.unmount()
   }
+})
+
+test('far ahead glows, and the clock for it stops with the red', async ($, on) => {
+  const clock = engine(on, 0, null)
+  const hot = STATUS.replace('82%', '95%')
+  await start($)
+  const ui = await $.ui.mount(line(hot))
+  await clock.advance(5000)
+  const seen = new Set<boolean>()
+  for (let i = 0; i < 4; i++) {
+    await clock.advance(1000)
+    seen.add((await words(ui)).includes('#ff3b30'))
+  }
+  expect(seen.size).toBe(2)
+  expect((await words(ui)).includes('"warning"')).toBe(false)
+  await ui.unmount()
+  const calm = await $.ui.mount(line(STATUS.replace('82%', '55%')))
+  await clock.advance(5000)
+  const before = await words(calm)
+  await clock.advance(1000)
+  expect(await words(calm)).toBe(before)
+  expect(before.includes('#ff')).toBe(false)
+})
+
+test('a new session is safe to close until something is asked in it', async ($, on) => {
+  const at = NOW / 1000
+  const cache = { agents: [{ id: 'me', name: 'website-c5', tool: 'claude', state: 3, group: 2, live: true, started: at - 60, replied: at - 60 }] }
+  const clock = engine(on, 0, JSON.stringify(cache), undefined, { at, sessions: {} })
+  files = { 9: fileOf('me') }
+  await start($)
+  const ui = await $.ui.mount(hint(120, ''))
+  expect(textOf(await ui.drawn())).toContain('● Safe to close · website-c5')
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Safe to close')
+  await $.session.state({ status: 'busy' })
+  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn')
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Safe to close')
+  await $.session.state({ status: 'busy' })
+  files = { 9: fileOf('me', NOW) }
+  await $.session.state({ status: 'idle' })
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
+  files = { 9: fileOf('me') }
+  await $.session.state({ status: 'idle' })
+  expect(textOf(await ui.drawn())).toContain('● Safe to close')
+  files = {}
+})
+
+test('another session is new only where its file can say so and names no prompt', async ($, on) => {
+  const at = NOW / 1000
+  const one = (id: string, pid: number) =>
+    ({ id, name: 'tab ' + id, tool: 'claude', state: 3, group: 2, live: true, pid, cwd: '/h/code/shop.api', started: at - 3600, replied: at - 1800 })
+  const clock = engine(on, 0, JSON.stringify({ agents: [one('n', 1), one('p', 2), one('o', 3), one('k', 4)] }))
+  // The second was asked something; the third runs in a Claude Code that may not write the time; the fourth
+  // was asked something, and an earlier process of it left a file that says nothing of it.
+  files = { 1: fileOf('n'), 2: fileOf('p', NOW - 1_900_000), 3: fileOf('o', undefined, '2.1.300'),
+    4: fileOf('k', NOW - 1_900_000), 5: fileOf('k') }
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  // Counted with the list closed too.
+  expect(textOf(await ui.drawn())).toContain('1 safe to close')
+  await ui.press({ key: 'others' })
+  await ui.press({ key: 'quiet' })
+  await clock.advance(6000)
+  const seen = textOf(await ui.drawn())
+  expect(seen).toContain('1 safe to close')
+  expect(/Safe to close[^\n]*?tab n/.test(seen)).toBe(true)
+  files = {}
 })
 
 test('the five hours and the context keep their steps', async ($, on) => {
@@ -222,7 +338,39 @@ test('a short window lists what fits and counts the rest', async ($, on) => {
   const seen = await words(ui)
   expect(seen).toContain('Session 3')
   expect(seen.includes('Session 4')).toBe(false)
-  expect(seen).toContain('and 8 more')
+  expect(seen).toContain('1–4 of 12')
+  // The button walks through all of them, and then back to the first.
+  const found = new Set<string>()
+  for (let i = 0; i < 3; i++) {
+    for (const [name] of textOf(await ui.drawn()).matchAll(/Session \d+/g)) found.add(name)
+    await ui.press({ key: 'more' })
+  }
+  expect(found.size).toBe(12)
+  expect(textOf(await ui.drawn())).toContain('1–4 of 12')
+})
+
+test('Show quiet goes to the quiet ones, also when the others fill the list', async ($, on) => {
+  const many = JSON.stringify({ agents: Array.from({ length: 10 }, (_, i) => (
+    { id: 's' + i, name: (i < 7 ? 'Busy ' : 'Calm ') + i, tool: 'claude', state: i < 7 ? 1 : 3, group: i < 7 ? 1 : 2, live: true, started: 1 })) })
+  engine(on, 0, many)
+  await start($)
+  const ui = await $.ui.mount({ ...hint(120), viewport: { columns: 120, rows: 26, isFullscreen: true } })
+  await ui.press({ key: 'others' })
+  expect(textOf(await ui.drawn()).includes('Calm')).toBe(false)
+  await ui.press({ key: 'quiet' })
+  const seen = textOf(await ui.drawn())
+  for (const name of ['Calm 7', 'Calm 8', 'Calm 9', '8–10 of 10', 'Back to top']) expect(seen).toContain(name)
+  await ui.press({ key: 'quiet' })
+  expect(textOf(await ui.drawn())).toContain('Busy 0')
+  await ui.unmount()
+  // Too short for a row of their own: one session and one row with both buttons.
+  const short = await $.ui.mount({ ...hint(120), viewport: { columns: 120, rows: 20, isFullscreen: true } })
+  const tight = textOf(await short.drawn())
+  expect(tight).toContain('1–1 of 7')
+  expect(tight).toContain('MoreShow quiet')
+  expect(tight.includes('3 quiet  ')).toBe(false)
+  await short.press({ key: 'quiet' })
+  expect(textOf(await short.drawn())).toContain('Calm 7')
 })
 
 test('each turn that reports its use adds one line, a helper\'s too, under the repository of a worktree', async ($, on) => {
@@ -280,7 +428,64 @@ test('only helpers that work or wait for something now are listed', async ($, on
   const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
   expect(seen).toContain('Keep open: 2 helpers at work')
   expect(seen).toContain('On a plan')
-  expect(seen.includes('Long done')).toBe(false)
+  expect(seen.includes('Between turns')).toBe(false)
+  expect(seen.includes('Ended')).toBe(false)
+})
+
+const agent = (id: string, description: string, status = 'running', taskStatus = status) =>
+  ({ id, description, type: 'general-purpose', status, taskStatus, startTime: NOW - 120_000, tokenCount: 0 })
+// What a row is drawn with once every hook has had its say.
+const rowOf = async ($: any, a: ReturnType<typeof agent>, surface = 'terminal') => {
+  const ui = await $.ui.mount({
+    plugin: 'mtats', component: 'AgentRow', surface, requestId: a.id, props: { ...a, rowIds: [a.id] },
+  } as any)
+  await ui.drawn()
+  await ui.unmount()
+  return rows[a.id]
+}
+
+test('a finished helper that still holds a job is listed after the working ones and is not at work', async ($, on) => {
+  engine(on, 0, null, [agent('h0', 'Left a job', 'waiting', 'completed'), agent('h1', 'At work')])
+  await start($)
+  const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
+  expect(seen).toContain('Keep open: 1 helper at work')
+  expect(seen).toContain('finished, job still runs')
+  expect(seen.indexOf('At work') < seen.indexOf('Left a job')).toBe(true)
+  expect((await rowOf($, agent('h0', 'Left a job', 'waiting', 'completed'))).isHidden).toBe(true)
+})
+
+test('only a finished helper with a job keeps the tab open', async ($, on) => {
+  engine(on, 0, null, [agent('h0', 'Left a job', 'waiting', 'completed')])
+  await start($)
+  const seen = textOf(await (await $.ui.mount(hint(120))).drawn())
+  expect(seen).toContain('Keep open: 1 finished helper has a job running')
+  expect(seen.includes('at work')).toBe(false)
+})
+
+test('a sixth helper is counted in ours and hidden in theirs', async ($, on) => {
+  engine(on, 6, null)
+  await start($)
+  expect(await words(await $.ui.mount(hint(120)))).toContain('and 1 more')
+  const sixth = await rowOf($, agent('h5', 'Helper number 5'))
+  expect(sixth.isHidden).toBe(true)
+})
+
+test('a failed helper is not listed, and its row is hidden on the terminal', async ($, on) => {
+  const failed = agent('h0', 'Broke', 'failed')
+  engine(on, 0, null, [failed])
+  await start($)
+  expect(textOf(await (await $.ui.mount(hint(120))).drawn()).includes('Broke')).toBe(false)
+  expect((await rowOf($, failed)).isHidden).toBe(true)
+})
+
+test('a row is hidden before the first look', async ($, on) => {
+  engine(on, 0, null, [])
+  expect((await rowOf($, agent('new', 'Just started'))).isHidden).toBe(true)
+})
+
+test('off the terminal a row is Claude Code\'s', async ($, on) => {
+  engine(on, 0, null, [])
+  expect((await rowOf($, agent('new', 'Just started'), 'desktop')).isHidden).toBeFalsy()
 })
 
 test('red while something would stop, yellow while something is open, green only by a note', () => {
@@ -297,6 +502,10 @@ test('red while something would stop, yellow while something is open, green only
   expect(look('idle', 0, 0, note('checking'))).toBe('undefined Checking if it can be closed')
   expect(canClose('idle', 0, 0, null).color).toBe('warning')
   expect(canClose('idle', 0, 0, note('something new')).color).toBe('warning')
+})
+
+test('two finished helpers with jobs are named in the plural', () => {
+  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running')
 })
 
 test('a note counts only for the reply it was written for', () => {
@@ -320,7 +529,7 @@ test('the line turns red as a turn starts and green once a note follows it', asy
   engine(on, 0, JSON.stringify(cache), undefined, { at, sessions: { me: { state: 'done', words: '', since: at - 60 } } })
   await start($)
   const ui = await $.ui.mount(hint(120, ''))
-  expect(textOf(await ui.drawn())).toContain('This session · ● Safe to close · This work')
+  expect(textOf(await ui.drawn())).toContain('This session · ~/code/website · ● Safe to close · This work')
   expect(await words(ui)).toContain('"success"')
   await $.session.state({ status: 'busy' })
   expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn · This work')
@@ -382,6 +591,7 @@ test('the score rolls up and never passes the day, and midnight starts at 0', as
     last = now.score
   }
   expect(last).toBe(1_003_120)
+  expect(textOf(await ui.drawn())).toContain(' wrote 3.1k, 100% counted')
   await clock.advance(10_000)
   expect(await scoreShown(ui)).toEqual({ score: 1_003_120, gain: '' })
   await clock.advance(15_000)
@@ -391,33 +601,36 @@ test('the score rolls up and never passes the day, and midnight starts at 0', as
   expect((await scoreShown(ui))!.score).toBe(40)
 })
 
-test('narrow widths drop the reset times, then on track, 5h, effort and the score, never context or week', () => {
+test('narrow widths drop the reset times, then the pace, 5h, effort and the score, never context or week', () => {
   const shown = (width: number) => topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 3_120).map(p => p.text).join('')
-  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% · on track 55% · resets 3d4h · score 1,234,567 +3,120')
-  expect(shown(112)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · on track 55% · score 1,234,567 +3,120')
-  expect(shown(96)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · score 1,234,567 +3,120')
+  expect(shown(200)).toContain('5h 20% resets 2h10m · week 82% / 55% · resets 3d4h · score 1,234,567 +3,120')
+  expect(shown(112)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% / 55% · score 1,234,567 +3,120')
+  expect(shown(96)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% / 55% · score 1,234,567')
+  expect(shown(91)).toBe('Opus 5.6 high · bypass permissions · context 33% · 5h 20% · week 82% · score 1,234,567')
   expect(shown(78)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82% · score 1,234,567')
   expect(shown(72)).toBe('Opus 5.6 · bypass permissions · context 33% · week 82% · score 1,234,567')
   expect(shown(60)).toBe('Opus 5.6 high · bypass permissions · context 33% · week 82%')
 })
 
-test('on track: early and late in the week, no reset time, a reset that has passed, and the colour agrees', () => {
+test('the pace: early and late in the week, no reset time, a reset that has passed, and the colour agrees', () => {
   const look = (week: string, left?: number) => {
     const parts = topLine(`context 1% | ${week}`, 'auto', 200, 0, undefined, 0, left)
-    const used = parts.find(p => p.text.startsWith('week '))!
-    return `${used.color ?? '-'} ${parts.map(p => p.text).join('').split('context 1% · ')[1]}`
+    const used = parts[parts.findIndex(p => p.text === 'week ') + 1]!
+    return `${used.color ?? (used.dim ? 'gray' : '-')} ${parts.map(p => p.text).join('').split('context 1% · ')[1]}`
   }
-  expect(look('week 9% resets 6d19h')).toBe('- week 9% · on track 3% · resets 6d19h')
-  // The first day counts as a whole one.
-  expect(look('week 15% resets 6d19h')).toBe('warning week 15% · on track 3% · resets 6d19h')
-  expect(look('week 90% resets 5h0m')).toBe('- week 90% · on track 97% · resets 5h0m')
-  expect(look('week 98% resets 5h0m')).toBe('warning week 98% · on track 97% · resets 5h0m')
+  expect(look('week 8% resets 6d19h')).toBe('gray week 8% / 3% · resets 6d19h')
+  expect(look('week 9% resets 6d19h')).toBe('warning week 9% / 3% · resets 6d19h')
+  expect(look('week 23% resets 6d19h')).toBe('#ff3b30 week 23% / 3% · resets 6d19h')
+  expect(look('week 90% resets 5h0m')).toBe('#2f9bff week 90% / 97% · resets 5h0m')
+  expect(look('week 98% resets 5h0m')).toBe('gray week 98% / 97% · resets 5h0m')
+  expect(look('week 100% resets 5h0m')).toBe('warning week 100% / 97% · resets 5h0m')
   expect(look('week 40%')).toBe('- week 40%')
   expect(look('week 40% resets 0m')).toBe('- week 40% · resets 0m')
   // The exact time left goes before the words.
-  expect(look('week 50% resets 3d12h', 5040)).toBe('warning week 50% · on track 50% · resets 3d12h')
-  expect(look('week 50% resets 3d12h', 5100)).toBe('warning week 50% · on track 49% · resets 3d12h')
-  expect(look('week 50% resets 3d12h', 4900)).toBe('- week 50% · on track 51% · resets 3d12h')
+  expect(look('week 50% resets 3d12h', 4400)).toBe('#2f9bff week 50% / 56% · resets 3d12h')
+  // What stays gray beside it is the pace, whatever the first number does.
+  const far = topLine('context 1% | week 90% resets 3d12h', 'auto', 200)
+  expect(far.find(p => p.text === ' / 50%')).toEqual({ text: ' / 50%', dim: true })
 })
 
 test('the exact reset comes from the helper\'s file for this session, and a passed one is not used', async ($, on) => {
@@ -425,10 +638,10 @@ test('the exact reset comes from the helper\'s file for this session, and a pass
   own = JSON.stringify({ reading: { resetsAt: NOW / 1000 + 86_400 } })
   await start($)
   const ui = await $.ui.mount(line(STATUS, 200))
-  expect(textOf(await ui.drawn())).toContain('on track 86%')
+  expect(textOf(await ui.drawn())).toContain('/ 86%')
   own = JSON.stringify({ reading: { resetsAt: NOW / 1000 - 60 } })
   await clock.advance(5000)
-  expect(textOf(await ui.drawn())).toContain('on track 55%')
+  expect(textOf(await ui.drawn())).toContain('/ 55%')
 })
 
 test('the last column is what each session scored today, blank for one with nothing', async ($, on) => {
@@ -757,4 +970,202 @@ test('clicks are taken in the columns the band is moved left over', async ($, on
   // The band reaches left of its place, and an absolute Box at its left edge is what lets those columns be clicked.
   expect(boxes.some(p => p.marginLeft < 0)).toBe(true)
   expect(boxes.some(p => p.position === 'absolute' && p.left === 0 && p.width >= 1)).toBe(true)
+})
+
+// The made-up days the app's tests read too: every line ends in a newline, except today's last.
+const dayFile = (day: string) => (BOARDS.days as Record<string, string[]>)[day]!.join('\n') + (day === BOARDS.today ? '' : '\n')
+const NAMES: Record<string, string> = BOARDS.names
+const EXPECT = BOARDS.expect
+const talliesTo = (today: string) => Object.fromEntries(Object.keys(BOARDS.days).filter(d => d <= today).map(d => [d, tally(dayFile(d))]))
+const triples = (rows: { id: string; points: number; percent: number }[]) => rows.slice(0, 5).map(r => [r.id, r.points, r.percent])
+const hhmm = (t: number) => { const d = new Date(t * 1000); return `${two(d.getHours())}:${two(d.getMinutes())}` }
+
+test('the shared fixture: every number, both boards and the card', () => {
+  const board = boardOf(talliesTo(BOARDS.today), BOARDS.today, NAMES)
+  expect(board.score).toBe(EXPECT.score)
+  expect(scoreOf(dayFile(BOARDS.today)).total).toBe(EXPECT.score)
+  expect(board.written).toBe(EXPECT.written)
+  expect(board.split).toEqual(EXPECT.split)
+  expect(board.usual).toBe(EXPECT.usual)
+  expect(board.last).toEqual(EXPECT.last)
+  expect(board.causes.map(c => [c.cause, c.percent, c.id])).toEqual(EXPECT.causes)
+  for (const [day, tips] of Object.entries(EXPECT.tips)) {
+    expect(boardOf(talliesTo(day), day, NAMES).tips.map(c => [c.cause, c.percent, c.id])).toEqual(tips)
+  }
+  expect(triples(board.most.sessions)).toEqual(EXPECT.sessions)
+  const labels: Record<string, string> = { ...EXPECT.labels }
+  for (const [id, t] of Object.entries(EXPECT.timed)) labels[id] = `${labels[id]!.replace(', ended', '')} ${hhmm(t as number)}`
+  for (const row of board.most.sessions.slice(0, 5)) expect(row.name).toBe(labels[row.id]!)
+  expect(triples(board.most.projects)).toEqual(EXPECT.projects)
+  expect(triples(board.most.days)).toEqual(EXPECT.days)
+  for (const row of board.most.days.slice(0, 5)) expect(row.name).toBe((EXPECT.dayLabels as Record<string, string>)[row.id]!)
+  expect(board.dayCount).toBe(EXPECT.dayCount)
+  expect(triples(board.share.sessions)).toEqual(EXPECT.shareSessions)
+  expect(triples(board.share.projects)).toEqual(EXPECT.shareProjects)
+  expect(triples(board.share.days)).toEqual(EXPECT.shareDays)
+  expect(cardOf(board)).toBe(EXPECT.card)
+  for (const name of [...Object.values(NAMES), 'kite', 'ash', 'fern', 'wren']) expect(cardOf(board).includes(name)).toBe(false)
+  expect(cardOf(board).split('mtats.app').length - 1).toBe(1)
+})
+
+test('short numbers are cut, and a session without a list goes by its project', () => {
+  expect([950, 12_099, 1_206_999].map(short)).toEqual(['950', '12.0k', '1.206M'])
+  const board = boardOf(talliesTo(BOARDS.today), BOARDS.today, null)
+  expect(board.most.sessions.map(r => r.name).includes('ash')).toBe(true)
+  expect(board.most.sessions.some(r => r.name.includes('ended'))).toBe(false)
+})
+
+const AT = new Date(2031, 2, 10, 12).getTime()
+const made = () => Object.fromEntries(Object.keys(BOARDS.days).map(d => [d, dayFile(d)])) as Days
+const PANE = (bodyColumns: number) => ({
+  plugin: 'mtats', component: 'Pane' as const, requestId: 'mtats-score', surface: 'terminal' as const,
+  props: { title: 'Token score', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 20 }, view: {} },
+})
+const open = ($: any) => $.command.run({ command: 'mtats', args: 'score' })
+// Each line of a Box as drawn, one Text or Button to a line.
+const linesIn = (node: any): string[] => {
+  if (Array.isArray(node)) return node.flatMap(linesIn)
+  if (!node || typeof node !== 'object') return []
+  if (node.type === 'Text') return [textOf(node)]
+  if (node.type === 'Button') return [String(node.props?.label)]
+  return linesIn(node.children ?? node.props?.children)
+}
+const scrollBox = (node: any): any => {
+  if (Array.isArray(node)) return node.map(scrollBox).find(Boolean)
+  if (!node || typeof node !== 'object') return
+  return node.props?.overflowY === 'scroll' ? node : scrollBox(node.children ?? node.props?.children)
+}
+const paneLines = async ($: any, columns: number) => {
+  const ui = await $.ui.mount(PANE(columns))
+  const tree = await ui.drawn()
+  await ui.unmount()
+  return { all: linesIn(tree), inside: linesIn(scrollBox(tree)) }
+}
+
+for (const width of [40, 59, 60, 100]) {
+  test(`the score pane at ${width} columns`, async ($, on) => {
+    engine(on, 0, null, undefined, undefined, made(), AT)
+    await start($)
+    await open($)
+    const { all, inside } = await paneLines($, width)
+    expect(all[0]).toBe('Token score  43,250 today, 45% counted (your last days: 20%)')
+    expect(all[1]).toBe('Copy card')
+    expect(inside).toEqual(all.slice(2))
+    const seen = all.join('\n')
+    expect(seen).toContain('Last turn  +3,600: wrote 12.0k, 30% counted. Re-reading took 50%, storing 20%.')
+    expect(seen).toContain('Today      wrote 96.4k: 45% counted. Re-reading took 33%, storing 22%.')
+    expect(seen).toContain('Re-reading took 33%, most in kite')
+    expect(seen).toContain('Not worth it: longer answers')
+    const from = all.findIndex(l => l.startsWith('Most points'))
+    const rows = all.slice(from)
+    // No list of sessions here, so each goes by its project.
+    if (width >= 60) {
+      expect(rows[0]).toContain('Best share, 20k+ written')
+      expect(rows[1]!.split('Sessions today').length).toBe(3)
+    } else {
+      expect(rows[0]).toBe('Most points')
+      expect(rows.indexOf('Best share, 20k+ written')).toBe(13)
+    }
+    for (const line of rows) expect(line.length <= width).toBe(true)
+  })
+}
+
+test('the score pane reads older files once, and a closed one reads none', async ($, on) => {
+  const clock = engine(on, 0, null, undefined, undefined, made(), AT)
+  await start($)
+  const olderReads = () => reads.filter(p => /usage-2031-0(2|3-0).*jsonl$/.test(p)).length
+  await clock.advance(20_000)
+  expect(olderReads()).toBe(0)
+  await open($)
+  // All but the one 30 days back.
+  expect(olderReads()).toBe(5)
+  await clock.advance(20_000)
+  await open($)
+  await clock.advance(20_000)
+  await open($)
+  expect(olderReads()).toBe(5)
+})
+
+test('copying: one press, one card, and a failure says so', async ($, on) => {
+  engine(on, 0, null, undefined, undefined, made(), AT)
+  await start($)
+  await open($)
+  const ui = await $.ui.mount(PANE(60))
+  await ui.drawn()
+  expect(copies.length).toBe(0)
+  await ui.press({ key: 'copy' })
+  expect(copies).toEqual([EXPECT.card])
+  let lines = linesIn(await ui.drawn())
+  expect(lines[1]).toBe('Copied. Paste it anywhere.')
+  expect(linesIn(scrollBox(await ui.drawn())).slice(1, 6).join('\n')).toBe(EXPECT.card)
+  for (const answer of ['refuses', 'throws'] as const) {
+    clipboard = answer
+    await ui.press({ key: 'copy' })
+    lines = linesIn(await ui.drawn())
+    expect(lines[1]).toBe('Could not copy. Select it here:')
+    expect(lines).toContain('mtats.app')
+  }
+  await open($)
+  expect(copies.length).toBe(3)
+  await ui.unmount()
+})
+
+test('the pane with no file, nothing today, a first day, and little written', async ($, on) => {
+  const days: Days = {}
+  const clock = engine(on, 0, null, undefined, undefined, days, AT)
+  await start($)
+  await open($)
+  expect((await paneLines($, 60)).all).toEqual(['No finished turn yet. The score starts with the next one.'])
+
+  days[daysBefore(BOARDS.today, 1)] = dayFile('2031-03-09')
+  await open($)
+  await open($)
+  let seen = (await paneLines($, 60)).all.join('\n')
+  expect(seen.startsWith('Token score  0 today\n')).toBe(true)
+  expect(seen).toContain('Nothing finished yet today.')
+  expect(seen).toContain('Projects, last 7 days')
+  for (const gone of ['Copy card', 'To score higher', 'Sessions today', 'Last turn']) expect(seen.includes(gone)).toBe(false)
+
+  delete days[daysBefore(BOARDS.today, 1)]
+  days[BOARDS.today] = turnLine('a', 100).replace('"s":"a"', '"s":"a","p":"kite"')
+  await open($)
+  await open($)
+  await clock.advance(5000)
+  seen = (await paneLines($, 60)).all.join('\n')
+  expect(seen).toContain('Your first day. Days start tomorrow.')
+  expect(seen).toContain('none with 20k yet')
+  for (const gone of ['your last days', 'To score higher']) expect(seen.includes(gone)).toBe(false)
+  const ui = await $.ui.mount(PANE(60))
+  await ui.press({ key: 'copy' })
+  expect(copies.at(-1)!.split('\n').length).toBe(4)
+  await ui.unmount()
+})
+
+test('an older Claude Code that cannot open a pane says so', async ($, on) => {
+  engine(on, 0, null)
+  isOld = true
+  await start($)
+  expect((await open($)).text).toBe('The score pane needs a newer Claude Code.')
+})
+
+test('a pane that cannot be placed is not called open, and is not left waiting', async ($, on) => {
+  engine(on, 0, null)
+  isUnplaced = true
+  await start($)
+  expect((await open($)).text).toBe('The score pane cannot be shown here.')
+  expect(panes).toEqual([])
+})
+
+test('back after more than 30 days is not a first day', async ($, on) => {
+  const days: Days = { [daysBefore(BOARDS.today, 40)]: dayFile('2031-03-09'), [BOARDS.today]: dayFile(BOARDS.today) }
+  engine(on, 0, null, undefined, undefined, days, AT)
+  await start($)
+  await open($)
+  const seen = (await paneLines($, 60)).all.join('\n')
+  expect(seen).toContain('Days, last 30 days')
+  expect(seen.includes('Your first day')).toBe(false)
+  const ui = await $.ui.mount(PANE(60))
+  await ui.press({ key: 'copy' })
+  expect(copies.at(-1)!.split('\n').length).toBe(4)
+  await ui.unmount()
 })

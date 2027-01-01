@@ -8,6 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source Scripts/release-env.sh
+unset MTATS_SHELL_TESTS
 VERSION="${1:-}"
 fail() { echo "preflight: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || fail "version must look like 1.2.3 or 1.2.3-rc.1"
