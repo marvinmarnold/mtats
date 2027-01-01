@@ -46,15 +46,15 @@ PY
   ! grep -rqiF www.mtats.app src public || broken "www.mtats.app has no DNS record"
 
   # The draft page: kept out of search, labelled, and linked from the README only.
-  page=src/pages/agents.astro
-  [[ -f "$page" ]] || broken "agents.astro: missing"
-  grep -q '<meta name="robots" content="noindex"' "$page" || broken "agents.astro: not marked noindex"
-  grep -q 'in development' "$page" || broken 'agents.astro: does not say "in development"'
-  grep -q '>In development<' "$page" || broken "agents.astro: has no visible label"
-  ! grep -qi agents public/sitemap.xml public/robots.txt || broken "sitemap.xml or robots.txt: names the agents page"
-  ! grep -qE "/agents|href=[\"'{\`]+(\./)?agents" -r --exclude=agents.astro src || broken "a page or a component other than the draft links to the agents page"
-  links=$({ grep -oF 'https://mtats.app/agents' ../README.md || true; } | wc -l)
-  [[ $links -eq 1 ]] || broken "README.md: needs the link to the agents page exactly once"
+  page=src/pages/agents-format.astro
+  [[ -f "$page" ]] || broken "agents-format.astro: missing"
+  grep -q '<meta name="robots" content="noindex"' "$page" || broken "agents-format.astro: not marked noindex"
+  grep -q 'in development' "$page" || broken 'agents-format.astro: does not say "in development"'
+  grep -q '>In development<' "$page" || broken "agents-format.astro: has no visible label"
+  ! grep -qi agents-format public/sitemap.xml public/robots.txt || broken "sitemap.xml or robots.txt: names the draft page"
+  ! grep -qE "/agents-format|href=[\"'{\`]+(\./)?agents-format" -r --exclude=agents-format.astro src || broken "a page or a component other than the draft links to the draft page"
+  links=$({ grep -oF 'https://mtats.app/agents-format' ../README.md || true; } | wc -l)
+  [[ $links -eq 1 ]] || broken "README.md: needs the link to the draft page exactly once"
 )
 copy() { rm -rf "$T/site"; mkdir "$T/site"; cp -R site/src site/public "$T/site/"; cp README.md "$T/"; }
 copy; OUT=$(check) || fail "$OUT"
@@ -87,18 +87,18 @@ src/pages/404.astro|s,github\.com/marvinmarnold/mtats,github.com/someone/else,|n
 src/styles/site.css|s,^:root,@import url(https://fonts.example/css); :root,|names another host
 src/pages/index.astro|s,https://mtats\.app/,https://www.mtats.app/,|www.mtats.app
 public/sitemap.xml|s,<urlset,<!-- www.mtats.app --><urlset,|www.mtats.app
-src/pages/agents.astro|/name="robots"/d|agents.astro: not marked noindex
-src/pages/agents.astro|s,in development,ready,g|does not say "in development"
-src/pages/agents.astro|s,>In development<,>Ready<,|has no visible label
-public/sitemap.xml|s,<urlset,<!-- agents --><urlset,|names the agents page
-public/robots.txt|s,^Allow:.*,# agents,|names the agents page
-src/pages/index.astro|s,</footer>,<a href="/agents">Agents</a></footer>,|links to the agents page
-src/pages/404.astro|s,href="/",href="agents",|links to the agents page
-src/components/MenuBar.astro|s,<svg,<a href="/agents"></a><svg,|links to the agents page
+src/pages/agents-format.astro|/name="robots"/d|agents-format.astro: not marked noindex
+src/pages/agents-format.astro|s,in development,ready,g|does not say "in development"
+src/pages/agents-format.astro|s,>In development<,>Ready<,|has no visible label
+public/sitemap.xml|s,<urlset,<!-- agents-format --><urlset,|names the draft page
+public/robots.txt|s,^Allow:.*,# agents-format,|names the draft page
+src/pages/index.astro|s,</footer>,<a href="/agents-format">Format</a></footer>,|links to the draft page
+src/pages/404.astro|s,href="/",href="agents-format",|links to the draft page
+src/components/StageBar.astro|s,<svg,<a href="/agents-format"></a><svg,|links to the draft page
 EDITS
 copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
-copy; rm "$T/site/public/screens/menubar.png"; rejected "index.astro: /screens/menubar.png is not under public/"
-copy; rm "$T/site/src/pages/agents.astro"; rejected "agents.astro: missing"
-copy; sed 's,https://mtats\.app/agents,https://mtats.app/,' README.md >"$T/README.md"; rejected "README.md: needs the link"
-copy; echo 'https://mtats.app/agents' >>"$T/README.md"; rejected "README.md: needs the link"
+copy; rm "$T/site/public/favicon.svg"; rejected "index.astro: /favicon.svg is not under public/"
+copy; rm "$T/site/src/pages/agents-format.astro"; rejected "agents-format.astro: missing"
+copy; sed 's,https://mtats\.app/agents-format,https://mtats.app/,' README.md >"$T/README.md"; rejected "README.md: needs the link"
+copy; echo 'https://mtats.app/agents-format' >>"$T/README.md"; rejected "README.md: needs the link"
 exit 0

@@ -1,99 +1,101 @@
 ---
 // SPDX-License-Identifier: MIT
-// A draft, served at /agents. It stays noindex, and the only link to it is in README.md.
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import '../styles/site.css';
+import Stage from '../components/Stage.astro';
 
-// Made-up values.
-const example = `{
-  "schema": 1,
-  "tool": "example-agent",
-  "source": "plugin",
-  "session_id": "00000000-0000-4000-8000-000000000000",
-  "as_of": 1800000000,
-  "windows": [
-    { "kind": "five_hour", "used_percent": 42, "resets_at": 1800009000, "window_minutes": 300 },
-    { "kind": "seven_day", "used_percent": 17.5, "resets_at": 1800500000, "window_minutes": 10080 }
-  ]
-}`;
+const files = import.meta.glob('../data/latest.json', { eager: true }) as Record<string, { default: any }>;
+const latest = Object.values(files)[0]?.default ?? null;
+const mb = latest ? (latest.sizeBytes / 1_000_000).toFixed(1) : null;
+const minOS = (latest ? String(latest.minimumSystemVersion) : readFileSync('../Scripts/min-macos.txt', 'utf8').trim()).replace(/\.0$/, '');
+const repo = 'https://github.com/marvinmarnold/mtats';
+const title = 'Agents · mtats';
+const description = 'mtats lists the coding agents running on your Mac: which are working, which one waits, and what it waits for.';
+const picture = resolve(process.cwd(), 'public/screens/agents.png');
+const header = existsSync(picture) ? readFileSync(picture) : null;
+const size = header && { w: Math.round(header.readUInt32BE(16) / 2), h: Math.round(header.readUInt32BE(20) / 2) };
 ---
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Agent limits (in development) · mtats</title>
-    <meta name="robots" content="noindex" />
-    <meta name="description" content="A draft file format for a reading that is in development and in no release of mtats yet." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3EBD9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15151A" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href="https://mtats.app/agents" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mtats.app/agents" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://mtats.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
-  <body>
-    <header class="hero">
-      <h1>Agent limits</h1>
-      <p class="soon">In development</p>
-      <p class="lede">mtats is going to show a coding agent's plan limits beside the machine's load. This reading is in development and is in no release yet. Nothing on this page works today. The file format below is a draft and may change until the reading ships.</p>
-    </header>
+  <body class="home">
+    <div class="chart">
+      <header class="top">
+        <a class="brand" href="/"><img src="/favicon.svg" width="44" height="44" alt="" />mtats</a>
+        <nav aria-label="Site">
+          <a class="navlink" href="/#monitor">Monitor</a>
+          <a class="navlink" href={repo}>Source on GitHub</a>
+        </nav>
+      </header>
+      <div class="solo">
+        <p class="kicker">A small system monitor for your Mac's menu bar.</p>
+        <h1>Agents</h1>
+        <p class="lede">mtats lists the coding agents running on your Mac: which are working, which one waits, and what it waits for. Click one and its terminal tab comes to the front.</p>
+        <Stage scene="agents" caption="A working model with sample sessions. Click the one that waits." />
+      </div>
+    </div>
     <main>
-      <section aria-labelledby="format-h">
-        <h2 id="format-h">The file format (draft)</h2>
-        <p>A tool that knows its plan limits would write them to small files, and mtats would read those files. Nothing reads them yet. What follows says what a writer would have to do and what the app is planned to do.</p>
-
-        <h3>Folder and file names</h3>
-        <ul>
-          <li>Folder (not final): <code>~/Library/Application Support/mtats/agents/</code></li>
-          <li>One file per session, named <code>&lt;tool&gt;-&lt;session id&gt;.json</code>.</li>
-          <li><code>&lt;tool&gt;</code> stands for the identifier of the tool that writes the file: lower-case letters, digits and hyphens. The identifiers the app will accept are going to be listed here when the reading ships.</li>
-          <li><code>&lt;session id&gt;</code> is the value of the <code>session_id</code> field: letters, digits and hyphens. A reading that belongs to no session goes in <code>&lt;tool&gt;-account.json</code>.</li>
-        </ul>
-
-        <h3>Writing</h3>
-        <ul>
-          <li>Write to a temporary name that starts with a dot, in the same folder, then rename it onto the final name. Never write the final name in place.</li>
-          <li>Rewrite the file when a value changes. A writer may skip a rewrite while the values are unchanged and <code>as_of</code> is under 300 seconds old.</li>
-          <li>A writer never deletes a file. The app will remove files older than 8 days.</li>
-        </ul>
-
-        <h3>Fields</h3>
-        <ul>
-          <li><code>schema</code>: 1. A reader will skip any other value.</li>
-          <li><code>tool</code>: the identifier, as in the file name.</li>
-          <li><code>source</code>: a short word for how the writer got the values. For diagnosis only.</li>
-          <li><code>session_id</code>: the tool's session id, or <code>account</code> for a reading that belongs to no session.</li>
-          <li><code>as_of</code>: Unix time in seconds at which the tool last reported these values.</li>
-          <li><code>windows</code>: a list. An empty list means that the tool reported no plan limits.</li>
-          <li><code>plan</code>: optional, a string. Only when the tool reports it.</li>
-        </ul>
-        <p>Each entry in <code>windows</code> has:</p>
-        <ul>
-          <li><code>kind</code>: an open string, for example <code>five_hour</code> or <code>seven_day</code>.</li>
-          <li><code>used_percent</code>: 0 to 100, with at most one decimal. A spend limit may pass 100.</li>
-          <li><code>resets_at</code>: Unix time in seconds, or null.</li>
-          <li><code>window_minutes</code>: the length of the window, for example 300 or 10080, or null.</li>
-        </ul>
-        <p>A reader will ignore fields it does not know.</p>
-
-        <h3>What a file must not hold</h3>
-        <p>A working folder, a model name, prompt text, a cost or an account name.</p>
-
-        <h3>Limits</h3>
-        <ul>
-          <li>A file is well under 1 KB. The app will skip a file over 4 KB.</li>
-          <li>It will skip a file whose name does not match the pattern.</li>
-          <li>It will skip a file whose <code>as_of</code> is more than 8 days old or more than 5 minutes ahead.</li>
-          <li>It will read at most the 64 newest files.</li>
-          <li>It will drop a window whose <code>resets_at</code> has passed.</li>
-          <li>The reading for a tool will be its file with the newest <code>as_of</code>.</li>
-        </ul>
-
-        <h3>Example</h3>
-        <p>Every value here is made up.</p>
-        <pre><code>{example}</code></pre>
+      <section aria-labelledby="list-h">
+        <h2 id="list-h">Every session, one list</h2>
+        <p>Each session has a row: its name, what it is doing, its folder and how long it has run. The ones that need you come first, and the menu bar item shows a mark. Sessions that stopped and wait for an answer are listed apart, with what they wait for.</p>
+        <p>It lists the sessions of Claude Code. The list needs no setup.</p>
+        <p>A click finds tabs in Terminal, iTerm2 and Ghostty. On a first click, macOS asks whether mtats may control that app.</p>
+        <p>The list of sessions comes from the Claude Code on your Mac, the running processes and a few small state files. Transcripts are not opened.</p>
+        {size && (
+          <figure class="shot">
+            <img src="/screens/agents.png" width={size.w} height={size.h} alt="The mtats panel with the Agents section open: a list of sample sessions, each with its state, folder and age" loading="lazy" decoding="async" />
+            <figcaption>The list in the app's own panel, with sample sessions.</figcaption>
+          </figure>
+        )}
+      </section>
+      <section id="end" aria-labelledby="get-h">
+        <h2 id="get-h">Get mtats</h2>
+        {latest ? (
+          <>
+            <p class="unsupported" role="status" data-min-os={minOS}></p>
+            <a class="button" href="/download">Download mtats {latest.version}</a>
+            <p class="needs">{mb} MB · macOS {minOS} or later, Apple silicon · signed and notarized by Apple</p>
+          </>
+        ) : (
+          <p>A release is on its way. It needs macOS {minOS} or later and Apple silicon. <a href={repo}>Watch the repository on GitHub</a></p>
+        )}
+        <p class="independent">mtats is independently developed and is not affiliated with, endorsed by or sponsored by the companies whose tools are named on this page.</p>
       </section>
     </main>
     <footer>
       <a href="/">mtats home page</a>
-      <a href="https://github.com/marvinmarnold/mtats">Source on GitHub</a>
+      <a href={repo}>Source on GitHub (MIT)</a>
+      <a href={`${repo}/releases`}>Releases</a>
     </footer>
+    <script>
+      import { unsupportedMac } from '../scripts/unsupported-mac.js';
+      const warning = document.querySelector<HTMLElement>('.unsupported');
+      if (warning) {
+        unsupportedMac((navigator as any).userAgentData, warning.dataset.minOs!).then((why) => {
+          if (!why) return;
+          warning.textContent = why;
+        });
+      }
+    </script>
   </body>
 </html>
