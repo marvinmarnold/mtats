@@ -99,7 +99,7 @@ private struct TopModel {
 // MARK: the terminal
 
 private var topSaved = termios()
-private var topOnScreen = false, topAway = false
+private var topOnScreen = false, topAway = false, topChild = pid_t()
 private let topEnter = "\u{1B}[?1049h\u{1B}[?25l\u{1B}[?7l\u{1B}[2J"
 private let topLeave = strdup("\u{1B}[?7h\u{1B}[?25h\u{1B}[?1049l")!
 
@@ -107,8 +107,8 @@ private func enterScreen() {
     var raw = topSaved
     raw.c_lflag &= ~tcflag_t(ECHO | ICANON | ISIG | IEXTEN)
     raw.c_iflag &= ~tcflag_t(IXON | ICRNL)
-    tcsetattr(0, TCSANOW, &raw)
     topOnScreen = true
+    tcsetattr(0, TCSANOW, &raw)
     send(topEnter)
 }
 
@@ -132,10 +132,13 @@ private func send(_ text: String) {
 }
 
 private func watchSignals() {
+    // A global is made at its first use, which must not be inside a handler.
+    _ = (topLeave, topOnScreen, topAway, topChild, topSaved)
     for number in [SIGHUP, SIGTERM, SIGPIPE, SIGINT, SIGQUIT] {
         signal(number) { number in
             // Ctrl-C in an opened session is that session's.
             if topAway, number == SIGINT || number == SIGQUIT { return }
+            if topAway, topChild > 0 { kill(topChild, number) }
             leaveScreen()
             _exit(0)
         }
@@ -166,7 +169,8 @@ private func hand(to command: [String], folder: String? = nil) -> String? {
     topAway = true
     defer { topAway = false; enterScreen(); tcflush(0, TCIFLUSH) }
     var env = environment
-    env["TMUX"] = nil
+    // tmux refuses to attach from inside another; to move its own client it must know which one that is.
+    if command.contains("attach-session") { env["TMUX"] = nil }
     let argv: [UnsafeMutablePointer<CChar>?] = command.map { strdup($0) } + [nil]
     let envp: [UnsafeMutablePointer<CChar>?] = env.map { strdup($0.key + "=" + $0.value) } + [nil]
     defer { (argv + envp).forEach { free($0) } }
