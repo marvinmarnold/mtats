@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The score pane: why the number moved, how to score higher, and two boards of one's own work. It only draws:
 // every number comes with the board it is given.
-import type { EngineInterface, UiPress } from 'claude-code'
+import type { EngineInterface, UiPressArgument } from 'claude-code'
 
 import type { Board, Cause, Loss, Row, Rows } from '../types'
 import { BAR, cut, grouped, short } from './score'
@@ -69,7 +69,7 @@ export type Copied = { isCopied: boolean; card: string } | null
 const COPIED = 'Copied. Paste it anywhere.'
 const NOT_COPIED = 'Could not copy. Select it here:'
 
-export const drawBoard = ({ Box, Text, Button }: Elements, board: Board, copied: Copied, columns: number, onCopy: (press: UiPress) => unknown) => {
+export const drawBoard = ({ Box, Text, Button }: Elements, board: Board, copied: Copied, columns: number, onCopy: (press: UiPressArgument) => unknown) => {
   if (!board.hasFile) return <Text>No finished turn yet. The score starts with the next one.</Text>
   const blank = (key: string) => <Text key={key}> </Text>
   const [counted, reading, storing] = board.split
