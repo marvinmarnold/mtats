@@ -99,6 +99,14 @@ STATUS=0; $PY Scripts/ci/probe-check.py "$T/ten.csv" "$T/facts.txt" "$BUDGETS" "
 is "$STATUS" 0
 grep -qF '| WindowServer CPU ms/s, after quit | 7.00 |' "$T/out" || fail "no after-quit figure"
 
+# The waits are shown and handed on, and never a reason to fail, measured or not.
+passes "$T/ten.csv" '$a\
+time launch_items_ms 999999\
+untimed panel_open_ms no panel'
+has "$OUT" "| ms from process start to menu bar items | 999999 |"
+has "$OUT" "| ms from click to panel with content | not measured: no panel |"
+grep -qx "result launch_items_ms 999999" "$T/facts.txt" || fail "the wait is not in the facts"
+
 # Ticks: the app's own count, one for each firing of its clock. 80% of 60 is 48.
 passes "$T/ten.csv" 's/^ticks_reported .*/ticks_reported 48/'
 refuses "did not sample: 40 ticks seen, under 80% of the 60 expected" "$T/ten.csv" 's/^ticks_reported .*/ticks_reported 40/'
