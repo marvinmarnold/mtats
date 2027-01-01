@@ -21,7 +21,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 Scripts/smoke-copy.sh "$APP" "$COPY" "$ID"
 swiftc -o "$WORK/menubar" Scripts/ci/menubar.swift
-open -n "$COPY" --args --smoke-test-exit-after=75 -SUEnableAutomaticChecks '<false/>' -publicIPLookupEnabled '<false/>' -compactMenuBar '<true/>'
+open -n "$COPY" --args --smoke-test-exit-after=75 -SUEnableAutomaticChecks '<false/>' -publicIPLookupEnabled '<false/>' -compactMenuBar '<true/>' -restartAfterQuiet 0
 for _ in $(seq 20); do PID=$(pgrep -f "$COPY/Contents/MacOS/mtats" | head -1) && break; sleep 0.3; done
 [ -n "$PID" ] || fail "the copy did not start"
 mb() { footprint "$PID" | awk '$1 == "phys_footprint:" { print ($3 == "KB" ? $2 / 1024 : $3 == "GB" ? $2 * 1024 : $2) }'; }

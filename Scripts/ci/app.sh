@@ -10,7 +10,7 @@
 
 launch() {
   T0=$(date '+%Y-%m-%d %H:%M:%S')
-  local line=(${OPEN_OPTIONS[@]+"${OPEN_OPTIONS[@]}"} "$APP" --args -SUEnableAutomaticChecks '<false/>' "$@")
+  local line=(${OPEN_OPTIONS[@]+"${OPEN_OPTIONS[@]}"} "$APP" --args -SUEnableAutomaticChecks '<false/>' -restartAfterQuiet 0 "$@")
   # Right after a quit the system can still answer "no such process" (-600): once more after a pause.
   open "${line[@]}" || { sleep 5; open "${line[@]}" || true; }
   PID=""
