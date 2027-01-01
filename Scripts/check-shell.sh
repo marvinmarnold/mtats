@@ -19,7 +19,7 @@ if [[ -z "$SC" ]] || ! is_pinned "$SC"; then
       *) echo "check-shell: no shellcheck $VERSION for $(uname -m)" >&2; exit 1 ;;
     esac
     mkdir -p "$DEST"
-    curl -fsSL --retry 3 -o "$DEST/shellcheck.tar.gz" "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/shellcheck-v$VERSION.darwin.$ARCH.tar.gz"
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 -o "$DEST/shellcheck.tar.gz" "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/shellcheck-v$VERSION.darwin.$ARCH.tar.gz"
     echo "$SHA  $DEST/shellcheck.tar.gz" | shasum -a 256 -c -
     tar -xzf "$DEST/shellcheck.tar.gz" -C "$DEST"
   fi
