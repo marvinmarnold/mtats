@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE=$(mktemp -d); MNT=$(mktemp -d); RW="$STAGE.rw.dmg"
 # hdiutil can find a volume busy just after it was written (seen on the hosted macOS 27 image), so it is tried again.
 # Not -quiet, which would hide why it failed.
-retry() { local i; for i in 1 2 3 4; do "$@" >/dev/null && return 0; sleep 3; done; "$@" >/dev/null; }
+retry() { for _ in 1 2 3 4; do "$@" >/dev/null && return 0; sleep 3; done; "$@" >/dev/null; }
 cleanup() { hdiutil detach -quiet "$MNT" 2>/dev/null || true; rm -rf "$STAGE" "$MNT" "$RW"; }
 trap cleanup EXIT
 ditto "$APP" "$STAGE/mtats.app"

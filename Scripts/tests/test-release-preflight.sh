@@ -16,7 +16,6 @@ printf '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></chann
 GOOD="file://$T/feed.xml"
 # The update guard (M-1) reads the channel appcast; tests feed it a local file instead of the bucket.
 export APPCAST_FILE="$T/feed.xml"
-run() { PREFLIGHT_SKIP_BUILD=1 "$@" ; }
 # Fixture versions are never published: this one stands in for the candidate that closed the old beta feed.
 export MTATS_LAST_OLD_BETA_VERSION=9.9.8-rc.1
 printf '<rss><channel><item><sparkle:shortVersionString>9.9.8-rc.1</sparkle:shortVersionString></item></channel></rss>' >"$T/old-beta.xml"

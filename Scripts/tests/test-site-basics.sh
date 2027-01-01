@@ -107,7 +107,7 @@ src/pages/index.astro|s,</footer>,<a href="/agents-format">Format</a></footer>,|
 src/pages/404.astro|s,href="/",href="agents-format",|links to the draft page
 src/components/StageBar.astro|s,<svg,<a href="/agents-format"></a><svg,|links to the draft page
 EDITS
-copy; rm -f "$T/site/public/screens/agents.png"; PICTURE_PENDING= rejected "/screens/agents.png is not under public/"
+copy; rm -f "$T/site/public/screens/agents.png"; PICTURE_PENDING='' rejected "/screens/agents.png is not under public/"
 copy; mkdir -p "$T/site/public/screens"; : >"$T/site/public/screens/agents.png"
 PICTURE_PENDING=/screens/agents.png rejected "empty the pending entry"
 for page in index agents; do
