@@ -64,8 +64,12 @@ final class HelperUpdateTests: XCTestCase {
 
     func testAnAppOutsideTheApplicationsFoldersWritesNothing() throws {
         try Data("old".utf8).write(to: installed)
-        update(applications: ["/Applications"])
-        updateHelper(app: app, home: root.appendingPathComponent("other").path)
+        let outside = root.appendingPathComponent("Downloads/mtats.app")
+        try FileManager.default.createDirectory(at: outside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: app, to: outside)
+        updateHelper(app: outside, home: root.path)
         XCTAssertEqual(text(), "old")
+        updateHelper(app: app, home: root.path)
+        XCTAssertEqual(text(), "new", "the person's own Applications folder counts")
     }
 }
