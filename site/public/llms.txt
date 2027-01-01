@@ -1,0 +1,46 @@
+# mtats
+
+> A small system monitor for the Mac's menu bar. It shows CPU, memory, GPU and network use, and it lists the coding agents running on the Mac, with which one waits for its user. Free and open source under the MIT licence.
+
+mtats is the app in the menu bar; mAgents is the part of it that lists your coding agents. The list shows the sessions of Claude Code and needs no setup.
+
+mtats is independently developed and is not affiliated with, endorsed by or sponsored by the companies whose tools are named on this page.
+
+## What it does
+
+- Coding agents: which are working, which one waits, and what it waits for. A click on one brings its terminal tab to the front (Terminal, iTerm2 and Ghostty).
+- Readings: CPU, memory, GPU and network, with history graphs and the busiest apps. Disk and battery can be switched on in Settings.
+- Checkup, below CPU in the panel: what keeps the Mac awake, which of your programs listen on a port, which developer tools have run for more than a day, and which app has written the most to disk.
+
+## Install
+
+Requires macOS 15 or later and Apple silicon. The app is signed and notarized by Apple.
+
+By hand: download the disk image from https://mtats.app/download, open it, drag mtats to Applications, and open mtats from there.
+
+In a terminal, on a Mac that does not have mtats yet:
+
+```
+dir="$(mktemp -d)"
+curl -fL -o "$dir/mtats.dmg" https://mtats.app/download
+hdiutil attach "$dir/mtats.dmg" -nobrowse -readonly -mountpoint "$dir/disk"
+ditto "$dir/disk/mtats.app" /Applications/mtats.app
+hdiutil detach "$dir/disk"
+rm "$dir/mtats.dmg"
+open /Applications/mtats.app
+```
+
+mtats has no Dock icon; look for it in the menu bar. It checks for updates once a day, which Settings can turn off.
+
+## Privacy
+
+No telemetry, no crash reporting, no accounts. The app makes two kinds of outbound request: the daily update check, and a public-IP lookup that is off unless you turn it on. The lists of apps and agents, and what Checkup finds, stay on the Mac.
+
+## Links
+
+- [Home page](https://mtats.app/): what it shows, with short clips
+- [mAgents](https://mtats.app/agents): the list of coding agents, with a working model
+- [Privacy](https://mtats.app/#privacy): what it reads, and what leaves the Mac
+- [Source code](https://github.com/marvinmarnold/mtats): Swift, with build instructions in the README
+- [Releases](https://github.com/marvinmarnold/mtats/releases): what changed in each version
+- [Report a problem](https://github.com/marvinmarnold/mtats/issues)
