@@ -729,7 +729,7 @@ export const register: Register = on => {
     const l = await read($, moving)
     const quietOpen = await read($, isQuietOpen)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const width = (e.viewport?.columns ?? 80) - 4
+    const width = Math.max(20, (e.viewport?.columns ?? 80) - 4)
     const { value: mode = 'default' } = await $.state.get({ plugin: 'engine', key: 'mode' } as const)
     const covered = (LABELS[mode] ?? '').length
     // A narrow terminal, a phone over SSH among them: shorter words, and the columns one can do without go.

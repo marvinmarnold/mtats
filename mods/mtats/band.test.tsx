@@ -125,15 +125,15 @@ const textOf = (node: any): string =>
     : Array.isArray(node) ? node.map(textOf).join('')
       : node ? textOf(node.children ?? node.props?.children ?? '') + (node.props?.label ?? '') : ''
 
-for (const width of [60, 100, 200]) {
+for (const width of [45, 60, 76, 100, 200]) {
   test(`draws at ${width} columns`, async ($, on) => {
     engine(on, 3, CACHE)
     await start($)
     const ui = await $.ui.mount(hint(width))
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
-    expect(textOf(await ui.drawn())).toContain(`${width < 100 ? '~/code…bsite' : 'This session · ~/code/website'} · ● Keep open: 3 helpers at work`)
-    expect(textOf(await ui.drawn())).toContain(`${width < 100 ? 'Others' : 'Other sessions'} · 1 needs you`)
+    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
+    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
     expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
@@ -143,7 +143,7 @@ for (const width of [60, 100, 200]) {
     // A narrow terminal goes without the model and the verdict, and the lines keep to their own width.
     expect(open.includes('Codex')).toBe(width >= 100)
     expect((await ui.drawn() as any).props.width).toBe(width - 4)
-    if (width < 100) for (const row of textOf(await ui.drawn()).split('\n')) expect(row.includes('Look before closing   ')).toBe(false)
+    expect(open.includes('Look before closing')).toBe(width >= 64)
     await ui.unmount()
   })
 }
