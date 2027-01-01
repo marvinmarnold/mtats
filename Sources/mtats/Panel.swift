@@ -53,12 +53,14 @@ final class Panel: NSObject, NSPopoverDelegate {
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
     var onPress: (NSStatusBarButton, String?) -> Void = { _, _ in }
+    var remote: ((NSStatusBarButton) -> Void)?
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
     init(content: @escaping () -> AnyView, onChange: @escaping (Bool) -> Void) { (self.content, self.onChange) = (content, onChange) }
 
     @objc func press(_ button: NSStatusBarButton) {
+        if let remote { return remote(button) }
         let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
         switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, otherItem: button !== anchor, pressed: pressed, openedAt: openedAt) {
         case .open:

@@ -29,6 +29,11 @@ public final class StatusBarController {
     private let updateControls: UpdateControls?
     private let store: WidgetStore
     private let selection = PanelSelection()
+    static let isHelper = Bundle.main.bundleIdentifier?.hasSuffix(".panel") == true
+    private let link = SpikeLink()
+    private var spikePanel: NSPanel?
+    private var spikeMonitors: [Any?] = []
+    var spikeClosed: () -> Void = {}
     private lazy var panel: Panel = {
         let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
             (selection.link, selection.showsStopped) = (nil, false)
@@ -38,6 +43,13 @@ public final class StatusBarController {
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
         selection.save = { [settings] in settings.foldedSections = $0 }
+        if Self.spike == 3, !Self.isHelper {
+            link.onOpen = { [unowned self] in if let url = URL(string: $0) { opener.open(url, inApp: false) } }
+            panel.remote = { [unowned self] button in
+                guard let window = button.window else { return }
+                if link.isOpen { link.send("close") } else { link.send("show \(window.frame.midX) \(window.frame.minY)") }
+            }
+        }
         return panel
     }()
 
@@ -127,6 +139,62 @@ public final class StatusBarController {
         takeDown("NSStatusItem ", then: done)
     }
 
+    // MARK: - SPIKE: the helper's side
+
+    func spikeShow(midX: Double, top: Double) {
+        spikeClose()
+        selection.only = shown.map(\.widget.id)
+        selection.folded = settings.foldedSections
+        (selection.link, selection.showsStopped) = (nil, false)
+        store.panel(isOpen: true, only: Set(selection.only))
+        let controller = NSHostingController(rootView: panelView())
+        controller.sizingOptions = [.preferredContentSize]
+        let window = SpikePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.level = .popUpMenu
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        (window.backgroundColor, window.isOpaque, window.hasShadow) = (.clear, false, true)
+        let size = controller.view.fittingSize
+        let ground: NSView
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.contentView = controller.view
+            ground = glass
+        } else {
+            let effect = NSVisualEffectView()
+            effect.addSubview(controller.view)
+            ground = effect
+        }
+        window.contentView = ground
+        controller.view.frame = NSRect(origin: .zero, size: size)
+        var right: CGFloat = CGFloat(midX)
+        for screen in NSScreen.screens where screen.frame.minX <= right && right <= screen.frame.maxX { right = screen.visibleFrame.maxX; break }
+        let x: CGFloat = min(CGFloat(midX) - size.width / 2, right - size.width - 8)
+        window.setFrame(NSRect(x: x, y: CGFloat(top) - size.height - 4, width: size.width, height: size.height), display: true)
+        spikePanel = window
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        let front: String = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+        print("shown key=\(window.isKeyWindow) active=\(NSApp.isActive) front=\(front)")
+        let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event -> NSEvent? in
+            guard let self, event.window === self.spikePanel else { return event }
+            if event.keyCode == 53 { self.spikeClose(); return nil }
+            return self.key(event.keyCode) ? nil : event
+        }
+        let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] (_: NSEvent) in self?.spikeClose() }
+        spikeMonitors = [keys, clicks]
+    }
+
+    func spikeClose() {
+        guard let window = spikePanel else { return }
+        spikeMonitors.compactMap { $0 }.forEach(NSEvent.removeMonitor)
+        spikeMonitors = []
+        window.orderOut(nil)
+        window.contentView = nil
+        spikePanel = nil
+        store.panel(isOpen: false)
+        spikeClosed()
+    }
+
     // MARK: - What the panel and Settings show
 
     private var inPanel: [WidgetState] { selection.only.compactMap { id in shown.first { $0.widget.id == id } } }
@@ -155,7 +223,7 @@ public final class StatusBarController {
 
     private func panelView() -> AnyView {
         // The panel goes first, so that it is not in front of what the button opens.
-        func closing(_ act: @escaping () -> Void) -> () -> Void { { [weak self] in self?.panel.close(); act() } }
+        func closing(_ act: @escaping () -> Void) -> () -> Void { { [weak self] in self?.panel.close(); self?.spikeClose(); act() } }
         return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
                                   selection: selection) {
@@ -164,6 +232,7 @@ public final class StatusBarController {
                 let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }
                     .environment(\.openURL, OpenURLAction { [weak self] url in
+                        if Self.isHelper { self?.spikeClose(); print("open \(url.absoluteString)"); return .handled }
                         self?.panel.close()
                         self?.opener.open(url, inApp: own)
                         return .handled
@@ -175,6 +244,7 @@ public final class StatusBarController {
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where
     /// the person put it, but its view tree goes when it is closed and is made again at the next opening.
     func openSettings(welcome: Bool = false) {
+        if Self.spike == 3, !Self.isHelper { return link.send("settings") }
         let window = settingsWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         if !(window.contentView is NSHostingView<SettingsView>) {
             window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, store: store, updateControls: updateControls,

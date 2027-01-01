@@ -24,12 +24,14 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
 
 /// Read before anything writes a preference: an install that has any is not new. A test or a probe is not a person.
-let isFirstLaunch = !isSmokeTest && !printsTicks && (UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]).isEmpty
+let isFirstLaunch = !StatusBarController.isHelper && !isSmokeTest && !printsTicks && (UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]).isEmpty
 let settings = SettingsStore()
 let loader = PluginLoader()
-let builtInDirectory = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Plugins")
+/// SPIKE: the helper sits in Contents/Helpers and loads the app's own widgets.
+let appBundle = StatusBarController.isHelper ? Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() : Bundle.main.bundleURL
+let builtInDirectory = appBundle.appendingPathComponent("Contents/Resources/Plugins")
 /// None in a smoke test: what it loads must not depend on the machine.
-let userDirectory = isSmokeTest ? nil : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+let userDirectory = isSmokeTest || StatusBarController.isHelper ? nil : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("mtats/Plugins")
 
 /// Shown once, before a third-party plugin's code first runs: the person must be able to say no.
@@ -54,12 +56,17 @@ if widgets.isEmpty {
 let updaterDelegate = UpdaterDelegate(defaults: .standard)
 let userDriverDelegate = UserDriverDelegate()
 let updaterController: SPUStandardUpdaterController? =
-    UpdateChannel.isEnabled(infoDictionary: Bundle.main.infoDictionary, isSmokeTest: isSmokeTest)
+    UpdateChannel.isEnabled(infoDictionary: Bundle.main.infoDictionary, isSmokeTest: isSmokeTest) && !StatusBarController.isHelper
     ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: updaterDelegate, userDriverDelegate: userDriverDelegate)
     : nil
 let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder) }
 let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
+if StatusBarController.isHelper {
+    for widget in widgets { _ = store.add(widget) }
+    SpikeHelper.run(statusBar)
+    app.run()
+}
 statusBar.present(widgets: widgets)
 if isFirstLaunch {
     UserDefaults.standard.set(true, forKey: "welcomed") // or a launch that stores nothing else would count as new again
