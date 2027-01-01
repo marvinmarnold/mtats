@@ -63,6 +63,17 @@ for file in "$RELEASE" "$ROOT/.github/workflows/site.yml"; do
     || fail "$(basename "$file") must wait in the group 'release' with queue: max"
 done
 
+# A release tag cancels the optional runs of pull requests and no others.
+FIRST="$ROOT/.github/workflows/release-first.yml"
+optional_only() {
+  [[ "$(grep -E '^ +for workflow in ' "$1" | sed 's/^ *//')" == "for workflow in hosted-look compare-look compare-helper; do" ]] \
+    && grep -qF '/runs?event=pull_request&' "$1"
+}
+optional_only "$FIRST" || fail "release-first.yml must cancel only pull request runs of the three optional workflows"
+for edit in 's/in hosted-look/in ci hosted-look/' 's/event=pull_request&//'; do
+  sed "$edit" "$FIRST" >"$T/first.yml"; optional_only "$T/first.yml" && fail "a release-first.yml changed with $edit should not pass"
+done
+
 # One gate, and all of it: the whole line has to be there, without a `|| true` or another target.
 gate() { [[ "$(grep -cE '^ +(- )?run: make gate$' "$1")" == 1 ]]; }
 for f in "$CI" "$RELEASE"; do
