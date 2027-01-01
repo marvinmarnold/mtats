@@ -3,32 +3,13 @@
 import AgentsCore
 import Foundation
 
-public struct TopRow: Sendable {
-    /// The number of `mtats term`, which is also its key from 1 to 9.
-    public var number: Int
-    public var name, folder, tool: String
-    public var state: AgentState
-    public var waitingFor: String?
-    public var subtasks: Int
-    public var started: Double
-    /// Of the session and all below it; only read for a wide screen.
-    public var cpu: Double?
-    public var memory: UInt64?
-    public init(number: Int, name: String, folder: String = "?", tool: String = "claude", state: AgentState, waitingFor: String? = nil,
-                subtasks: Int = 0, started: Double = 0, cpu: Double? = nil, memory: UInt64? = nil) {
-        (self.number, self.name, self.folder, self.tool, self.state) = (number, name, folder, tool, state)
-        (self.waitingFor, self.subtasks, self.started, self.cpu, self.memory) = (waitingFor, subtasks, started, cpu, memory)
-    }
-}
-
 public struct TopScreen: Sendable {
     public var readings = TopReadings()
     public var host = ""
-    /// Nil until the list was read once.
-    public var rows: [TopRow]?
+    /// In the order shown, which is the order of the keys. Nil until the list was read once.
+    public var rows: [AgentEntry]?
     public var stopped = 0
     public var week: Double?
-    public var weekResets: Date?
     /// Why the list may be short.
     public var notice: String?
     /// The answer to a key.
@@ -45,6 +26,21 @@ private typealias Part = (text: String, colour: String?)
 private let dim = "2", red = "31"
 
 public enum TopLayout {
+    /// Those that need you, then working, then the rest. Within each, a session stays where it was and a new one
+    /// goes to the end, so that the number to press moves only when a state changes.
+    static func order(_ agents: [AgentEntry], previous: [String]) -> [AgentEntry] {
+        let place = Dictionary(previous.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        func key(_ a: AgentEntry) -> (AgentState, Int, Double, String) {
+            (min(a.state, .idle), place[a.id] ?? .max, a.started ?? 0, a.id)
+        }
+        return agents.filter(\.live).sorted { key($0) < key($1) }
+    }
+
+    /// The row a digit means. None right after the rows moved: the finger may have aimed at what was there before.
+    static func choice(digit: Int, rows: [AgentEntry], sinceMoved: TimeInterval) -> AgentEntry? {
+        sinceMoved >= 0.5 && digit >= 1 && digit <= rows.count ? rows[digit - 1] : nil
+    }
+
     static func age(_ started: Double, now: Date) -> String {
         guard started > 0 else { return "" }
         let s = max(0, Int(now.timeIntervalSince1970 - started))
@@ -52,19 +48,18 @@ public enum TopLayout {
         return s >= 3600 ? "\(s / 3600)h" : "\(s / 60)m"
     }
 
-    static func bytes(_ n: UInt64) -> String {
+    static func gigabytes(_ n: UInt64) -> String {
         let gb = Double(n) / Double(1 << 30)
-        if gb >= 100 { return String(format: "%.0f GB", gb) }
-        return gb >= 1 ? String(format: "%.1f GB", gb) : String(format: "%.0f MB", Double(n) / Double(1 << 20))
+        return String(format: gb >= 100 ? "%.0f" : "%.1f", gb)
     }
 
-    static func words(_ row: TopRow) -> String {
-        switch row.state {
+    static func words(_ a: AgentEntry) -> String {
+        switch a.state {
         case .needsYou:
-            var why = row.waitingFor.map { Bar.clean($0) } ?? "needs you"
+            var why = a.waitingFor.map { Bar.clean($0) } ?? "needs you"
             if why.hasSuffix(" prompt") { why.removeLast(7) }
             return "! " + why
-        case .working: return row.subtasks > 0 ? "* \(row.subtasks) subtask" + (row.subtasks == 1 ? "" : "s") : "* working"
+        case .working: return a.subtasks > 0 ? "* \(a.subtasks) subtask" + (a.subtasks == 1 ? "" : "s") : "* working"
         case .idle: return "  idle"
         default: return "  running"
         }
@@ -77,16 +72,18 @@ public enum TopLayout {
     }
 
     private static func ascii(_ s: String) -> String {
-        let latin = s.replacingOccurrences(of: "…", with: "~").replacingOccurrences(of: "·", with: "-")
-            .applyingTransform(.toLatin, reverse: false)?.folding(options: .diacriticInsensitive, locale: nil) ?? s
+        let latin = s.replacingOccurrences(of: "…", with: "~").applyingTransform(.toLatin, reverse: false)?
+            .folding(options: .diacriticInsensitive, locale: nil) ?? s
         return String(latin.unicodeScalars.map { $0.value < 127 && $0.value >= 32 ? Character($0) : "?" })
     }
 
-    /// The parts cut to the width, then painted, so that no line can be too wide.
+    /// The parts cut to the width, then painted, so that no line can be too wide. Whatever a session, a process or
+    /// the Mac is called, no control character of it reaches the terminal.
     private static func paint(_ parts: [Part], _ width: Int, _ screen: TopScreen) -> String {
         var out = "", left = width
         for part in parts where left > 0 {
-            var text = screen.plain || screen.ascii ? ascii(part.text) : part.text
+            var text = String(String.UnicodeScalarView(part.text.unicodeScalars.map { $0.properties.generalCategory == .control ? " " : $0 }))
+            if screen.plain || screen.ascii { text = ascii(text) }
             text = Bar.cut(text, left)
             if screen.plain || screen.ascii { text = ascii(text) }
             left -= Bar.width(text)
@@ -105,96 +102,63 @@ public enum TopLayout {
     }
 
     private static func head(_ screen: TopScreen, width: Int, now: Date) -> [[Part]] {
-        let r = screen.readings, wide = width >= 90
+        let r = screen.readings
         let clock = DateFormatter()
         (clock.locale, clock.dateFormat) = (Locale(identifier: "en_US_POSIX"), "HH:mm")
         var time = clock.string(from: now)
         if let booted = r.booted { time += "  up " + age(booted.timeIntervalSince1970, now: now) }
-        var out = [split([("mtats  ", nil), (Bar.cut(Bar.clean(screen.host), max(4, width - time.count - 9)), dim)], [(time, dim)], width)]
+        let title = split([("mtats  ", nil), (Bar.cut(Bar.clean(screen.host), max(4, width - time.count - 9)), dim)], [(time, dim)], width)
         func share(_ value: Double?) -> Part {
             guard let value else { return ("..", dim) }
             return ("\(Int((value * 100).rounded()))%", value >= 0.9 ? red : nil)
         }
         let blocks = Array("▁▂▃▄▅▆▇█")
-        let bars = screen.ascii || screen.plain ? "" : String(r.history.suffix(wide ? 16 : 8).map { blocks[min(7, Int($0 * 8))] })
+        let bars = screen.ascii || screen.plain ? "" : String(r.history.map { blocks[min(7, Int($0 * 8))] })
         var cpu: [Part] = [("CPU ", dim), share(r.cpu)]
         var memory: [Part] = [("MEM ", dim), share(r.memoryUsed.flatMap { used in r.memoryTotal.map { Double(used) / Double($0) } })]
-        if let used = r.memoryUsed, let total = r.memoryTotal {
-            memory.append(("  \(bytes(used).replacingOccurrences(of: " GB", with: "")) of \(Int(total >> 30)) GB", nil))
-        }
-        if !bars.isEmpty, length(cpu) + bars.count + 1 + 3 + length(memory) <= width { cpu.append((" " + bars, nil)) }
+        if let used = r.memoryUsed, let total = r.memoryTotal { memory.append(("  \(gigabytes(used)) of \(Int(total >> 30)) GB", nil)) }
+        if !bars.isEmpty, length(cpu) + bars.count + 4 + length(memory) <= width { cpu.append((" " + bars, nil)) }
         var disk: [Part] = [("DISK ", dim), ("..", dim)]
         if let free = r.diskFree {
-            disk = [("DISK ", dim), (bytes(free) + " free", r.diskTotal.map { Double(free) < Double($0) * 0.1 } == true ? red : nil)]
+            disk = [("DISK ", dim), (gigabytes(free) + " GB free", r.diskTotal.map { Double(free) < Double($0) * 0.1 } == true ? red : nil)]
         }
-        let column = max(3, (wide ? 24 : 20) - length(cpu))
-        let first = cpu + [(String(repeating: " ", count: column), nil)] + memory
-        if wide { out.append(first + [("   ", nil)] + disk) } else { out += [first, disk] }
         var busy: [Part] = [("busiest", dim)]
         for app in r.busiest {
             let text = app.name == "nothing" && app.cpu == 0 ? "nothing" : Bar.cut(Bar.clean(app.name), 14) + " \(Int(app.cpu.rounded()))%"
             busy.append(((busy.count > 1 ? "   " : "  ") + text, nil))
         }
         if r.busiest.isEmpty { busy.append(("  ..", dim)) }
-        if wide, !r.biggest.isEmpty {
-            busy.append(("        memory", dim))
-            for app in r.biggest { busy.append(("  " + Bar.cut(Bar.clean(app.name), 14) + " " + bytes(app.memory), nil)) }
-        }
-        out.append(busy)
-        return out
+        return [title, cpu + [(String(repeating: " ", count: max(3, 20 - length(cpu))), nil)] + memory, disk, busy]
     }
 
-    private static func counts(_ screen: TopScreen, width: Int, now: Date) -> [Part] {
+    private static func counts(_ screen: TopScreen, width: Int) -> [Part] {
         let rows = screen.rows ?? []
-        let waiting = rows.filter { $0.state == .needsYou }.count, working = rows.filter { $0.state == .working }.count
-        let idle = rows.count { $0.state == .idle }, running = rows.count - waiting - working - idle
         var parts: [Part] = []
-        func add(_ text: String, _ colour: String?) {
+        func add(_ state: AgentState, _ words: (Int) -> String, _ colour: String) {
+            let n = rows.count { $0.state == state }
+            guard n > 0 else { return }
             if !parts.isEmpty { parts.append(("   ", nil)) }
-            parts.append((text, colour))
+            parts.append((words(n), colour))
         }
-        if waiting > 0 { add("\(waiting) need\(waiting == 1 ? "s" : "") you", "1;33") }
-        if working > 0 { add("\(working) working", "32") }
-        if idle > 0 { add("\(idle) idle", dim) }
-        if running > 0 { add("\(running) running", dim) }
-        if parts.isEmpty { add(screen.rows == nil ? "Reading the agents" : "No agents running", dim) }
+        add(.needsYou, { "\($0) need\($0 == 1 ? "s" : "") you" }, "1;33")
+        add(.working, { "\($0) working" }, "32")
+        add(.idle, { "\($0) idle" }, dim)
+        add(.running, { "\($0) running" }, dim)
+        if parts.isEmpty { parts = [(screen.rows == nil ? "Reading the agents" : "No agents running", dim)] }
         guard let week = screen.week else { return parts }
-        var right: [Part] = [("week ", dim), ("\(Int(week))%", week >= 90 ? red : nil)]
-        if width >= 90, let left = Bar.left(screen.weekResets?.timeIntervalSince1970, now: now) { right.append((" resets " + left, dim)) }
-        return split(parts, right, width)
+        return split(parts, [("week ", dim), ("\(Int(week))%", week >= 90 ? red : nil)], width)
     }
 
-    private static func table(_ rows: [TopRow]?, width: Int, now: Date) -> (title: [Part], row: (TopRow) -> [Part]) {
-        let wide = width >= 90, aged = width >= 40
-        let state = wide ? 21 : 15, extra = wide ? 36 : 0
-        let name = max(6, min(wide ? 28 : 40, width - 4 - 1 - state - (aged ? 5 : 0) - extra - 1))
-        func line(_ n: String, _ agent: String, _ words: Part, _ age: String, _ more: [String]) -> [Part] {
-            var parts: [Part] = [(pad(n, 2, right: true) + "  ", nil), (pad(agent, name) + " ", nil), (pad(words.text, state), words.colour)]
-            if aged { parts.append((" " + pad(age, 4, right: true), nil)) }
-            if wide { parts.append(("   " + pad(more[0], 10) + " " + pad(more[1], 6) + pad(more[2], 5, right: true) + pad(more[3], 9, right: true), nil)) }
-            return parts
+    /// With more rows than `room`, the last ones go, which are the idle and then the working ones; those that need
+    /// you only when nothing else is left.
+    static func fold(_ rows: [AgentEntry], room: Int) -> (shown: [AgentEntry], folded: String?) {
+        guard rows.count > room else { return (rows, nil) }
+        let shown = rows.prefix(max(0, room - 1)), gone = rows.dropFirst(shown.count)
+        let words = [(AgentState.needsYou, "need you"), (.working, "working"), (.idle, "idle")].compactMap { state, word in
+            let n = gone.count { min($0.state, .idle) == state }
+            return n > 0 ? "+\(n) \(word)" : nil
         }
-        let title = line("#", "agent", ("state", nil), "age", ["folder", "tool", "CPU", "memory"]).map { Part($0.text, dim) }
-        return (title, { row in
-            let colour = [AgentState.needsYou: "1;33", .working: "32"][row.state] ?? dim
-            let tool = ["claude": "Claude", "antigravity": "agy", "glm": "GLM"][row.tool] ?? row.tool
-            var parts = line("\(row.number)", Bar.clean(row.name), (words(row), colour), age(row.started, now: now),
-                             [Bar.clean(row.folder), tool, row.cpu.map { "\(Int($0.rounded()))%" } ?? "", row.memory.map { bytes($0) } ?? ""])
-            if row.state >= .idle { parts = parts.map { Part($0.text, dim) } }
-            return parts
-        })
-    }
-
-    /// Those that need you first, then working, then the rest. With more than `room`, idle ones fold first,
-    /// then working ones; those that need you only when nothing else is left.
-    static func fold(_ rows: [TopRow], room: Int) -> (shown: [TopRow], folded: String?) {
-        var shown = rows.sorted { (min($0.state, .idle), $0.number) < (min($1.state, .idle), $1.number) }
-        guard shown.count > room else { return (shown, nil) }
-        var gone: [AgentState: Int] = [:]
-        while shown.count > max(0, room - 1), let last = shown.popLast() { gone[min(last.state, .idle), default: 0] += 1 }
-        let words = [(AgentState.needsYou, "need you"), (.working, "working"), (.idle, "idle")]
-            .compactMap { state, word in gone[state].map { "+\($0) \(word)" } }
-        return (shown, words.joined(separator: "  "))
+        return (Array(shown), words.joined(separator: "  "))
     }
 
     private static func wrap(_ text: String, _ width: Int) -> [String] {
@@ -207,11 +171,15 @@ public enum TopLayout {
 
     /// No line is wider than `width`, and with a height there are no more lines than that.
     public static func lines(_ screen: TopScreen, width: Int, height: Int?, now: Date) -> [String] {
-        let table = table(screen.rows, width: width, now: now)
-        var top = head(screen, width: width, now: now) + [[], counts(screen, width: width, now: now)]
+        let aged = width >= 40, name = max(6, min(40, width - (aged ? 26 : 21)))
+        func row(_ n: String, _ agent: String, _ state: Part, _ age: String) -> [Part] {
+            [(pad(n, 2, right: true) + "  ", nil), (pad(agent, name) + " ", nil), (pad(state.text, 15), state.colour)]
+                + (aged ? [(" " + pad(age, 4, right: true), nil)] : [])
+        }
+        var top = head(screen, width: width, now: now) + [[], counts(screen, width: width)]
         if let notice = screen.notice { top.append([(notice, dim)]) }
         let rows = screen.rows ?? []
-        if !rows.isEmpty { top.append(table.title) }
+        if !rows.isEmpty { top.append(row("#", "agent", ("state", nil), "age").map { Part($0.text, dim) }) }
         var foot: [[Part]] = []
         if !screen.plain {
             if let message = screen.message {
@@ -224,7 +192,12 @@ public enum TopLayout {
         let stopped: [[Part]] = screen.stopped > 0 ? [[("    +\(screen.stopped) stopped", dim)]] : []
         let room = height.map { max(1, $0 - top.count - foot.count - stopped.count) } ?? rows.count
         let (shown, folded) = fold(rows, room: room)
-        var body = shown.map(table.row)
+        var body = shown.enumerated().map { i, a in
+            let colour = [AgentState.needsYou: "1;33", .working: "32"][a.state] ?? dim
+            // Only nine can be pressed.
+            let parts = row(i < 9 ? "\(i + 1)" : "", Bar.clean(a.name), (words(a), colour), age(a.started ?? 0, now: now))
+            return a.state >= .idle ? parts.map { Part($0.text, dim) } : parts
+        }
         if let folded { body.append([("    " + folded, dim)]) }
         var all = top + body + stopped + foot
         // A very low screen loses the empty lines first, then the last ones.

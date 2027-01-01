@@ -62,7 +62,7 @@ private func termStart() {
 
 // MARK: what is there
 
-func termWindows() -> (all: [TermWindow], current: String?) {
+private func windows() -> (all: [TermWindow], current: String?) {
     let fields = ["window_id", "window_index", "pane_pid", "@tool", "window_name", "pane_current_path", "@job", "@started",
                   "window_bell_flag", "window_active", "@home"]
     let answer = tmux(["list-windows", "-t", session, "-F", fields.map { "#{\($0)}" }.joined(separator: separator)]) ?? ""
@@ -78,24 +78,23 @@ func termWindows() -> (all: [TermWindow], current: String?) {
     return (out, current)
 }
 
-extension TermAgent {
-    init(_ e: AgentEntry) {
-        self.init(tool: e.tool == "antigravity" ? "agy" : e.tool, key: e.id, name: e.name, cwd: e.cwd, job: e.job, pid: e.pid,
-                  started: e.started ?? 0, state: e.state, subtasks: e.subtasks)
-        stopped = !e.live
+private func agents() -> [TermAgent] {
+    (cache.read()?.agents ?? []).map { e in
+        var a = TermAgent(tool: e.tool == "antigravity" ? "agy" : e.tool, key: e.id, name: e.name, cwd: e.cwd, job: e.job, pid: e.pid,
+                          started: e.started ?? 0, state: e.state, subtasks: e.subtasks)
+        a.stopped = !e.live
+        return a
     }
 }
 
-private func agents() -> [TermAgent] { (cache.read()?.agents ?? []).map(TermAgent.init) }
-
-struct TermNow: Codable {
+private struct TermNow: Codable {
     var items: [TermItem]
     var book: [String: TermSlot]
     var width: Int
 }
 
-var nowFile: URL { store.folder.appendingPathComponent("term.json") }
-func readNow() -> TermNow? {
+private var nowFile: URL { store.folder.appendingPathComponent("term.json") }
+private func readNow() -> TermNow? {
     (try? Data(contentsOf: nowFile)).flatMap { try? JSONDecoder().decode(TermNow.self, from: $0) }
 }
 
@@ -108,7 +107,7 @@ private func termDraw(width known: Int = 0) -> [TermItem] {
     if cache.isDue(now: Date()) { refresh() }
     let table = SystemProcesses().table()
     let parents = Dictionary(table.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
-    let (shownWindows, current) = termWindows(), before = readNow()
+    let (shownWindows, current) = windows(), before = readNow()
     let merged = Term.merge(agents: agents(), windows: shownWindows) { parents[$0] }
     let (items, book) = Term.number(merged, book: before?.book ?? [:], now: Date().timeIntervalSince1970)
     let clients = (tmux(["list-clients", "-F", "#{client_width}"]) ?? "").split(separator: "\n").compactMap { Int($0) }
@@ -168,7 +167,7 @@ private func show(_ item: TermItem) {
         tmux(["select-window", "-t", window])
     } else if let job = item.job {
         // It may have been opened since the strip was last read: never attach twice.
-        if let open = termWindows().all.first(where: { $0.job == job }) { tmux(["select-window", "-t", open.id]); return }
+        if let open = windows().all.first(where: { $0.job == job }) { tmux(["select-window", "-t", open.id]); return }
         guard let claude = program("claude") else { return say("claude was not found.") }
         openWindow(tool: "claude", name: item.name, folder: item.cwd, job: job, command: [claude, "attach", job])
     } else if item.tool == "claude" {
@@ -196,7 +195,7 @@ private func openWindow(tool: String, name: String, folder: String?, job: String
 private func termGo(_ target: String) {
     let items = readNow()?.items ?? termDraw()
     if target == "next" {
-        let current = termWindows().current
+        let current = windows().current
         let here = items.first { $0.window != nil && $0.window == current }?.number ?? 0
         guard let next = Term.nextNeedingYou(items, after: here) else { return say("Nobody else needs you.") }
         show(next)
@@ -250,7 +249,7 @@ func shownInTerm(_ id: String?) -> Bool {
 /// Ends the private tmux. What was started inside it ends with it, so that is said first.
 private func termQuit(force: Bool) {
     guard tmux(["has-session", "-t", "=" + session]) != nil else { return print("mtats term is not running.") }
-    let inside = termWindows().all.filter { $0.job == nil && $0.tool != "shell" }
+    let inside = windows().all.filter { $0.job == nil && $0.tool != "shell" }
     if !inside.isEmpty, !force {
         complain("\(inside.count) agent(s) started inside mtats term would stop (\(inside.map(\.tool).joined(separator: ", "))). "
             + "Type /bg in them first, or run `mtats-agent term quit --force`.")

@@ -11,7 +11,7 @@ private final class TopAgents: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.mtats.top", qos: .utility), lock = NSLock()
     private var busy = false, unanswered = false, known: AgentCache.Contents?
     // Of the queue alone.
-    private var listed: [ListedAgent]?, seen: [String] = [], asked = Date.distantPast
+    private var listed: [ListedAgent]?, gate = ClaudeAgents.Gate(), asked = Date.distantPast
 
     init() { known = cache.read().flatMap { Date().timeIntervalSince1970 - $0.at < 60 ? $0 : nil } }
 
@@ -22,33 +22,24 @@ private final class TopAgents: @unchecked Sendable {
 
     /// `claude` is started when its files changed, at most every 10 s, and after five minutes anyway. With working
     /// sessions the files change all the time, and a call every 5 s alone takes more than 1% of a core.
-    private func collect(_ now: Date) -> (agents: [AgentEntry], unrun: Int) {
-        let stamp = ClaudeAgents.stamp(claude: claudeFolder), since = now.timeIntervalSince(asked)
-        if (stamp != seen && since >= 10) || since >= 300 || (listed == nil && since >= 30) {
-            (seen, asked) = (stamp, now)
+    private func ask() -> [ListedAgent]? {
+        let now = Date(), since = now.timeIntervalSince(asked)
+        if since >= 10, gate.passes(ClaudeAgents.stamp(claude: claudeFolder), now: now, anyway: listed == nil && since >= 30) {
+            asked = now
             let there = program("claude") ?? ClaudeAgents.find(home: home)
             listed = there == nil ? nil : ClaudeAgents.parse(claudeAnswer())
             lock.lock(); unanswered = there != nil && listed == nil; lock.unlock()
         }
-        let source = SystemProcesses(), table = source.table()
-        let agents = AgentList.make(listed: listed, table: table, source: source,
-                                    agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) })
-        return (agents, AgentList.unrun(listed: listed, table: table))
+        return listed
     }
 
     private func read() {
-        let now = Date()
         // Before `claude` has answered, what the process table shows.
-        if self.now.contents == nil {
+        if now.contents == nil {
             let source = SystemProcesses()
             keep(AgentCache.Contents(at: 0, agents: AgentList.make(listed: nil, table: source.table(), source: source)))
         }
-        var unrun = 0
-        cache.refresh(now: now, unrun: { unrun }) {
-            let found = collect(now)
-            unrun = found.unrun
-            return found.agents
-        }
+        mtats_agent.refresh(listed: ask)
         if let contents = cache.read() { keep(contents) }
     }
 
@@ -69,48 +60,12 @@ private final class TopAgents: @unchecked Sendable {
 
 // MARK: what is shown
 
-private struct TopSession {
-    var items: [TermItem] = []
-    var book: [String: TermSlot] = [:]
-    var entries: [String: AgentEntry] = [:]
-    private var windows: [TermWindow] = []
-    private var read = 0.0
-
-    /// The same numbers and windows as in `mtats term`, when that runs.
-    mutating func update(_ contents: AgentCache.Contents, table: [ProcessRecord]) {
-        let shared = readNow()
-        if contents.at != read { windows = shared == nil ? [] : termWindows().all; read = contents.at }
-        let live = contents.agents.filter(\.live)
-        entries = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let parents = Dictionary(table.map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
-        let merged = Term.merge(agents: live.map(TermAgent.init), windows: windows) { parents[$0] }
-            .filter { entries[$0.key] != nil || $0.tool != "shell" }
-        (items, book) = Term.number(merged, book: book.merging(shared?.book ?? [:]) { _, term in term }, now: Date().timeIntervalSince1970)
-    }
-
-    /// CPU time and memory of each session with all it started.
-    func load(table: [ProcessRecord], source: SystemProcesses) -> [String: (ms: Double, bytes: UInt64)] {
-        let children = Dictionary(grouping: table, by: \.ppid)
-        return entries.compactMapValues { entry in
-            guard let pid = entry.pid else { return nil }
-            var left = [pid], seen: Set<Int32> = [], ms = 0.0, bytes: UInt64 = 0
-            while let next = left.popLast() {
-                guard seen.insert(next).inserted else { continue }
-                if let usage = source.usage(next) { ms += usage.ownMs; bytes += usage.footprint }
-                left += (children[next] ?? []).map(\.pid)
-            }
-            return (ms, bytes)
-        }
-    }
-}
-
 private struct TopModel {
     var sampler = TopSampler()
-    var session = TopSession()
     var screen = TopScreen()
+    /// When a row last changed its place, and so its number.
+    var moved = Date.distantPast
     private var week = WeeklyLimit.Cache()
-    private var earlier: (at: Date, ms: [String: Double]) = (.distantPast, [:])
-    private var loads: [String: (cpu: Double?, bytes: UInt64)] = [:]
     let agents = TopAgents()
 
     init(plain: Bool) {
@@ -124,35 +79,20 @@ private struct TopModel {
             && environment["NO_COLOR"]?.isEmpty != false
     }
 
-    mutating func sample(wide: Bool, agentsToo: Bool = true) {
+    mutating func sample(agentsToo: Bool = true) {
         let now = Date()
         sampler.sample(now: now)
         if agentsToo { agents.refresh() }
         let (contents, unanswered) = agents.now
         screen.readings = sampler.readings
         screen.notice = unanswered ? "claude did not answer" : nil
-        switch WeeklyLimit.read(folder: store.folder, cache: &week, now: now) {
-        case .at(let percent, let resets): (screen.week, screen.weekResets) = (percent, resets)
-        default: (screen.week, screen.weekResets) = (nil, nil)
-        }
+        if case .at(let percent, _) = WeeklyLimit.read(folder: store.folder, cache: &week, now: now) { screen.week = percent } else { screen.week = nil }
         guard let contents else { return }
-        let source = SystemProcesses(), table = source.table()
-        session.update(contents, table: table)
-        if wide, now.timeIntervalSince(earlier.at) >= 1 {
-            let next = session.load(table: table, source: source)
-            loads = Dictionary(uniqueKeysWithValues: next.map { key, load in
-                let cpu = earlier.ms[key].map { BusyApps.percent(cpuMs: load.ms - $0, overMs: now.timeIntervalSince(earlier.at) * 1000) }
-                return (key, (cpu, load.bytes))
-            })
-            earlier = (now, next.mapValues(\.ms))
-        }
+        let before = screen.rows?.map(\.id)
+        let rows = TopLayout.order(contents.agents, previous: before ?? [])
+        if let before, before != rows.map(\.id) { moved = Date() }
+        screen.rows = rows
         screen.stopped = contents.agents.count { !$0.live } + (contents.unrun ?? 0)
-        screen.rows = session.items.map { item in
-            let entry = session.entries[item.key]
-            return TopRow(number: item.number, name: item.name, folder: item.folder, tool: item.tool, state: item.state,
-                          waitingFor: entry?.waitingFor, subtasks: item.subtasks, started: item.started,
-                          cpu: loads[item.key]?.cpu, memory: loads[item.key]?.bytes)
-        }
     }
 }
 
@@ -240,63 +180,53 @@ private func hand(to command: [String], folder: String? = nil) -> String? {
     return status == 0 ? nil : "did not work"
 }
 
-/// The person's own tmux, on its usual socket: the pane this process runs in.
-private func ownPane(of pid: Int32) -> (pane: String, session: String, socket: String)? {
+/// The pane this process runs in: of `mtats term`, or of the person's own tmux on its usual socket.
+private func tmuxPane(of pid: Int32) -> (server: [String], pane: String, session: String, socket: String)? {
     guard let path = tmuxPath else { return nil }
-    let process = Process(), pipe = Pipe()
-    process.executableURL = URL(fileURLWithPath: path)
-    process.arguments = ["list-panes", "-a", "-F", "#{pane_pid} #{pane_id} #{session_id} #{socket_path}"]
-    process.environment = environment.filter { $0.key != "TMUX" }
-    process.standardOutput = pipe
-    process.standardError = FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return nil }
-    let answer = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    process.waitUntilExit()
-    var panes: [Int32: (String, String, String)] = [:]
-    for line in answer.split(separator: "\n") {
-        let f = line.split(separator: " ", maxSplits: 3).map(String.init)
-        if f.count == 4, let id = Int32(f[0]) { panes[id] = (f[1], f[2], f[3]) }
-    }
     let parents = Dictionary(SystemProcesses().table().map { ($0.pid, $0.ppid) }, uniquingKeysWith: { a, _ in a })
-    var at = pid, hops = 0
-    while at > 1, hops < 24 {
-        if let found = panes[at] { return found }
-        (at, hops) = (parents[at] ?? 0, hops + 1)
+    for server in [[path, "-L", termSocket], [path]] {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = server.dropFirst() + ["list-panes", "-a", "-F", "#{pane_pid} #{pane_id} #{session_id} #{socket_path}"]
+        process.environment = environment.filter { $0.key != "TMUX" }
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { continue }
+        let answer = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        var panes: [Int32: [String]] = [:]
+        for line in answer.split(separator: "\n") {
+            let f = line.split(separator: " ", maxSplits: 3).map(String.init)
+            if f.count == 4, let id = Int32(f[0]) { panes[id] = f }
+        }
+        var at = pid, hops = 0
+        while at > 1, hops < 24 {
+            if let f = panes[at] { return (server, f[1], f[2], f[3]) }
+            (at, hops) = (parents[at] ?? 0, hops + 1)
+        }
     }
     return nil
 }
 
-private func canOpen(_ item: TermItem, _ pid: Int32?) -> Bool { !item.elsewhere || pid.flatMap { ownPane(of: $0) } != nil }
+private func canOpen(_ a: AgentEntry) -> Bool { a.job != nil || a.pid.flatMap { tmuxPane(of: $0) } != nil }
 
-/// Shows the session: its window, `claude attach`, or a pane of the person's tmux. Never a second copy of it.
+/// Shows the session: its pane in a tmux, or `claude attach`. Never a second copy of it.
 /// Nil, or the line that says why not.
-private func show(_ item: TermItem, pid: Int32?) -> String? {
-    let inside = environment["MTATS_TERM"] != nil
-    if let window = item.window, let path = tmuxPath {
-        tmux(["select-window", "-t", window])
-        if inside { return nil }
-        let conf = store.folder.appendingPathComponent("term.conf").path
-        return hand(to: [path, "-u", "-L", termSocket, "-f", conf, "attach-session", "-t", "=mtats"]).map { "tmux \($0)." }
-    }
-    if let job = item.job {
-        guard let claude = program("claude") ?? ClaudeAgents.find(home: home) else { return "claude was not found." }
-        return hand(to: [claude, "attach", job], folder: item.cwd).map { "claude attach \($0)." }
-    }
-    if let path = tmuxPath, let pid, let own = ownPane(of: pid) {
-        let select = [path, "select-window", "-t", own.pane, ";", "select-pane", "-t", own.pane, ";"]
+private func show(_ agent: AgentEntry) -> String? {
+    if let found = agent.pid.flatMap({ tmuxPane(of: $0) }) {
+        let select = found.server + ["select-window", "-t", found.pane, ";", "select-pane", "-t", found.pane, ";"]
         // Inside that tmux the client moves; from anywhere else one is attached.
-        if environment["TMUX"]?.hasPrefix(own.socket + ",") == true {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.arguments = Array(select.dropFirst()) + ["switch-client", "-t", own.pane]
-            try? process.run()
-            process.waitUntilExit()
-            return nil
+        if environment["TMUX"]?.hasPrefix(found.socket + ",") == true {
+            return hand(to: select + ["switch-client", "-t", found.pane]).map { "tmux \($0)." }
         }
-        return hand(to: select + ["attach-session", "-t", own.session]).map { "tmux \($0)." }
+        return hand(to: select + ["attach-session", "-t", found.session]).map { "tmux \($0)." }
     }
-    let name = Bar.cut(Bar.clean(item.name), 24)
-    if item.tool != "claude" { return "\(name) runs in a window on the Mac. Only that window can show it." }
+    if let job = agent.job {
+        guard let claude = program("claude") ?? ClaudeAgents.find(home: home) else { return "claude was not found." }
+        return hand(to: [claude, "attach", job], folder: agent.cwd).map { "claude attach \($0)." }
+    }
+    let name = Bar.cut(Bar.clean(agent.name), 24)
+    if agent.tool != "claude" { return "\(name) runs in a window on the Mac. Only that window can show it." }
     return "\(name) runs in a window on the Mac. Start agents in mtats term, or send one to the background with /bg, to reach them from here."
 }
 
@@ -307,11 +237,11 @@ func top(_ arguments: [String]) {
     let terminal = isatty(0) == 1 && isatty(1) == 1 && !["", "dumb"].contains(environment["TERM"] ?? "")
     var model = TopModel(plain: !terminal)
     guard terminal else {
-        model.sample(wide: true, agentsToo: false)
+        model.sample(agentsToo: false)
         model.agents.refresh(wait: true)
         Thread.sleep(forTimeInterval: 1)
         let width = environment["COLUMNS"].flatMap(Int.init) ?? (isatty(1) == 1 ? size().width : 80)
-        model.sample(wide: true, agentsToo: false)
+        model.sample(agentsToo: false)
         print(TopLayout.lines(model.screen, width: max(20, width), height: nil, now: Date()).joined(separator: "\n"))
         return
     }
@@ -319,11 +249,11 @@ func top(_ arguments: [String]) {
     watchSignals()
     enterScreen()
     var drawn: [String] = [], drawnSize = (width: 0, height: 0)
-    var next = Date.distantPast, messageUntil = Date.distantPast, opened = 0, first = true
+    var next = Date.distantPast, messageUntil = Date.distantPast, opened = "", first = true
     while true {
         let now = Date(), area = size()
         if now >= next {
-            model.sample(wide: area.width >= 90)
+            model.sample()
             // The first figures that need two looks come sooner.
             next = now.addingTimeInterval(first ? 0.5 : interval)
             first = false
@@ -350,22 +280,23 @@ func top(_ arguments: [String]) {
         if n <= 0 { break } // the connection is gone
         // Arrows, function keys and the mouse send escape sequences, which have digits in them.
         if bytes[0] == 27 { continue }
-        var chosen: TermItem?
+        var chosen: AgentEntry?
         model.screen.message = nil
+        let rows = model.screen.rows ?? []
         switch bytes[0] {
         case UInt8(ascii: "q"), 3, 4: leaveScreen(); return
         case 10, 13:
-            let waiting = model.session.items.filter { $0.state == .needsYou }
-            let open = waiting.filter { canOpen($0, model.session.entries[$0.key]?.pid) }
-            chosen = open.first { $0.number > opened } ?? open.first ?? waiting.first
+            let waiting = rows.filter { $0.state == .needsYou }, open = waiting.filter(canOpen)
+            let last = open.firstIndex { $0.id == opened } ?? -1
+            chosen = open.isEmpty ? waiting.first : open[(last + 1) % open.count]
             if chosen == nil { (model.screen.message, messageUntil) = ("Nobody needs you.", now.addingTimeInterval(4)) }
         case UInt8(ascii: "1")...UInt8(ascii: "9"):
-            chosen = model.session.items.first { $0.number == Int(bytes[0] - UInt8(ascii: "0")) }
+            chosen = TopLayout.choice(digit: Int(bytes[0] - UInt8(ascii: "0")), rows: rows, sinceMoved: Date().timeIntervalSince(model.moved))
         default: break
         }
-        guard let item = chosen else { continue }
-        opened = item.number
-        let answer = show(item, pid: model.session.entries[item.key]?.pid)
+        guard let agent = chosen else { continue }
+        opened = agent.id
+        let answer = show(agent)
         (model.screen.message, messageUntil) = (answer, Date().addingTimeInterval(8))
         (drawnSize, next) = ((0, 0), .distantPast)
     }

@@ -136,12 +136,12 @@ func claudeAnswer() -> Data {
     (program("claude") ?? ClaudeAgents.find(home: home)).flatMap { ClaudeAgents.output(binary: $0) } ?? Data()
 }
 
-func refresh() {
+func refresh(listed ask: () -> [ListedAgent]? = { ClaudeAgents.parse(claudeAnswer()) }) {
     let now = Date()
     var unrun: Int?
     cache.refresh(now: now, unrun: { unrun }) {
         let source = SystemProcesses()
-        let listed = ClaudeAgents.parse(claudeAnswer()), table = source.table()
+        let listed = ask(), table = source.table()
         unrun = AgentList.unrun(listed: listed, table: table)
         return AgentList.make(listed: listed, table: table, source: source,
                               agy: { cache.agyState(pid: $0) }, subtasks: { Subtasks.count(session: $0, claude: claudeFolder, now: now) })
@@ -163,7 +163,6 @@ func setup() {
     do {
         if options.contains("--undo") {
             for t in targets { print(try setup.undo(t)) }
-            TopLink.remove(to: installed.path, places: TopLink.places(home: home))
             return
         }
         if let me = Bundle.main.executablePath, me != installed.path {
@@ -171,7 +170,6 @@ func setup() {
             if apply { try copyHelper(to: installed) }
         }
         for t in targets { print(try setup.install(t, binary: installed.path, wrap: options.contains("--wrap"), apply: apply)) }
-        print(TopLink.make(to: installed.path, path: environment["PATH"] ?? "", places: TopLink.places(home: home), apply: apply))
         if !apply { print("Nothing changed. Run `mtats-agent setup --yes` to do it.") }
     } catch {
         FileHandle.standardError.write(Data("\(error)\n".utf8))

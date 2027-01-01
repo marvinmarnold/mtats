@@ -6,7 +6,7 @@ import XCTest
 final class TopTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func screen(_ rows: [TopRow]) -> TopScreen {
+    private func screen(_ rows: [AgentEntry]) -> TopScreen {
         var s = TopScreen()
         s.host = "a-studio-with-a-very-long-name"
         s.readings.cpu = 0.23
@@ -15,21 +15,22 @@ final class TopTests: XCTestCase {
         (s.readings.diskFree, s.readings.diskTotal) = (212 << 30, 1000 << 30)
         s.readings.booted = now.addingTimeInterval(-6 * 86400)
         s.readings.busiest = [AppUse("node", cpu: 41), AppUse("swift-build", cpu: 22)]
-        s.readings.biggest = [AppUse("Xcode", memory: 6 << 30)]
-        (s.rows, s.week, s.weekResets, s.stopped) = (rows, 48, now.addingTimeInterval(200_000), 2)
+        (s.rows, s.week, s.stopped) = (rows, 48, 2)
         s.notice = "claude did not answer"
         return s
     }
 
-    private func rows(_ waiting: Int, _ working: Int, _ idle: Int) -> [TopRow] {
+    private func agent(_ id: String, _ state: AgentState, name: String? = nil, started: Double = 0, live: Bool = true) -> AgentEntry {
+        var a = AgentEntry(id: id, name: name ?? "a rather long session name 漢字 \(id)", state: state, live: live)
+        a.started = started > 0 ? started : now.timeIntervalSince1970 - 3600
+        a.waitingFor = state == .needsYou ? "permission prompt" : nil
+        return a
+    }
+
+    private func rows(_ waiting: Int, _ working: Int, _ idle: Int) -> [AgentEntry] {
         let states = Array(repeating: AgentState.needsYou, count: waiting) + Array(repeating: .working, count: working)
             + Array(repeating: .idle, count: idle)
-        // Numbers run against the order, as they do when an old session starts to wait.
-        return states.enumerated().map { i, state in
-            TopRow(number: states.count - i, name: "a rather long session name 漢字 \(i)", state: state,
-                   waitingFor: state == .needsYou ? "permission prompt" : nil, subtasks: i % 2, started: now.timeIntervalSince1970 - 3600,
-                   cpu: 12, memory: 1 << 30)
-        }
+        return states.enumerated().map { agent("\($0)", $1) }
     }
 
     private func bare(_ line: String) -> String { line.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression) }
@@ -47,9 +48,7 @@ final class TopTests: XCTestCase {
     }
 
     func testWaitingFirstIdleFoldedFirstWaitingNeverFolded() {
-        let (all, none) = TopLayout.fold(rows(2, 3, 2), room: 7)
-        XCTAssertEqual(all.map(\.state), [.needsYou, .needsYou, .working, .working, .working, .idle, .idle])
-        XCTAssertNil(none)
+        XCTAssertNil(TopLayout.fold(rows(2, 3, 2), room: 7).folded)
         let (shown, folded) = TopLayout.fold(rows(2, 3, 5), room: 7)
         XCTAssertEqual(shown.count, 6)
         XCTAssertEqual(folded, "+4 idle")
@@ -63,6 +62,42 @@ final class TopTests: XCTestCase {
         // A phone with the keyboard up still shows ten.
         let low = TopLayout.lines(screen(rows(2, 8, 0)), width: 45, height: 24, now: now).map(bare)
         XCTAssertEqual(low.filter { $0.contains("! ") || $0.contains("* ") }.count, 10)
+        // The numbers run down the screen, and only nine have one.
+        let many = TopLayout.lines(screen(rows(1, 11, 0)), width: 45, height: 40, now: now).map(bare)
+        let numbers = many.filter { $0.contains("! ") || $0.contains("* ") }.map { String($0.prefix(4)).trimmingCharacters(in: .whitespaces) }
+        XCTAssertEqual(numbers, (1...9).map(String.init) + ["", "", ""])
+    }
+
+    func testARowKeepsItsNumberUntilAStateChanges() {
+        let a = agent("a", .working, started: 3), b = agent("b", .working, started: 2), c = agent("c", .idle, started: 1)
+        let first = TopLayout.order([a, b, c, agent("gone", .idle, live: false)], previous: [])
+        XCTAssertEqual(first.map(\.id), ["b", "a", "c"])
+        // Nothing changed, whatever order the list comes in, and a new one goes to the end of its group.
+        let d = agent("d", .working, started: 1)
+        XCTAssertEqual(TopLayout.order([c, d, a, b], previous: first.map(\.id)).map(\.id), ["b", "a", "d", "c"])
+        var waits = a
+        waits.state = .needsYou
+        XCTAssertEqual(TopLayout.order([waits, b, c], previous: first.map(\.id)).map(\.id), ["a", "b", "c"])
+    }
+
+    func testADigitRightAfterTheRowsMovedIsIgnored() {
+        let list = rows(1, 1, 0)
+        XCTAssertNil(TopLayout.choice(digit: 1, rows: list, sinceMoved: 0.3))
+        XCTAssertEqual(TopLayout.choice(digit: 2, rows: list, sinceMoved: 0.6)?.id, "1")
+        XCTAssertNil(TopLayout.choice(digit: 3, rows: list, sinceMoved: 9))
+    }
+
+    func testNoControlCharacterOfANameReachesTheTerminal() {
+        var s = screen([agent("a", .needsYou, name: "x\u{1B}]52;c;AAAA\u{7}\u{1B}[2J\u{9B}31m\u{202E}y\r\nz")])
+        s.rows?[0].waitingFor = "\u{1B}[8m prompt"
+        s.host = "h\u{1B}[31m"
+        s.readings.busiest = [AppUse("\u{1B}]0;t\u{7}", cpu: 2)]
+        s.message = "x\u{1B}[2J runs in a window"
+        s.colour = false
+        for width in [45, 100] {
+            let text = TopLayout.lines(s, width: width, height: 30, now: now).joined()
+            XCTAssertTrue(text.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control }, text.debugDescription)
+        }
     }
 
     func testPlainFormIsASCIIWithoutEscapeCodes() {
@@ -70,12 +105,12 @@ final class TopTests: XCTestCase {
         s.plain = true
         let text = TopLayout.lines(s, width: 80, height: nil, now: now).joined(separator: "\n")
         XCTAssertTrue(text.unicodeScalars.allSatisfy { $0 == "\n" || ($0.value >= 32 && $0.value < 127) }, text)
-        XCTAssertEqual(text.components(separatedBy: "idle").count, 22, "every session")
+        XCTAssertEqual(text.components(separatedBy: "a rather").count, 23, "every session")
         XCTAssertFalse(text.contains("q quit"))
     }
 
     func testColourOnlyForStateAndCanBeOff() {
-        var s = screen([TopRow(number: 1, name: "a", state: .working)])
+        var s = screen([agent("a", .working, name: "a")])
         XCTAssertTrue(TopLayout.lines(s, width: 45, height: 30, now: now).joined().contains("\u{1B}[32m"))
         XCTAssertFalse(TopLayout.lines(s, width: 45, height: 30, now: now).joined().contains("\u{1B}[31m"))
         s.readings.cpu = 0.95
@@ -97,25 +132,5 @@ final class TopTests: XCTestCase {
         XCTAssertGreaterThan(r.diskTotal ?? 0, r.diskFree ?? 0)
         XCTAssertLessThan(r.booted ?? .distantFuture, Date())
         XCTAssertFalse(r.busiest.isEmpty)
-    }
-
-    func testTheShortNameIsMadeKeptRefusedAndRemoved() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("top-\(UUID().uuidString)").path
-        defer { try? FileManager.default.removeItem(atPath: folder) }
-        let taken = folder + "/taken", free = folder + "/free"
-        for f in [taken, free] { try FileManager.default.createDirectory(atPath: f, withIntermediateDirectories: true) }
-        try Data("mine".utf8).write(to: URL(fileURLWithPath: taken + "/mtats"))
-        let places = [folder + "/missing", taken, free], path = places.joined(separator: ":")
-        XCTAssertTrue(TopLink.make(to: "/h", path: path, places: places, apply: false).hasSuffix("-> /h"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: free + "/mtats"))
-        XCTAssertTrue(TopLink.make(to: "/h", path: path, places: places, apply: true).contains("ready"))
-        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: free + "/mtats"), "/h")
-        XCTAssertTrue(TopLink.make(to: "/h", path: path, places: places, apply: true).contains("already"))
-        TopLink.remove(to: "/other", places: places)
-        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: free + "/mtats"))
-        TopLink.remove(to: "/h", places: places)
-        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: free + "/mtats"))
-        XCTAssertEqual(try String(contentsOfFile: taken + "/mtats", encoding: .utf8), "mine")
-        XCTAssertTrue(TopLink.make(to: "/h", path: "/usr/bin", places: places, apply: true).contains("no folder"))
     }
 }

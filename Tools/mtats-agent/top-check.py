@@ -112,8 +112,8 @@ try:
         check("%dx%d: readings, sessions and keys" % (cols, rows), ok, "\n".join(s))
         keep("fixture-%dx%d" % (cols, rows))
         if (cols, rows) in ((45, 30), (100, 30)):
-            order = [next(i for i, l in enumerate(s) if n in l) for n in ("checkout-refactor", "in-a-window", "api-docs", "release-notes")]
-            check("waiting first, then working, then idle", order == sorted(order), str(order))
+            order = [next(l.split()[0] for l in s if n in l) for n in ("checkout-refactor", "in-a-window", "api-docs", "in-own-tmux")]
+            check("waiting first, then working, numbered down the screen", order == ["1", "2", "3", "4"], str(order))
             key("1")
             check("%dx%d: 1 opens its session" % (cols, rows), wait(has("FAKE CHAT aaaa1111")), "\n".join(screen()))
             key("Enter")
@@ -124,10 +124,10 @@ try:
             if has("FAKE CHAT")():
                 key("Enter")
                 wait(has("q quit"))
-            key("3")
+            key("2")
             check("a plain window gives the line", wait(has("runs in a window on the")), "\n".join(screen()))
             keep("fixture-%dx%d-window" % (cols, rows))
-            key("5")
+            key("4")
             check("a pane of the own tmux is attached", wait(has("OWN PANE")), "\n".join(screen()))
             T(own, "detach-client", "-s", "desk")
             check("detaching returns", wait(has("q quit")))
