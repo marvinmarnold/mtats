@@ -50,18 +50,12 @@ struct MemoryDetails {
         var swap = xsw_usage()
         var swapSize = MemoryLayout<xsw_usage>.stride
         let swapUsed = sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0 ? swap.xsu_used : nil
-        var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
-        let result = withUnsafeMutablePointer(to: &stats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
-        }
-        var pageSize: vm_size_t = 0
-        host_page_size(mach_host_self(), &pageSize)
-        let page = UInt64(pageSize), purgeable = UInt64(stats.purgeable_count)
-        let ok = result == KERN_SUCCESS
+        let memory = hostMemory()
         // Activity Monitor's two figures.
         return MemoryDetails(pressure: pressure, swapUsed: swapUsed,
-                             appMemory: ok ? (UInt64(stats.internal_page_count) - min(purgeable, UInt64(stats.internal_page_count))) * page : nil,
-                             cachedFiles: ok ? (UInt64(stats.external_page_count) + purgeable) * page : nil)
+                             appMemory: memory.map {
+                                 (UInt64($0.stats.internal_page_count) - min(UInt64($0.stats.purgeable_count), UInt64($0.stats.internal_page_count))) * $0.pageSize
+                             },
+                             cachedFiles: memory.map { (UInt64($0.stats.external_page_count) + UInt64($0.stats.purgeable_count)) * $0.pageSize })
     }
 }

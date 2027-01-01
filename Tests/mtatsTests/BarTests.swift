@@ -79,3 +79,28 @@ final class GrowOnlyTests: XCTestCase {
         XCTAssertEqual(item.item.length, long)
     }
 }
+
+final class BarSpokenTests: XCTestCase {
+    func test_spokenValue_saysTheArrows_attention_andTheExtraWords() {
+        let label = WidgetLabel(icon: "network", lines: [Line(" 1 KB/s ", icon: "mtats.down"), Line("2 KB/s", icon: "mtats.up"), Line("third")],
+                                severity: .warning, spoken: "week 40%")
+        XCTAssertEqual(label.spokenValue, "download 1 KB/s, upload 2 KB/s, needs attention, week 40%")
+    }
+
+    /// A real item: what VoiceOver reads follows the label.
+    func test_item_readsOutEachWidget_andFollowsItsLabel() throws {
+        _ = NSApplication.shared
+        let fixture = StoreFixture(self), widget = CountingWidget("spoken")
+        widget.next = Reading(lines: [Line("1%")])
+        let state = fixture.store.add(widget)
+        let item = BarItem(name: "mtats.test.spoken", widgets: [state], panel: Panel(content: { fatalError() }, onChange: { _ in }))
+        defer { NSStatusBar.system.removeStatusItem(item.item) }
+        let element = try XCTUnwrap(item.accessibilityChildren()?.first as? NSAccessibilityElement)
+        XCTAssertEqual(element.accessibilityLabel(), state.widget.displayName)
+        XCTAssertEqual(element.accessibilityValue() as? String, "1%")
+        widget.next = Reading(lines: [Line("2%")])
+        fixture.store.tick()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(element.accessibilityValue() as? String, "2%")
+    }
+}

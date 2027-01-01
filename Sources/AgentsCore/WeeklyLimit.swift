@@ -29,22 +29,22 @@ public enum WeeklyLimit: Equatable, Sendable {
             var tool: String?
             var reading: Reading
         }
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
-        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
-        // The newest first, and only ordinary files of a sensible size: opening a pipe would never return.
-        let files = entries.compactMap { url -> (url: URL, changed: Date, size: Int)? in
-            guard url.pathExtension == "json", let v = try? url.resourceValues(forKeys: keys), v.isRegularFile == true,
-                  let changed = v.contentModificationDate, let size = v.fileSize, size <= fileCap else { return nil }
-            return (url, changed, size)
-        }.sorted { $0.changed > $1.changed }.prefix(filesCap)
+        var entries: [(name: String, changed: Date, size: Int)] = []
+        scan(folder.path) { at, name in
+            // Only ordinary files of a sensible size: opening a pipe would never return.
+            guard name.hasSuffix(".json"), let s = status(at, name), s.mode & S_IFMT == S_IFREG, s.size <= fileCap else { return }
+            entries.append((name, s.modified, s.size))
+        }
+        // The newest first.
+        let files = entries.sorted { $0.changed > $1.changed }.prefix(filesCap)
         var next: [String: Cache.Seen] = [:]
         cache.opened = 0
         for file in files {
-            let name = file.url.lastPathComponent
+            let name = file.name
             if let old = cache.files[name], old.changed == file.changed, old.size == file.size { next[name] = old; continue }
             cache.opened += 1
             var seen = Cache.Seen(changed: file.changed, size: file.size, reading: nil)
-            if let handle = try? FileHandle(forReadingFrom: file.url), let data = try? handle.read(upToCount: fileCap),
+            if let handle = try? FileHandle(forReadingFrom: folder.appendingPathComponent(name)), let data = try? handle.read(upToCount: fileCap),
                let f = try? JSONDecoder().decode(File.self, from: data), (f.tool ?? "claude") == "claude",
                let percent = f.reading.weeklyPercent, let resets = f.reading.resetsAt {
                 let heard = f.reading.limitAt ?? 0

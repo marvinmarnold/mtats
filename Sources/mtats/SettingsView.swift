@@ -1,4 +1,3 @@
-// Sources/mtats/SettingsView.swift
 // SPDX-License-Identifier: MIT
 import AppKit
 import SwiftUI
@@ -12,6 +11,11 @@ public struct SettingsView: View {
     let onToggle: () -> Void
     var hasLoad: (String) -> Bool = { _ in false }
     var onMove: (String, Int) -> Void = { _, _ in }
+
+    /// A setting that the items have to hear of.
+    private func applied<Value>(_ key: ReferenceWritableKeyPath<SettingsStore, Value>) -> Binding<Value> {
+        Binding(get: { settings[keyPath: key] }, set: { settings[keyPath: key] = $0; onToggle() })
+    }
 
     public var body: some View {
         Form {
@@ -40,26 +44,14 @@ public struct SettingsView: View {
                     }
                 }.frame(height: 22)
             }
-            Picker("Refresh every", selection: Binding(
-                get: { settings.refreshInterval },
-                set: { settings.refreshInterval = $0; onToggle() }
-            )) {
+            Picker("Refresh every", selection: applied(\.refreshInterval)) {
                 ForEach(SettingsStore.speeds, id: \.self) { Text("\(Int($0)) s").tag($0) }
             }.pickerStyle(.segmented)
-            Toggle("Launch at login", isOn: Binding(
-                get: { settings.launchAtLoginEnabled },
-                set: { settings.launchAtLoginEnabled = $0 }
-            ))
-            Toggle("Look up public IP", isOn: Binding(
-                get: { settings.publicIPLookupEnabled },
-                set: { settings.publicIPLookupEnabled = $0; onToggle() }
-            ))
+            Toggle("Launch at login", isOn: $settings.launchAtLoginEnabled)
+            Toggle("Look up public IP", isOn: applied(\.publicIPLookupEnabled))
             Text("Asks an outside service when you open any mtats panel, at most once in five minutes, never in Low Power Mode.")
                 .font(.caption).foregroundStyle(.secondary)
-            Picker("Menu bar", selection: Binding(
-                get: { settings.compactMenuBar },
-                set: { settings.compactMenuBar = $0; onToggle() }
-            )) {
+            Picker("Menu bar", selection: applied(\.compactMenuBar)) {
                 Text("Automatic").tag(Bool?.none)
                 Text("One item for each").tag(Bool?.some(false))
                 Text("One item for all").tag(Bool?.some(true))
@@ -80,8 +72,7 @@ public struct SettingsView: View {
             if let updateControls {
                 UpdatesSection(controls: updateControls)
             }
-            // mtats is LSUIElement (no Dock icon, no app menu) — this is the only menu-bar
-            // utility's usual way to quit that a user has, short of Activity Monitor.
+            // With no Dock icon and no app menu, this is a person's usual way to quit.
             Button("Quit mtats") { NSApp.terminate(nil) }
         }.padding().frame(width: 360).fixedSize(horizontal: false, vertical: true) // captions wrap
     }
@@ -104,10 +95,7 @@ private struct UpdatesSection: View {
     var body: some View {
         Button("Check for Updates…") { controls.checkForUpdates() }
             .disabled(!controls.canCheckForUpdates)
-        Toggle("Automatically check for updates", isOn: Binding(
-            get: { controls.automaticallyChecks },
-            set: { controls.automaticallyChecks = $0 }
-        ))
+        Toggle("Automatically check for updates", isOn: $controls.automaticallyChecks)
         Toggle("Receive beta updates", isOn: $receivesBeta)
         let info = Bundle.main.infoDictionary
         Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")

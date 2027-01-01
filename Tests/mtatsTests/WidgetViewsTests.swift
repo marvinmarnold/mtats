@@ -11,6 +11,23 @@ import XCTest
 @testable import NetworkCore
 @testable import RAMCore
 
+/// A menu bar label on white, at its own size, as the light bar draws it.
+private final class LabelView: NSView {
+    private let label: WidgetLabel
+    init(_ label: WidgetLabel) {
+        self.label = label
+        super.init(frame: NSRect(origin: .zero, size: NSSize(width: label.size.width.rounded(.up), height: label.size.height.rounded(.up))))
+        appearance = NSAppearance(named: .aqua)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.white.setFill()
+        bounds.fill()
+        label.draw(at: .zero, scale: window?.backingScaleFactor ?? 2)
+    }
+}
+
 /// The host's drawing, from fixed values and with no store.
 final class WidgetViewsTests: XCTestCase {
     private func host(_ view: some View) -> NSHostingView<AnyView> {
@@ -28,8 +45,14 @@ final class WidgetViewsTests: XCTestCase {
         return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
     }
 
-    private func label(_ lines: [Line], icon: String? = "cpu") -> WidgetLabel {
-        WidgetLabel(icon: icon, lines: lines, severity: .normal)
+    private func picture(_ view: NSView) throws -> Data {
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+
+    private func label(_ lines: [Line], icon: String? = "cpu", severity: Severity = .normal) -> LabelView {
+        LabelView(WidgetLabel(icon: icon, lines: lines, severity: severity))
     }
 
     func test_thirdLineAnd65thRow_areNotDrawn() throws {
@@ -54,7 +77,7 @@ final class WidgetViewsTests: XCTestCase {
         var widths: [CGFloat] = []
         var drawings: Set<Data> = []
         for text in ["  5%", " 50%", "100%"] {
-            widths.append(host(label([Line(text)])).fittingSize.width)
+            widths.append(label([Line(text)]).frame.width)
             drawings.insert(try picture(label([Line(text)])))
         }
         XCTAssertEqual(Set(widths).count, 1, "widths at 5%, 50% and 100%: \(widths)")
@@ -182,7 +205,7 @@ final class WidgetViewsTests: XCTestCase {
 
     /// Network's arrows stand in one column, whatever the two rates are.
     func test_labelsArrows_standInOneColumn_withRatesOfDifferentWidths() throws {
-        let host = host(label([Line("  0.0 B/s  ", icon: "mtats.down"), Line("888.8 MB/s ", icon: "mtats.up")], icon: "network"))
+        let host = label([Line("  0.0 B/s  ", icon: "mtats.down"), Line("888.8 MB/s ", icon: "mtats.up")], icon: "network")
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
         /// The first and last pixel column that holds the arrow of this colour, the blue one or the orange one.
@@ -266,7 +289,7 @@ final class WidgetViewsTests: XCTestCase {
             for url in cases where url.pathExtension == "json" {
                 let reading = try reading(url)
                 let name = "\(folder)-\(url.deletingPathExtension().lastPathComponent)"
-                try picture(WidgetLabel(icon: icon, lines: reading.lines, severity: reading.severity))
+                try picture(label(reading.lines, icon: icon, severity: reading.severity))
                     .write(to: target.appendingPathComponent("\(name)-menu-bar.png"))
                 try picture(panel([(title, icon, reading.rows)], updates: nil))
                     .write(to: target.appendingPathComponent("\(name)-dropdown.png"))

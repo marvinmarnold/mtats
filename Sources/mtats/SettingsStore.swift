@@ -1,4 +1,3 @@
-// Sources/mtats/SettingsStore.swift
 // SPDX-License-Identifier: MIT
 import Foundation
 import ServiceManagement
@@ -13,13 +12,18 @@ public final class SettingsStore: ObservableObject {
         self.defaults = defaults
     }
 
+    /// Every write of a setting is announced first.
+    private func save(_ value: Any?, _ key: String) {
+        objectWillChange.send()
+        defaults.set(value, forKey: key)
+    }
+
     public func isEnabled(widgetID: String) -> Bool {
         defaults.object(forKey: "widget.\(widgetID).enabled") as? Bool ?? !["disk", "battery"].contains(widgetID) // added after 0.3: nobody's bar changes by itself
     }
 
     public func setEnabled(_ enabled: Bool, widgetID: String) {
-        objectWillChange.send()
-        defaults.set(enabled, forKey: "widget.\(widgetID).enabled")
+        save(enabled, "widget.\(widgetID).enabled")
     }
 
     /// Text when nothing is stored, as before there was a choice.
@@ -28,8 +32,7 @@ public final class SettingsStore: ObservableObject {
     }
 
     public func setLook(_ look: BarLook, widgetID: String) {
-        objectWillChange.send()
-        defaults.set(look.rawValue, forKey: "widget.\(widgetID).look")
+        save(look.rawValue, "widget.\(widgetID).look")
     }
 
     /// In the person's order. A widget that was never put anywhere follows, in the order it came.
@@ -46,8 +49,7 @@ public final class SettingsStore: ObservableObject {
         guard let from = order.firstIndex(of: id), order.indices.contains(from + step) else { return nil }
         let other = order[from + step]
         order.swapAt(from, from + step)
-        objectWillChange.send()
-        defaults.set(order, forKey: "widgetOrder")
+        save(order, "widgetOrder")
         return other
     }
 
@@ -62,14 +64,10 @@ public final class SettingsStore: ObservableObject {
     /// 2 when nothing is stored; a stored speed that is no longer offered reads as the next slower one.
     public var refreshInterval: TimeInterval {
         get { let value = defaults.double(forKey: "refreshInterval"); return value > 0 ? Self.speeds.first { value <= $0 } ?? 5 : 2 }
-        set {
-            objectWillChange.send()
-            defaults.set(newValue, forKey: "refreshInterval")
-        }
+        set { save(newValue, "refreshInterval") }
     }
 
-    /// Actually registers/unregisters with the system (ServiceManagement), not just a
-    /// stored preference — spec §6 lists this as a real toggle, not a label.
+    /// Registers with the system (ServiceManagement): the system holds it, not a stored preference.
     public var launchAtLoginEnabled: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {
@@ -85,10 +83,7 @@ public final class SettingsStore: ObservableObject {
 
     public var publicIPLookupEnabled: Bool {
         get { defaults.object(forKey: "publicIPLookupEnabled") as? Bool ?? false }
-        set {
-            objectWillChange.send()
-            defaults.set(newValue, forKey: "publicIPLookupEnabled")
-        }
+        set { save(newValue, "publicIPLookupEnabled") }
     }
 
     /// One item for all (true), one for each (false), or no choice: `BarLayout.isCompact` then decides.
@@ -96,9 +91,8 @@ public final class SettingsStore: ObservableObject {
     public var compactMenuBar: Bool? {
         get { (defaults.object(forKey: "compactMenuBar") ?? defaults.object(forKey: "combineMenuBarItems")) as? Bool }
         set {
-            objectWillChange.send()
             defaults.removeObject(forKey: "combineMenuBarItems")
-            defaults.set(newValue, forKey: "compactMenuBar")
+            save(newValue, "compactMenuBar")
         }
     }
 }

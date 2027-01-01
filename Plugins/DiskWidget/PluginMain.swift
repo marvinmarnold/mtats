@@ -1,4 +1,3 @@
-// Plugins/DiskWidget/PluginMain.swift
 // SPDX-License-Identifier: MIT
 import Foundation
 import MTatsPluginKit

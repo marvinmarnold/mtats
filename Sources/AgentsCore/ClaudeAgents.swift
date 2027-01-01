@@ -24,7 +24,33 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
 }
 
 public enum ClaudeAgents {
+    /// `claude` is started when its list may have changed, and after five minutes anyway: an opened panel always asks.
+    struct Gate {
+        var seen: [String] = [], at = Date.distantPast
+        mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
+            let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 299.5
+            if passes { (seen, at) = (stamp, now) }
+            return passes
+        }
+    }
+
     public static func parse(_ data: Data) -> [ListedAgent]? { try? JSONDecoder().decode([ListedAgent].self, from: data) }
+
+    /// What may change the list: the session files and whether their processes run, the background jobs' states
+    /// and the daemon's roster. Names, sizes and times only: no file is opened.
+    static func stamp(claude: URL = Subtasks.claudeFolder()) -> [String] {
+        var seen: [String] = []
+        func add(_ at: Int32, _ name: String, _ more: String = "") {
+            if let s = status(at, name) { seen.append("\(name) \(s.size) \(s.modified.timeIntervalSince1970) \(more)") }
+        }
+        scan(claude.path + "/sessions") { at, name in
+            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), pid > 0 else { return }
+            add(at, name, kill(pid, 0) == 0 || errno == EPERM ? "runs" : "gone")
+        }
+        scan(claude.path + "/jobs") { at, name in add(at, name + "/state.json") }
+        add(AT_FDCWD, claude.path + "/daemon/roster.json")
+        return seen.sorted()
+    }
 
     /// The app has the system's bare PATH and starts no login shell, so the usual places are looked in.
     public static func find(home: String = NSHomeDirectory(), user: String = NSUserName(),
@@ -58,14 +84,16 @@ public enum ClaudeAgents {
                                environment["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
         environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
         environment["DISABLE_AUTOUPDATER"] = "1"
+        environment["CLAUDE_CODE_SIMPLE"] = "1" // no hooks or plugins to load: a fifth less CPU, the same list
         process.environment = environment
         process.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        process.terminationHandler = { _ in exited.signal() }
+        let over = Pipe() // closed when the child ends, which wakes the wait for its output
+        process.terminationHandler = { _ in (try? over.fileHandleForWriting.close(), exited.signal()).1 }
         guard (try? process.run()) != nil else { return nil }
-        let output = read(pipe.fileHandleForReading.fileDescriptor, from: process, timeout: timeout, cap: cap)
+        let output = read(pipe.fileHandleForReading.fileDescriptor, over: over.fileHandleForReading.fileDescriptor, timeout: timeout, cap: cap)
         try? pipe.fileHandleForReading.close()
         // Foundation reaps the child, so a signal goes only to one it still says is running.
         if output == nil, process.isRunning { process.terminate() }
@@ -79,20 +107,21 @@ public enum ClaudeAgents {
 
     /// All that the child wrote, or nil when it took too long or wrote too much. A process it started may hold
     /// the pipe open: once the child has ended and nothing waits to be read, that is the end.
-    private static func read(_ pipe: Int32, from process: Process, timeout: TimeInterval, cap: Int) -> Data? {
-        var data = Data(), buffer = [UInt8](repeating: 0, count: 65536)
+    private static func read(_ pipe: Int32, over: Int32, timeout: TimeInterval, cap: Int) -> Data? {
+        var data = Data(), buffer = [UInt8](repeating: 0, count: 65536), ended = false
         let end = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < end {
-            let ended = !process.isRunning
-            var wait = pollfd(fd: pipe, events: Int16(POLLIN), revents: 0)
-            if poll(&wait, 1, 100) <= 0 {
-                if ended { return data }
-                continue
-            }
-            let count = Darwin.read(pipe, &buffer, buffer.count)
-            if count == 0 { return data }
-            guard count > 0, data.count + count <= cap else { return nil }
-            data.append(contentsOf: buffer[0..<count])
+            var wait = [pollfd(fd: pipe, events: Int16(POLLIN), revents: 0), pollfd(fd: ended ? -1 : over, events: Int16(POLLIN), revents: 0)]
+            let left = ended ? 0.1 : max(end - ProcessInfo.processInfo.systemUptime, 0)
+            let ready = poll(&wait, 2, Int32(min(left, 3600) * 1000) + 1)
+            if ready > 0, wait[0].revents != 0 {
+                let count = Darwin.read(pipe, &buffer, buffer.count)
+                if count == 0 { return data }
+                guard count > 0, data.count + count <= cap else { return nil }
+                data.append(contentsOf: buffer[0..<count])
+            } else if ended, ready == 0 {
+                return data
+            } else if ready > 0 { ended = true }
         }
         return nil
     }

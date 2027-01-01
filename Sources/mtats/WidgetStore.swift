@@ -6,6 +6,8 @@ import Observation
 /// What the menu bar draws of a reading.
 struct LabelContent: Equatable {
     var lines: [Line] = []; var severity = Severity.normal
+    /// For VoiceOver alone: a bar with an on-track figure, in words.
+    var spoken = ""
     var look = BarLook.text
     /// What a bar or a graph draws, oldest first, in steps coarse enough that a resting load is not drawn again.
     var loads: [Double] = []
@@ -45,17 +47,14 @@ final class WidgetStore {
          now: @escaping () -> Date = Date.init) {
         (self.settings, self.printsTicks, self.lowPower, self.now) = (settings, printsTicks, lowPower, now)
         let workspace = NSWorkspace.shared.notificationCenter
-        workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.displayAsleep = true
-            self?.setClock()
-        }
-        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.displayAsleep = false
-            self?.setClock()
-        }
-        // The system posts this one on a global queue.
-        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            self?.setClock()
+        // nil leaves the display's state as it is. The system posts the power state on a global queue.
+        for (center, name, asleep) in [(workspace, NSWorkspace.screensDidSleepNotification, true),
+                                       (workspace, NSWorkspace.screensDidWakeNotification, false),
+                                       (.default, .NSProcessInfoPowerStateDidChange, Bool?.none)] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                if let asleep { self?.displayAsleep = asleep }
+                self?.setClock()
+            }
         }
     }
 
@@ -116,6 +115,7 @@ final class WidgetStore {
     private func relabel(_ state: WidgetState) {
         guard let reading = state.held?.reading else { return }
         var label = LabelContent(lines: reading.lines, severity: reading.severity)
+        if let row = reading.rows.first(where: { $0.fraction != nil && PanelLayout.mark($0.value) != nil }) { label.spoken = row.label + " " + row.value }
         let look = settings.look(widgetID: state.widget.id)
         if look != .text, reading.load != nil {
             label.look = look
