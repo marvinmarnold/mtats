@@ -41,7 +41,7 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - A phone over SSH is a use: narrow screens work; a `top`-like view **(wanted)**.
 
 ## Daily summary
-- One notification each morning: which projects used the most tokens the day before. A switch turns it off.
+- One notification each morning: which projects used the most tokens the day before. A switch turns it off. A day counts as sent only once macOS accepted it; where notifications are denied, Settings says what to do.
 
 ## Releases and testing
 - Run on as many Macs as an 80/20 effort allows: Intel **(wanted)**; older than macOS 15, no.
