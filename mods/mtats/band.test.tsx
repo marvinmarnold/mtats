@@ -50,6 +50,7 @@ let copies: string[] = []
 // What the clipboard and the pane answer.
 let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
 let isOld = false
+let isUnplaced = false
 
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
@@ -85,10 +86,11 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   copies = []
   clipboard = 'takes'
   isOld = false
+  isUnplaced = false
   on('ui.open', (_: any, e: any) => {
     if (isOld) return { deny: 'unknown call' }
     panes = [e.id]
-    return { value: { isPlaced: true } }
+    return { value: isUnplaced ? { isPlaced: false, reason: 'no surface' } : { isPlaced: true } }
   })
   on('ui.close', () => {
     panes = []
@@ -1144,4 +1146,26 @@ test('an older Claude Code that cannot open a pane says so', async ($, on) => {
   isOld = true
   await start($)
   expect((await open($)).text).toBe('The score pane needs a newer Claude Code.')
+})
+
+test('a pane that cannot be placed is not called open, and is not left waiting', async ($, on) => {
+  engine(on, 0, null)
+  isUnplaced = true
+  await start($)
+  expect((await open($)).text).toBe('The score pane cannot be shown here.')
+  expect(panes).toEqual([])
+})
+
+test('back after more than 30 days is not a first day', async ($, on) => {
+  const days: Days = { [daysBefore(BOARDS.today, 40)]: dayFile('2031-03-09'), [BOARDS.today]: dayFile(BOARDS.today) }
+  engine(on, 0, null, undefined, undefined, days, AT)
+  await start($)
+  await open($)
+  const seen = (await paneLines($, 60)).all.join('\n')
+  expect(seen).toContain('Days, last 30 days')
+  expect(seen.includes('Your first day')).toBe(false)
+  const ui = await $.ui.mount(PANE(60))
+  await ui.press({ key: 'copy' })
+  expect(copies.at(-1)!.split('\n').length).toBe(4)
+  await ui.unmount()
 })

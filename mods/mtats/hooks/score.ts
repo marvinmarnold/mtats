@@ -144,7 +144,7 @@ const byDay = (a: Row, b: Row) => a.id.localeCompare(b.id)
  * `names` those of the session list, or null where there is none.
  */
 export const boardOf = (days: Record<string, Tally>, today: string, names: Record<string, string> | null,
-  { isRead = true, hasFile = Object.keys(days).length > 0 } = {}): Board => {
+  { isRead = true, hasFile = Object.keys(days).length > 0, hasOlder = false } = {}): Board => {
   const from = daysBefore(today, BOARD_DAYS - 1)
   const window = Object.keys(days).filter(d => d >= from && d <= today).sort()
   const older = window.filter(d => d < today).reverse()
@@ -213,8 +213,8 @@ export const boardOf = (days: Record<string, Tally>, today: string, names: Recor
     today,
     hasFile,
     isRead,
-    isFirstDay: isRead && !first,
-    dayCount: first ? Math.round((dateOf(today).getTime() - dateOf(first).getTime()) / 86_400_000) + 1 : 1,
+    isFirstDay: isRead && !first && !hasOlder,
+    dayCount: first ? Math.round((dateOf(today).getTime() - dateOf(first).getTime()) / 86_400_000) + 1 : hasOlder ? BOARD_DAYS : 1,
     score: Math.round(now?.points ?? 0),
     written,
     split: splitOf(now?.points ?? 0, lost.reread, written),
@@ -237,7 +237,7 @@ export const cardOf = (board: Board) => {
     `My token score today: ${grouped(board.score)}`,
     `${'█'.repeat(full)}${'░'.repeat(10 - full)} ${counted}% counted`,
     `My coding agent wrote ${short(board.written)} tokens. Re-reading took ${reading}%, storing context ${storing}%.`,
-    ...(!board.isFirstDay && most ? [`Last ${board.dayCount} days: best day ${grouped(most.points)}${best ? `, best share ${best.percent}%` : ''}`] : []),
+    ...(most && board.most.days.some(d => d.id !== board.today) ? [`Last ${board.dayCount} days: best day ${grouped(most.points)}${best ? `, best share ${best.percent}%` : ''}`] : []),
     'mtats.app',
   ].join('\n')
 }

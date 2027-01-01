@@ -15,7 +15,7 @@ const FIGURES = 14
 const CAUSES: Record<Loss, { label: string; advice: string }> = {
   reread: { label: 'Re-reading', advice: 'Start a new session when the task changes, or /compact a long one.' },
   store: { label: 'Storing new context', advice: 'Ask for the part you need, not whole files and logs.' },
-  start: { label: 'Starting sessions', advice: 'Trim what each one loads: CLAUDE.md, plugins, MCP servers.' },
+  start: { label: 'First turns of new sessions', advice: 'Keep the first ask small, and trim what loads: CLAUDE.md, plugins, MCP servers.' },
   pause: { label: 'Coming back after an hour', advice: 'It is all stored again. /compact before a long break, or start a new session.' },
 }
 const REASON = 'Each token Claude writes is a point, but only part of it counts: the more a turn re-reads the conversation and stores new context, the smaller that part.'

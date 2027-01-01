@@ -58,7 +58,7 @@ let counted: { day: string; sig: string; tally: Tally | null } & Score = { day: 
 let recount = async () => {}
 let isScoreOpen = false
 // The older day files, added up, as listed for the day `today`.
-let older: { today: string; days: Record<string, Tally>; hasFile: boolean } | null = null
+let older: { today: string; days: Record<string, Tally>; hasFile: boolean; hasOlder: boolean } | null = null
 // An older file larger than this is left out.
 const OLDER_MAX = 4 * 1024 * 1024
 let stopRoll: (() => void) | undefined
@@ -349,15 +349,18 @@ async function readOlder($: EngineInterface, today: string) {
   if (!files) return
   const days: Record<string, Tally> = {}
   let hasFile = false
+  let hasOlder = false
   for (const [name, sig] of files) {
     const day = /^usage-(\d{4}-\d\d-\d\d)\.jsonl$/.exec(name)?.[1]
     if (!day) continue
     hasFile = true
+    // Of any age or size: one day read or none, this is not the first.
+    if (day < today) hasOlder = true
     if (day >= today || day < daysBefore(today, BOARD_DAYS - 1) || Number(sig.split(':')[1]) > OLDER_MAX) continue
     const found = await load($, `${folder}/${name}`, sig, tally)
     if (found) days[day] = found
   }
-  older = { today, days, hasFile }
+  older = { today, days, hasFile, hasOlder }
 }
 
 async function showBoard($: EngineInterface) {
@@ -367,7 +370,7 @@ async function showBoard($: EngineInterface) {
   const list = (await read($, snap)).sessions
   const names = list && Object.fromEntries(list.map(a => [a.id, a.name]))
   const days = { ...(isRead ? older!.days : {}), ...(counted.tally ? { [today]: counted.tally } : {}) }
-  const view = boardOf(days, today, names, { isRead, hasFile: !!counted.tally || !isRead || older!.hasFile })
+  const view = boardOf(days, today, names, { isRead, hasFile: !!counted.tally || !isRead || older!.hasFile, hasOlder: isRead && older!.hasOlder })
   if (JSON.stringify(view) === JSON.stringify((await read($, board))?.view)) return
   await update($, board, was => ({ view, copied: was?.copied ?? null }))
 }
@@ -400,7 +403,12 @@ async function toggleScore($: EngineInterface): Promise<string> {
       await closed($)
       return 'The score pane is closed.'
     }
-    await $.ui.open({ id: PANE, title: 'Token score', focus: true, closeOnEscape: true, rows: 34, columns: 64 })
+    const opened = await $.ui.open({ id: PANE, title: 'Token score', focus: true, closeOnEscape: true, rows: 34, columns: 64 })
+    // Left waiting, the next ask would close a pane nobody saw.
+    if (!opened.isPlaced) {
+      await $.ui.close({ id: PANE })
+      return 'The score pane cannot be shown here.'
+    }
   } catch {
     return 'The score pane needs a newer Claude Code.'
   }
