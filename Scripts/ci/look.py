@@ -5,7 +5,7 @@
   look.py items <windows.json> <ax.json> <pid>            one line per status item: label, x, y, w, h, source (tab separated)
   look.py panel <ax.json>                                 the app's open panels, or "nothing"
   look.py answer <timeline.txt>                           what a click did to the panel that was open before it
-  look.py check open <ax.json> <widget name>...           fails unless one panel holds each widget's name and a row, and the footer
+  look.py check open <ax.json> <widget name>...           fails unless one panel holds one of these widgets alone, with a row, and the footer
   look.py check closed <ax.json>                          fails unless nothing is open
   look.py check settings <ax.json>                        fails unless the Settings window is open and no panel is
   look.py find <ax.json> <text>                           the middle of the first element that reads <text>: x y
@@ -63,7 +63,7 @@ FOOTER = ["Settings…", "Check for Updates…", "Quit"]
 
 
 def misses(ax, state, widgets):
-    """What keeps the app's open windows from being the wanted state: nothing open, or the panel with every widget."""
+    """What keeps the app's open windows from being the wanted state: nothing open, or the panel of the pressed widget."""
     if "panels" not in ax:
         return ["the app's windows were not read"]
     if state == "closed":
@@ -76,6 +76,9 @@ def misses(ax, state, widgets):
     if shown is None:
         return ["no panel with the footer %s; open: %s" % (", ".join(FOOTER), panel(ax))]
     edges = set(widgets) | set(FOOTER)
+    widgets = [name for name in widgets if name in shown]
+    if len(widgets) != 1:  # a press shows what was pressed, and nothing else
+        return ["not one widget alone: " + (", ".join(widgets) or "none")]
     # a widget's rows are the texts between its name and the next name or the footer
     return ["no %s with a row" % name for name in widgets
             if name not in shown or shown.index(name) + 1 >= len(shown) or shown[shown.index(name) + 1] in edges]
