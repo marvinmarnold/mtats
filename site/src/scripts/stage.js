@@ -116,7 +116,7 @@ function start() {
   for (const stage of stages) {
     const { root } = stage;
     const button = root.querySelector('.play');
-    const label = () => { button.textContent = stage.playing ? 'Pause' : 'Play'; };
+    const label = () => { button.classList.toggle('paused', !stage.playing); };
     if (button) {
       button.hidden = false;
       label();
@@ -147,7 +147,7 @@ function start() {
     for (const stage of stages) {
       stage.playing = false;
       const button = stage.root.querySelector('.play');
-      if (button) button.textContent = 'Play';
+      button?.classList.add('paused');
     }
     clock();
   });

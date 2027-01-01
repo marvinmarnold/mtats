@@ -261,6 +261,8 @@ details:not([open]) > summary .chev { rotate: -90deg; }
 .stage figcaption { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-block-start: var(--s-3); color: var(--muted); font: .8125rem/1.5 var(--mono); }
 .play { flex: none; min-width: 5rem; min-height: 2.75rem; border: 2px solid var(--text); border-radius: 4px; background: var(--card); color: var(--text); font: 600 .8125rem var(--mono); cursor: pointer; }
 .play[hidden] { display: none; }
+.play .play-word, .play.paused .pause-word { display: none; }
+.play.paused .play-word { display: inline; }
 @media (min-width: 72rem) {
   .intro .mbar, .intro .ppanel { font-size: 13px; }
 }
