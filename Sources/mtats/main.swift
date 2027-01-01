@@ -62,6 +62,7 @@ let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
 statusBar.present(widgets: widgets)
 if isFirstLaunch {
+    UserDefaults.standard.set(true, forKey: "welcomed") // or a launch that stores nothing else would count as new again
     DispatchQueue.main.async { statusBar.openSettings(welcome: true) }
 }
 

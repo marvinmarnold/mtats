@@ -59,12 +59,12 @@ public struct SettingsView: View {
 
     @ViewBuilder private var menuBarPage: some View {
         Section {
-            ForEach(ordered, id: \.widget.id) { state in
+            ForEach(Array(ordered.enumerated()), id: \.element.widget.id) { index, state in
                 let id = state.widget.id
-                WidgetRow(state: state, store: store, on: enabled(id),
+                WidgetRow(state: state, store: store, place: "\(index + 1) of \(store.states.count)", on: enabled(id),
                           look: Binding(get: { settings.look(widgetID: id) }, set: { settings.setLook($0, widgetID: id); onToggle() }),
                           move: { onMove(id, $0) })
-                    .dropDestination(for: String.self) { dropped, _ in drop(dropped.first, on: id); return true }
+                    .dropDestination(for: String.self) { dropped, _ in drop(dropped.first, on: id) }
             }
         }
         Section {
@@ -105,7 +105,7 @@ public struct SettingsView: View {
         Section {
             Toggle(isOn: enabled("agents")) {
                 Text("Show in the menu bar")
-                Text("Your coding agents: how many run, the week used and today's token score.")
+                Text("Your coding agents: how many are running, this week's usage and today's token score.")
             }
         }
     }
@@ -129,10 +129,11 @@ public struct SettingsView: View {
     }
 
     /// A dragged row takes the place of the one it is dropped on, one step at a time.
-    private func drop(_ id: String?, on target: String) {
+    private func drop(_ id: String?, on target: String) -> Bool {
         let ids = ordered.map(\.widget.id)
-        guard let id, let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target), from != to else { return }
+        guard let id, let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target), from != to else { return false }
         for _ in 0..<abs(to - from) { onMove(id, to > from ? 1 : -1) }
+        return true
     }
 }
 
@@ -150,6 +151,7 @@ private struct PreviewLabel: View {
 private struct WidgetRow: View {
     let state: WidgetState
     let store: WidgetStore
+    let place: String
     @Binding var on: Bool
     @Binding var look: BarLook
     let move: (Int) -> Void
@@ -162,6 +164,7 @@ private struct WidgetRow: View {
                 .onKeyPress(keys: [.upArrow, .downArrow]) { move($0.key == .upArrow ? -1 : 1); return .handled }
                 .help("Drag, or press the up and down arrow keys")
                 .accessibilityLabel("Order of \(name)")
+                .accessibilityValue(place)
                 .accessibilityAdjustableAction { move($0 == .increment ? -1 : 1) }
             Group {
                 WidgetIcon(name: state.widget.icon, side: 15).frame(width: 20)
