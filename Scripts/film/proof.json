@@ -1,0 +1,50 @@
+{
+ "kind": "still",
+ "items": [
+  "ram",
+  "network",
+  "cpu",
+  "agents"
+ ],
+ "omit": [
+  "Weekly limit"
+ ],
+ "steps": [
+  {
+   "ram": 62,
+   "down": 12000,
+   "up": 3000,
+   "cpu": 14,
+   "at": 0,
+   "caption": "One needs you.",
+   "sessions": [
+    {
+     "name": "tide",
+     "folder": "shop-api",
+     "state": "working",
+     "minutes": 42
+    },
+    {
+     "name": "moth",
+     "folder": "docs-site",
+     "state": "needsYou",
+     "minutes": 18,
+     "waitingFor": "input needed"
+    },
+    {
+     "name": "fern",
+     "folder": "ios-app",
+     "state": "idle",
+     "minutes": 65
+    },
+    {
+     "name": "kite",
+     "folder": "web-tests",
+     "state": "working",
+     "minutes": 7
+    }
+   ],
+   "panel": "agents"
+  }
+ ]
+}

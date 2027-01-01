@@ -1,0 +1,35 @@
+{
+ "kind": "section",
+ "steps": [
+  {
+   "at": 0,
+   "sessions": [
+    {
+     "name": "tide",
+     "folder": "shop-api",
+     "state": "working",
+     "minutes": 42
+    },
+    {
+     "name": "moth",
+     "folder": "docs-site",
+     "state": "needsYou",
+     "minutes": 18,
+     "waitingFor": "input needed"
+    },
+    {
+     "name": "fern",
+     "folder": "ios-app",
+     "state": "idle",
+     "minutes": 65
+    },
+    {
+     "name": "kite",
+     "folder": "web-tests",
+     "state": "working",
+     "minutes": 7
+    }
+   ]
+  }
+ ]
+}
