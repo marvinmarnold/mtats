@@ -83,12 +83,12 @@ final class BarItem: NSView {
         needsDisplay = true
     }
 
-    /// Where a widget's place begins: 2 of margin, then 3 between neighbours.
-    private func left(_ index: Int) -> CGFloat { widest.prefix(index).reduce(2) { $0 + $1 + 3 } }
+    /// Where a widget's place begins: no margin of our own, 3 between neighbours.
+    private func left(_ index: Int) -> CGFloat { widest.prefix(index).reduce(0) { $0 + $1 + 3 } }
 
     /// Written only when it differs, so that a label that keeps its width costs the window server nothing more.
     private func fit() {
-        let size = NSSize(width: left(widest.count) - 3 + 2, height: NSStatusBar.system.thickness)
+        let size = NSSize(width: left(widest.count) - 3, height: NSStatusBar.system.thickness)
         if frame.size != size { frame = NSRect(origin: .zero, size: size) }
         if item.length != size.width { item.length = size.width }
     }

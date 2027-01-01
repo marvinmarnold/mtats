@@ -55,20 +55,22 @@ struct WidgetLabel {
         // The column of lines, or the drawing of the load, as pieces with their places inside it.
         var content: [(Piece, CGRect)] = [], inner = CGSize.zero
         if look != .text {
-            inner = CGSize(width: look == .bar ? 7 : 28, height: 15)
+            inner = CGSize(width: look == .bar ? 7 : 24, height: 15)
             content = [(.load(look, loads, color), CGRect(origin: .zero, size: inner))]
         } else {
             for line in shown {
-                let text = line.text as NSString, measured = text.size(withAttributes: attributes)
-                let lineSize = CGSize(width: max(measured.width, shown.count == 1 ? 34 : 0), height: measured.height)
+                // One line holds the room of "100%" and stands in its middle, so that no digit moves what is beside it.
+                let one = shown.count == 1, text = (one ? line.text.trimmingCharacters(in: .whitespaces) : line.text) as NSString
+                let measured = text.size(withAttributes: attributes)
+                let lineSize = CGSize(width: max(measured.width, one ? ("100%" as NSString).size(withAttributes: attributes).width : 0), height: measured.height)
                 let sign = image(line.icon)
                 let row = max(lineSize.height, sign?.1.height ?? 0)
                 var x: CGFloat = 0
                 if let (piece, side) = sign {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
-                    x = side.width + 2
+                    x = side.width + 1
                 }
-                content.append((.text(text, attributes), CGRect(x: x + lineSize.width - measured.width, y: inner.height + (row - measured.height) / 2,
+                content.append((.text(text, attributes), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
                 inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
             }
@@ -78,7 +80,7 @@ struct WidgetLabel {
         size.height = max(inner.height, lead?.1.height ?? 0)
         if let (piece, side) = lead {
             pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
-            x = side.width + (content.isEmpty ? 0 : 3)
+            x = side.width + (content.isEmpty ? 0 : 2)
         }
         pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
         size.width = x + inner.width
