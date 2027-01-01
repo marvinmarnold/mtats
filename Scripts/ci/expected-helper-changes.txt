@@ -2,3 +2,4 @@
 # A change in what mtats-agent or the Claude Code mod shows or writes, meant by this pull request: one step id of
 # Scripts/ci/compare-helper.sh (or mod-old-tests) a line, with the reason after #. Only lines that are new against the
 # base count, and an id that did not differ is an error.
+mod-old-tests # Mod 0.14.6: a closed line may drop '1 quiet' to keep a name whole, and the live file now also says whether the session can be closed

@@ -10,6 +10,7 @@ const icons = {
   cpu: 'M4 4h8v8H4zM6 6h4v4H6zM6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5',
   memory: 'M1.5 4.5h13v6h-13zM4 10.5v2M7 10.5v2M10 10.5v2M12.5 10.5v2',
   network: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM1.5 8h13M8 1.5c-3.5 3.5-3.5 9.5 0 13M8 1.5c3.5 3.5 3.5 9.5 0 13',
+  checkup: 'M4 2v4a3.5 3.5 0 0 0 7 0V2M7.5 9.5v1a3.5 3.5 0 0 0 7 0V9M14.5 6.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 1 0 0-2.6z',
   agents: 'M1.5 3h13v10h-13zM4 6l2.5 2L4 10M8 10.5h4',
 };
 ---
@@ -34,22 +35,21 @@ const icons = {
               )}
               <span class="row-text">
                 <b>{s.name}</b>
-                <span class="val">
-                  {s.name === 'moth' ? <><span class="w">{app.needsYou}</span><span class="c">working</span></> : s.state} · {app.tool} · {s.folder} · {s.age}
-                </span>
+                {s.name === 'moth' ? (
+                  <span class="val"><span class="w">{app.needsYou} · {app.waited} · {app.tool} · {s.folder}</span><span class="c">working · {app.tool} · {s.folder} · {s.age}</span></span>
+                ) : (
+                  <span class="val">{s.state} · {app.tool} · {s.folder} · {s.age}</span>
+                )}
               </span>
               {s.name === 'moth' && <span class="hint" aria-hidden="true">click it</span>}
             </label>
           ))}
         </div>
       </div>
-      {[['cpu', 'CPU'], ['memory', 'Memory'], ['network', 'Network']].map(([key, name]) => (
-        <div class="sec"><p class="sec-h folded"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons[key]} /></svg>{name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 10.5 8l-5 5" /></svg></p></div>
-      ))}
     </>
   ) : (
     <>
-      <details class="sec" open>
+      <details class="sec" data-w="cpu" open>
         <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.cpu} /></svg>CPU<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
         <div class="body">
           <p class="kv dim"><span>Last 5 min</span><span data-v="peak" aria-hidden="true">peak {Math.max(...first.history)}%</span></p>
@@ -62,7 +62,17 @@ const icons = {
           <p class="kv"><span>Uptime</span><span>3 d 4 h</span></p>
         </div>
       </details>
-      <details class="sec">
+      <details class="sec checkup" data-w="cpu" open>
+        <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.checkup} /></svg>Checkup<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
+        <div class="body">
+          <p class="kv"><span>Kept awake by</span><span>no app</span></p>
+          <p class="kv dim"><span>Ports your programs listen on</span></p>
+          <p class="kv"><span>:3000</span><span>node · shop · 3 d</span></p>
+          <p class="kv dim"><span>Tools running for more than a day</span></p>
+          <p class="kv"><span>node</span><span>docs · 9 d · 1.2 GB</span></p>
+        </div>
+      </details>
+      <details class="sec" data-w="memory" open>
         <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.memory} /></svg>Memory<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
         <div class="body">
           <p class="kv"><span>Used</span><span data-v="memory" aria-hidden="true">{readings.memory}%</span></p>
@@ -73,7 +83,7 @@ const icons = {
           <p class="kv"><span>Swap used</span><span>none</span></p>
         </div>
       </details>
-      <details class="sec">
+      <details class="sec" data-w="network" open>
         <summary class="sec-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={icons.network} /></svg>Network<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d={chevron} /></svg></summary>
         <div class="body">
           <p class="kv"><span>Download</span><span data-v="down" aria-hidden="true">{readings.down} MB/s</span></p>

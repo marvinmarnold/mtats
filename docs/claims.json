@@ -9,7 +9,7 @@
     { "id": "plugins", "description": "Third-party plugins, loaded from a folder after mtats has asked you and running with the app's privileges", "release": "0.1.0" },
     { "id": "compact", "description": "A compact layout, with all readings in one menu bar item", "release": "0.1.1" },
     { "id": "fewer-wakeups", "description": "All widgets update together; at the same speed mtats wakes the Mac about a third as often as 0.1.5 did, or less (figures and conditions in docs/budgets.md)", "release": "0.2.0" },
-    { "id": "half-the-cost", "description": "With its panel closed, mtats takes about half the processor time and half the memory it took before (figures and conditions in docs/budgets.md)", "release": "0.4.2" },
+    { "id": "half-the-cost", "description": "With its panel closed, mtats takes about half the processor time it took before (figures and conditions in docs/budgets.md)", "release": "0.4.2" },
     { "id": "free-open-source", "description": "The app is free and open source under the MIT licence", "release": "0.1.0" },
     { "id": "agents", "description": "Lists the coding agents running on this Mac, with what each waits for", "release": "0.4.0" },
     { "id": "agents-open", "description": "A click on an agent in the panel brings its terminal tab to the front", "release": "0.4.0" },
@@ -19,7 +19,17 @@
     { "id": "busy-apps", "description": "The five apps of your own using the most CPU and memory, measured while the panel is open", "release": "0.4.0" },
     { "id": "disk", "description": "Free disk space, and read and write speeds while the panel is open", "release": "0.4.0" },
     { "id": "battery", "description": "Battery charge, time left, health and cycle count", "release": "0.4.0" },
-    { "id": "menu-bar-looks", "description": "CPU, memory or GPU as text, a bar or a small graph, in an order you choose", "release": "0.4.0" }
+    { "id": "menu-bar-looks", "description": "CPU, memory or GPU as text, a bar or a small graph, in an order you choose", "release": "0.4.0" },
+    { "id": "needs-you-words", "description": "While an agent waits for you, the menu bar item says how many need you", "release": "0.4.3" },
+    { "id": "agents-waiting-time", "description": "An agent that needs you shows how long it has waited, where its tool says since when", "release": "0.4.3" },
+    { "id": "magents", "description": "mAgents, the part of mtats that lists your coding agents", "release": "0.4.3" },
+    { "id": "one-press", "description": "A press on a menu bar item shows that reading alone, and Checkup below CPU", "release": "0.4.3" },
+    { "id": "checkup-awake", "description": "Checkup says which apps keep the Mac awake", "release": "0.4.3" },
+    { "id": "checkup-ports", "description": "Checkup lists the ports that programs of yours listen on", "release": "0.4.3" },
+    { "id": "checkup-tools", "description": "Checkup lists developer tools of yours that have run for more than a day", "release": "0.4.3" },
+    { "id": "checkup-writes", "description": "Checkup names the app of yours that has written the most to disk", "release": "0.4.3" },
+    { "id": "checkup-private", "description": "Checkup reads only while the panel is open, and nothing it finds leaves the Mac", "release": "0.4.3" },
+    { "id": "limits-other", "description": "Shows how much of another tool's plan is used, from a small file on this Mac that something else writes", "release": "0.4.3" }
   ],
   "not_shipped": [
     { "id": "limits-claude-code",

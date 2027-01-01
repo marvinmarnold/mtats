@@ -38,7 +38,7 @@ PY
   # The picture of the app's own list, which both pages name. While it is not made yet it is listed as
   # pending; once the file is there the entry has to be emptied, so that losing the file later fails.
   pending=${PICTURE_PENDING-}
-  grep -qF "png('/screens/agents.png')" src/pages/index.astro || broken "index.astro: does not show /screens/agents.png"
+  grep -qF '<Clip name="2-who-is-doing-what"' src/pages/index.astro || broken "index.astro: does not show the clip of the list"
   grep -qF 'src="/screens/agents.png"' src/pages/agents.astro || broken "agents.astro: does not show /screens/agents.png"
   if [[ -n "$pending" ]]; then
     [[ ! -f "public$pending" ]] || broken "$pending is there now: empty the pending entry in this test"
@@ -56,14 +56,16 @@ PY
 
   ! grep -rqiF www.mtats.app src public || broken "www.mtats.app has no DNS record"
 
-  # The draft page: kept out of search, labelled, and linked from the README only.
+  # The draft page: kept out of search, labelled, and linked from the README and, for the format that has shipped,
+  # from one line of the home page.
   page=src/pages/agents-format.astro
   [[ -f "$page" ]] || broken "agents-format.astro: missing"
   grep -q '<meta name="robots" content="noindex"' "$page" || broken "agents-format.astro: not marked noindex"
   grep -q 'in development' "$page" || broken 'agents-format.astro: does not say "in development"'
   grep -q '>In development<' "$page" || broken "agents-format.astro: has no visible label"
   ! grep -qi agents-format public/sitemap.xml public/robots.txt || broken "sitemap.xml or robots.txt: names the draft page"
-  ! grep -qE "/agents-format|href=[\"'{\`]+(\./)?agents-format" -r --exclude=agents-format.astro src || broken "a page or a component other than the draft links to the draft page"
+  ! { grep -rhE "agents-format" --exclude=agents-format.astro src | sed 's,href="/agents-format#limits-h",,'; } |
+    grep -qE "/agents-format|href=[\"'{\`]+(\./)?agents-format" || broken "a page or a component other than the draft links to the draft page"
   links=$({ grep -oF 'https://mtats.app/agents-format' ../README.md || true; } | wc -l)
   [[ $links -eq 1 ]] || broken "README.md: needs the link to the draft page exactly once"
 )
@@ -110,10 +112,10 @@ EDITS
 copy; rm -f "$T/site/public/screens/agents.png"; PICTURE_PENDING='' rejected "/screens/agents.png is not under public/"
 copy; mkdir -p "$T/site/public/screens"; : >"$T/site/public/screens/agents.png"
 PICTURE_PENDING=/screens/agents.png rejected "empty the pending entry"
-for page in index agents; do
-  copy; sed 's,/screens/agents\.png,/screens/gone.png,g' "site/src/pages/$page.astro" >"$T/site/src/pages/$page.astro"
-  rejected "$page.astro: does not show"
-done
+copy; sed 's,/screens/agents\.png,/screens/gone.png,g' site/src/pages/agents.astro >"$T/site/src/pages/agents.astro"
+rejected "agents.astro: does not show"
+copy; sed 's,2-who-is-doing-what,gone,g' site/src/pages/index.astro >"$T/site/src/pages/index.astro"
+rejected "index.astro: does not show"
 copy; rm "$T/site/src/pages/404.astro"; rejected "404.astro: missing"
 copy; rm "$T/site/public/favicon.svg"; rejected "index.astro: /favicon.svg is not under public/"
 copy; rm "$T/site/src/pages/agents-format.astro"; rejected "agents-format.astro: missing"

@@ -119,10 +119,28 @@ export const BAR = 20_000
 const WORTH_A_TIP = 0.05
 const LOSSES: Loss[] = ['reread', 'store', 'start', 'pause']
 
+// A terminal gives emoji and East Asian characters two columns, and marks and joiners none of their own.
+const WIDE = /^[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}\p{Emoji_Presentation}]/u
+// Each character with the marks that ride on it. A sequence of joined emoji counts long, which cuts early.
+const lettersOf = (s: string) => (s.match(/[^][\p{M}\u200b-\u200f]*/gu) ?? [])
+  .map(text => ({ text, wide: text.includes('\ufe0f') || WIDE.test(text) ? 2 : /^[\p{M}\u200b-\u200f]/u.test(text) ? 0 : 1 }))
+
+export const columns = (s: string) => lettersOf(s).reduce((n, l) => n + l.wide, 0)
+export const pad = (s: string, n: number) => s + ' '.repeat(Math.max(0, n - columns(s)))
+
 export const cut = (s: string, n: number) => {
-  if (s.length <= n) return s
-  const head = Math.ceil((n - 1) / 2)
-  return s.slice(0, head) + '…' + s.slice(s.length - (n - 1 - head))
+  if (columns(s) <= n) return s
+  const take = (letters: { text: string; wide: number }[], room: number) => {
+    const kept: string[] = []
+    for (const l of letters) {
+      if ((room -= l.wide) < 0) break
+      kept.push(l.text)
+    }
+    return kept
+  }
+  const letters = lettersOf(s)
+  const head = take(letters, Math.ceil((n - 1) / 2)).join('')
+  return head + '…' + take(letters.reverse(), n - 1 - columns(head)).reverse().join('')
 }
 
 // Without control or direction characters, as the app drops them.

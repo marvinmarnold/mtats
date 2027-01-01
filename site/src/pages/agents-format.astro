@@ -26,7 +26,7 @@ const limitsExample = `{"tool":"example-agent","name":"Example agent","at":18000
     <meta name="color-scheme" content="light dark" />
     <title>Agent limits (in development) · mtats</title>
     <meta name="robots" content="noindex" />
-    <meta name="description" content="A draft file format for a reading that is in development and in no release of mtats yet." />
+    <meta name="description" content="File formats for plan limits: a draft for a reading in development, and the one mtats reads for other tools." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -34,12 +34,12 @@ const limitsExample = `{"tool":"example-agent","name":"Example agent","at":18000
   <body>
     <header class="hero">
       <h1>Agent limits</h1>
-      <p class="soon">In development</p>
-      <p class="lede">mtats is going to show a coding agent's plan limits beside the machine's load. This reading is in development and is in no release yet. Nothing on this page works today. The file format below is a draft and may change until the reading ships.</p>
+      <p class="lede">mtats reads <a href="#limits-h">the limits of other tools</a> from small files, from version 0.4.3. The session file format below is a draft: that reading is in development and is in no release yet.</p>
     </header>
     <main>
       <section aria-labelledby="format-h">
         <h2 id="format-h">The file format (draft)</h2>
+        <p class="soon">In development</p>
         <p>A tool that knows its plan limits would write them to small files, and mtats would read those files. Nothing reads them yet. What follows says what a writer would have to do and what the app is planned to do.</p>
 
         <h3>Folder and file names</h3>
@@ -95,7 +95,7 @@ const limitsExample = `{"tool":"example-agent","name":"Example agent","at":18000
       </section>
       <section aria-labelledby="limits-h">
         <h2 id="limits-h">Limits of other tools</h2>
-        <p>This is in development and in no release yet. It is a separate format from the draft above. The app reads these files from this Mac when its panel is open and shows the percent used and the reset; it asks no server for them. <code>mtats-agent bar</code> writes Antigravity's file from the <code>quota</code> field of its status line and keeps nothing else of it. Any other tool can write its own.</p>
+        <p>This is a separate format from the draft above. The app reads these files from this Mac when its panel is open and shows the percent used and the reset; it asks no server for them. Any tool can write its own.</p>
         <ul>
           <li>One file per tool: <code>~/Library/Application Support/mtats/agents/limits/&lt;tool&gt;.json</code>, with <code>&lt;tool&gt;</code> in lower-case letters, digits and hyphens. <code>claude</code> is ignored.</li>
           <li>Write to another name in the same folder that does not end in <code>.json</code>, then rename it onto the final name.</li>

@@ -40,9 +40,9 @@ Quit a copy of mtats that is already running before you start another: "Quit mta
 - Bug reports and small fixes are welcome: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Report a security problem privately: see [`SECURITY.md`](SECURITY.md).
 
-## In development
+## Plan limits
 
-A reading for a coding agent's plan limits is in development and is in no release yet; the draft file format is at <https://mtats.app/agents-format>.
+From 0.4.3 mtats shows how much of another tool's plan is used, read from a small file on your Mac that something else writes, in the format at <https://mtats.app/agents-format>.
 
 `mtats top` is in development too, and in no release yet: one screen in a terminal with the Mac's readings and its coding agents, narrow enough for a phone connected over SSH. A release that carries it will run it as `/Applications/mtats.app/Contents/Helpers/mtats-agent top`.
 
