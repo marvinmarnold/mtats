@@ -164,11 +164,12 @@ for (const width of [45, 60, 76, 100, 200]) {
     expect(seen.includes('shift+tab')).toBe(false)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
-    expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     await ui.press({ key: 'quiet' })
     const open = await words(ui)
+    // Closed, the count of quiet ones may give way to a name; open, it has its own line.
+    expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(open).toContain('and 1 stopped')
     // A narrow terminal goes without the model and the verdict, and the lines keep to their own width.
     expect(open.includes('Codex')).toBe(width >= 100)
@@ -1246,4 +1247,58 @@ test('Show and Hide stand first on their line, whatever the counts say after the
   await ui.press({ key: 'others' })
   await clock.advance(5000)
   expect(await line()).toMatch(/^HideOther sessions · /)
+})
+
+// Twelve sessions with long names and large numbers, two of them nothing was asked in yet.
+const LONG = 'Rework the made-up orchard inventory and its sharing page for autumn'
+const CROWD = JSON.stringify({ agents: Array.from({ length: 12 }, (_, i) => ({
+  id: 'x' + i, name: `${i} ${LONG}`, tool: 'claude', state: i === 0 ? 0 : i < 9 ? 1 : 2, live: true, pid: 100 + i,
+  says: i === 0 ? 'needs you: input needed' : i < 9 ? 'working' : 'replied', started: NOW / 1000 - 90_000,
+})) })
+const crowd = (on: any) => {
+  const clock = engine(on, 0, CROWD)
+  lives = Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['x' + i, JSON.stringify({ out: 10_612_345, moved: NOW })]))
+  files = { 110: fileOf('x10'), 111: fileOf('x11') }
+  return clock
+}
+// Every list row as drawn: its indent and its words.
+const rowsOf = (node: any, found: number[] = []): number[] => {
+  if (Array.isArray(node)) node.forEach(n => rowsOf(n, found))
+  else if (node && typeof node === 'object') {
+    const kids = node.children ?? node.props?.children
+    if (node.props?.paddingLeft === 2) found.push(2 + textOf(kids?.[0]?.children ?? kids?.[0]?.props?.children ?? kids).length)
+    rowsOf(kids, found)
+  }
+  return found
+}
+
+for (const columns of [80, 100, 101, 104, 110, 120, 150]) {
+  test(`a list row takes one line at ${columns} columns, and what does not fit is behind More`, async ($, on) => {
+    const clock = crowd(on)
+    await start($)
+    const ui = await $.ui.mount({ ...hint(columns), viewport: { columns, rows: 30, isFullscreen: true } })
+    await ui.press({ key: 'others' })
+    await clock.advance(6000)
+    const tree = await ui.drawn()
+    const widths = rowsOf(tree)
+    expect(widths.length).toBeGreaterThan(0)
+    for (const w of widths) expect(w).toBeLessThanOrEqual(columns - 4)
+    // 30 rows of screen leave 7 lines under the two headers, rows and the More line together.
+    expect(widths.length).toBeLessThanOrEqual(6)
+    expect(textOf(tree)).toContain('More')
+    // The ones that can go are on the first page.
+    expect(textOf(tree)).toContain('Safe to close ')
+    await ui.unmount()
+  })
+}
+
+test('the closed line drops words before it cuts the name', async ($, on) => {
+  const name = 'Orchard inventory sharing'
+  const list = JSON.parse(CACHE).agents
+  list[1] = { ...list[1], name }
+  engine(on, 0, JSON.stringify({ agents: list.slice(0, 3) }))
+  await start($)
+  const ui = await $.ui.mount(hint(76))
+  expect(textOf(await ui.drawn())).toContain(`1 needs you: ${name}`)
+  await ui.unmount()
 })
