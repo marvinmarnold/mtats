@@ -33,7 +33,8 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 func find(_ element: AXUIElement, depth: Int = 0, _ matches: (AXUIElement) -> Bool) -> AXUIElement? {
     if matches(element) { return element }
     guard depth < 12, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return nil }
-    return children.lazy.compactMap { find($0, depth: depth + 1, matches) }.first
+    for child in children { if let found = find(child, depth: depth + 1, matches) { return found } }
+    return nil
 }
 
 func process(running executable: String) -> pid_t? {
