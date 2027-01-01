@@ -3,7 +3,7 @@ import AgentOpen
 import Foundation
 import MTatsPluginKit
 
-/// Counts on a queue of its own and hands the result over at a later call (ADR-0008). Nothing runs that a call
+/// Counts on a queue of its own and posts the result to the host as it lands (ADR-0012). Nothing runs that a call
 /// did not start, so a widget that is off, or a display that is asleep, costs nothing.
 public final class AgentsWidget: MTatsWidget {
     public let id = "agents"
@@ -15,7 +15,6 @@ public final class AgentsWidget: MTatsWidget {
 
     private let gather: (_ ask: Bool, _ context: SampleContext) -> Reading
     private let start: (@escaping () -> Void) -> Void
-    private var pending: Reading?
     private var scanned: Date?, asked: Date?
     private var busy = false, shown = false
 
@@ -68,12 +67,12 @@ public final class AgentsWidget: MTatsWidget {
             if ask { asked = context.now }
             start { [weak self] in
                 guard let reading = self?.gather(ask, context) else { return }
-                Self.onMain { self?.pending = reading; self?.busy = false }
+                Self.onMain {
+                    guard let self else { return }
+                    (self.busy, self.shown) = (false, true)
+                    NotificationCenter.default.post(name: Notification.Name("com.mtats.landed"), object: self, userInfo: ["reading": reading])
+                }
             }
-        }
-        if let reading = pending {
-            (pending, shown) = (nil, true)
-            return reading
         }
         return shown ? nil : Reading(lines: [], rows: [Row("", "Looking for agents…")])
     }

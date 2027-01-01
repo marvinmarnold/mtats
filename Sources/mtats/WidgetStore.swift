@@ -55,6 +55,12 @@ final class WidgetStore {
                 self?.setClock()
             }
         }
+        // A finished reading that a widget posts on the main thread, outside a call of `sample` (ADR-0012).
+        NotificationCenter.default.addObserver(forName: Notification.Name("com.mtats.landed"), object: nil, queue: .main) { [weak self] note in
+            guard let self, let reading = note.userInfo?["reading"] as? Reading,
+                  let state = states.first(where: { $0.widget === note.object as AnyObject? }), state.isOn else { return }
+            take(reading, of: state, at: now(), isTick: false)
+        }
     }
 
     func add(_ widget: MTatsWidget) -> WidgetState {
@@ -66,13 +72,15 @@ final class WidgetStore {
 
     /// A widget that is switched on is called at once; that call is not a tick.
     func settingsChanged() {
+        var switchedOn = false
         for state in states {
             let wasOn = state.isOn
             state.isOn = settings.isEnabled(widgetID: state.widget.id)
-            if state.isOn, !wasOn, state.widget.cadence != .pushed { call(state, .tick) }
+            if state.isOn, !wasOn, state.widget.cadence != .pushed { call(state, .tick); switchedOn = true }
             relabel(state) // the look may have changed
         }
         setClock()
+        if switchedOn { soon(0.5) }
     }
 
     /// An opened panel shows the rows held, then what one call to each widget brings; a closed one is written no more.
@@ -83,9 +91,9 @@ final class WidgetStore {
             if let rows = state.held?.reading.rows, rows != state.rows { state.rows = rows }
             call(state, .panelOpened)
         }
+        if isOpen { soon(0.7) }
     }
 
-    /// One firing of the clock. The timer calls it, and so does a test.
     func tick() {
         guard let interval = timer?.timeInterval else { return }
         for state in states where state.isOn && state.widget.cadence != .pushed {
@@ -101,9 +109,14 @@ final class WidgetStore {
         let context = SampleContext(reason: reason, now: now(), lowPower: lowPower(),
                                     lookupAllowed: settings.publicIPLookupEnabled, panelOpen: panelIsOpen)
         guard let reading = state.widget.sample(context) else { return }
-        state.held = (reading, context.now)
-        if reason == .tick, let load = reading.load {
-            state.history.append(load, at: context.now)
+        take(reading, of: state, at: context.now, isTick: reason == .tick)
+    }
+
+    /// A reading from a call or from a landing. Only a tick adds to the history.
+    private func take(_ reading: Reading, of state: WidgetState, at date: Date, isTick: Bool) {
+        state.held = (reading, date)
+        if isTick, let load = reading.load {
+            state.history.append(load, at: date)
             if panelIsOpen { state.graph = state.history.samples }
         }
         relabel(state)
@@ -123,8 +136,10 @@ final class WidgetStore {
         if label != state.label { state.label = label }
     }
 
-    /// Whether the widget can be drawn as a bar or a graph.
     func hasLoad(_ id: String) -> Bool { states.contains { $0.widget.id == id && $0.held?.reading.load != nil } }
+
+    /// Sets the time of the next tick; none is added, and the later ones follow from it.
+    private func soon(_ seconds: TimeInterval) { timer?.fireDate = Date(timeIntervalSinceNow: seconds) }
 
     /// The timer exists only with something to sample on a display that is awake, at 5 s in Low Power Mode.
     private func setClock() {
