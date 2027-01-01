@@ -42,7 +42,7 @@ instrument NPOLICY
 menubar_items 5
 F
   for n in 1 2 3 4 5 6 7 end; do echo "look $n files 90"; done
-  for w in Agents Battery CPU Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
+  for w in Agents Battery CPU Checkup Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
 }
 facts >"$T/good.txt"
 # The recording of connections as nettop writes it: <samples> [<a line of the last sample>...]
@@ -88,7 +88,7 @@ has "$OUT" "| interrupt wakeups a second | 10.00 |"
 has "$OUT" "| ceiling | 15 |"
 has "$OUT" "| ticks seen / expected | 60 / 60 (from app) |"
 has "$OUT" "| network lines in 8 listings | none |"
-has "$OUT" "| loaded plugin bundles | AgentsWidget, BatteryWidget, CPUWidget, DiskWidget, GPUWidget, NetworkWidget, RAMWidget |"
+has "$OUT" "| loaded plugin bundles | AgentsWidget, BatteryWidget, CPUWidget, CheckupWidget, DiskWidget, GPUWidget, NetworkWidget, RAMWidget |"
 for line in "result interrupt_wakeups_per_s 10.00" "result cpu_ms_per_s 8.00" "result footprint_mb 18.50" "result threads 5.00" \
   "result windowserver_with_app 7.00" "result menubar_process_with_app 1.00" "result windowserver_after_quit n/a"; do
   grep -qxF "$line" "$T/facts.txt" || fail "no '$line' in the facts"

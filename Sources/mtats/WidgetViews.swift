@@ -28,14 +28,14 @@ enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloa
 /// The menu bar label of one widget, one line or two smaller ones: measured once, then drawn by AppKit as often as asked.
 struct WidgetLabel {
     private enum Piece {
-        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
+        case text(NSAttributedString), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
     }
     private var pieces: [(piece: Piece, frame: CGRect)] = []
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
     let spokenValue: String
 
-    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = []) {
+    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
         spokenValue = shown.map { line in
             (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
@@ -55,20 +55,24 @@ struct WidgetLabel {
         // The column of lines, or the drawing of the load, as pieces with their places inside it.
         var content: [(Piece, CGRect)] = [], inner = CGSize.zero
         if look != .text {
-            inner = CGSize(width: look == .bar ? 7 : 28, height: 15)
+            inner = CGSize(width: look == .bar ? 7 : 24, height: 15)
             content = [(.load(look, loads, color), CGRect(origin: .zero, size: inner))]
         } else {
             for line in shown {
-                let text = line.text as NSString, measured = text.size(withAttributes: attributes)
-                let lineSize = CGSize(width: max(measured.width, shown.count == 1 ? 34 : 0), height: measured.height)
+                // One line holds the room of "100%" and stands in its middle, so that no digit moves what is beside it.
+                let one = shown.count == 1, text = (one ? line.text.trimmingCharacters(in: .whitespaces) : line.text) as NSString
+                let measured = text.size(withAttributes: attributes)
+                let lineSize = CGSize(width: max(measured.width, one ? ("100%" as NSString).size(withAttributes: attributes).width : 0), height: measured.height)
                 let sign = image(line.icon)
                 let row = max(lineSize.height, sign?.1.height ?? 0)
                 var x: CGFloat = 0
                 if let (piece, side) = sign {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
-                    x = side.width + 2
+                    x = side.width + 1
                 }
-                content.append((.text(text, attributes), CGRect(x: x + lineSize.width - measured.width, y: inner.height + (row - measured.height) / 2,
+                let styled = NSMutableAttributedString(string: text as String, attributes: attributes)
+                if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
+                content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
                 inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
             }
@@ -78,7 +82,7 @@ struct WidgetLabel {
         size.height = max(inner.height, lead?.1.height ?? 0)
         if let (piece, side) = lead {
             pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
-            x = side.width + (content.isEmpty ? 0 : 3)
+            x = side.width + (content.isEmpty ? 0 : 2)
         }
         pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
         size.width = x + inner.width
@@ -91,7 +95,7 @@ struct WidgetLabel {
             var rect = frame.offsetBy(dx: origin.x, dy: origin.y)
             rect.origin = CGPoint(x: snap(rect.minX), y: snap(rect.minY))
             switch piece {
-            case .text(let text, let attributes): text.draw(at: rect.origin, withAttributes: attributes)
+            case .text(let text): text.draw(at: rect.origin)
             case .symbol(let image, let color):
                 // Centred in its frame, which is narrower than the image for an arrow.
                 Self.tint(image, color, in: CGRect(x: snap(rect.midX - image.size.width / 2), y: rect.minY, width: image.size.width, height: image.size.height))
@@ -183,9 +187,6 @@ struct PanelFrame<Content: View>: View {
                 // The first section's divider is moved out of sight.
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
-                    // After the first layout: before it there is nothing to scroll to. macOS 15 lays out the first panel later still.
-                    .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
-                    .task { try? await Task.sleep(for: .milliseconds(100)); if !Task.isCancelled, selection?.link == nil, let start = selection?.start { proxy.scrollTo(start, anchor: .top) } }
             }
             Divider()
             HStack {

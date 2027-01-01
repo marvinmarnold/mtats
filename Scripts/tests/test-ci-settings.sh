@@ -72,6 +72,7 @@ grep -qF "sudo xcode-select -s $XCODE" "$ROOT/.github/workflows/hosted-look.yml"
 
 # Both files use the Xcode path, and neither reads a setting from a repository variable.
 for f in "$CI" "$RELEASE"; do
+  # shellcheck disable=SC2016  # text of the workflow, not expanded here
   grep -qF 'xcode-select -s "$MTATS_XCODE_PATH"' "$f" || fail "$(basename "$f") must select \$MTATS_XCODE_PATH"
   grep -q 'vars\.MTATS' "$f" && fail "$(basename "$f") reads a setting from a repository variable"
 done

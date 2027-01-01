@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-# A run of ci or hosted-look that failed only because GitHub never gave a job a runner ("The job was not
+# A run of ci, hosted-look or compare-look that failed only because GitHub never gave a job a runner ("The job was not
 # acquired by Runner of type hosted": the job is cancelled with no step) starts its lost jobs again by itself,
 # twice at most. A job that ran and failed is a real failure and is left alone. No checkout and no code of the
 # pull request runs here: the job reads the run's job list and asks for the re-run.
 name: rerun-unacquired
 on:
   workflow_run:
-    workflows: [ci, hosted-look]
+    workflows: [ci, hosted-look, compare-look]
     types: [completed]
 permissions:
   actions: write

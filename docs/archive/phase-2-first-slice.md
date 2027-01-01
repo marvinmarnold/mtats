@@ -2,7 +2,7 @@
 
 Reviewed 2026-12-25: two independent passes, no open findings.
 
-Item 3 of `docs/plans/phase-2.md` builds the seam and moves CPU onto it; items 4 and 5 move the other three widgets without changing it. Three pull requests in a row use one protocol, and the value that crosses is also the file format of phase 4's widgets written as files. So this page settles it once: what crosses, what a widget implements, what the host's store does, which files exist afterwards and which tests prove it. The phase 2 page's decisions stand: where the two differ, this page is the one corrected.
+Item 3 of `docs/archive/phase-2.md` builds the seam and moves CPU onto it; items 4 and 5 move the other three widgets without changing it. Three pull requests in a row use one protocol, and the value that crosses is also the file format of phase 4's widgets written as files. So this page settles it once: what crosses, what a widget implements, what the host's store does, which files exist afterwards and which tests prove it. The phase 2 page's decisions stand: where the two differ, this page is the one corrected.
 
 ## Terms
 - As on the phase 2 page. A tick: one firing of the store's clock. A call: one use of a widget's `sample`. S: the lines of product code when item 3 starts, with item 6's lines counted back in if it has merged.

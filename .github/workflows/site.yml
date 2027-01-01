@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths: ['site/**']
-  # Re-sync Hosting from the bucket without a commit (recovery and rollback; spec runbook).
+  # Re-sync Hosting from the bucket without a commit (recovery and rollback; docs/releasing.md).
   workflow_dispatch:
 concurrency:
   group: release

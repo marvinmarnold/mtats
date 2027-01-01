@@ -13,7 +13,7 @@ A loadable unit of code (an on-disk `.bundle`) that the Host loads at runtime vi
 _Avoid_: Module, extension, widget (a Plugin is the code unit; a Widget is what it exposes — see below)
 
 **Built-in plugin**:
-A Plugin shipped inside the Host's own app bundle and signed with the same Team ID as the Host. The 4 v1 capabilities (CPU, Memory, GPU, Network), and later Disk, Battery and mAgents, are Built-in plugins, loaded through the exact same mechanism as Third-party plugins.
+A Plugin shipped inside the Host's own app bundle and signed with the same Team ID as the Host. The 4 v1 capabilities (CPU, Memory, GPU, Network), and later Disk, Battery, mAgents and Checkup, are Built-in plugins, loaded through the exact same mechanism as Third-party plugins.
 _Avoid_: Core widget, native widget
 
 **Third-party plugin**:
@@ -21,7 +21,7 @@ A Plugin installed by the user into the Host's user-writable plugins directory, 
 _Avoid_: External plugin, add-on
 
 **Widget**:
-A single monitoring capability a Plugin exposes to the Host. It hands over a Reading when the Host calls it (`sample`), and the Host draws its menu bar label and its section of the Panel; it schedules nothing (ADR-0006). One Plugin may expose more than one Widget architecturally, though every v1 Plugin exposes exactly one. The Swift protocol is named `MTatsWidget`, not `Widget` — `import SwiftUI` already declares a public `Widget` protocol (WidgetKit), which collides the instant a concrete widget needs both SwiftUI and this protocol (ADR-0005 addendum). The domain term stays "Widget"; only the Swift identifier differs.
+A single monitoring capability a Plugin exposes to the Host. It hands over a Reading when the Host calls it (`sample`), and the Host draws its menu bar label and its section of the Panel; it schedules nothing (ADR-0006), and may post a Reading that lands between calls (ADR-0013). One Plugin may expose more than one Widget architecturally, though every v1 Plugin exposes exactly one. The Swift protocol is named `MTatsWidget`, not `Widget` — `import SwiftUI` already declares a public `Widget` protocol (WidgetKit), which collides the instant a concrete widget needs both SwiftUI and this protocol (ADR-0005 addendum). The domain term stays "Widget"; only the Swift identifier differs.
 _Avoid_: Plugin (see above), sensor, monitor
 
 **Panel**:

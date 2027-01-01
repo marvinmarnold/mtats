@@ -21,7 +21,7 @@ for a in "$@"; do case "$a" in --release) RELEASE=1;; --sparkle) SPARKLE=1;; --s
 HOST="$APP/Contents/MacOS/mtats"
 
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
-ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
+find "$APP/Contents/MacOS" -maxdepth 1 -name '*.dylib' 2>/dev/null | grep -q . && fail "a dylib is still in Contents/MacOS"
 otool -L "$HOST" | grep -q "@rpath/libMTatsPluginKit.dylib" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
 source Scripts/lib-binary.sh
 # Assigned first: a `for` list swallows the failure of a command substitution.
@@ -31,16 +31,16 @@ for arch in $HOST_ARCHS; do
   [[ "$RPATHS" == "@executable_path/../Frameworks" ]] || fail "Host rpaths must be exactly @executable_path/../Frameworks, got: $RPATHS"
   shares_kit "$HOST" "$arch" || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
 done
-# Ours, not Sparkle's: the Host, the kit and the seven widgets.
+# Ours, not Sparkle's: the Host, the kit and the eight widgets.
 OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
 for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   OURS+=("$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 done
-(( ${#OURS[@]} == 9 )) || fail "expected nine binaries of our own (the Host, the kit, seven widgets), found ${#OURS[@]}"
+(( ${#OURS[@]} == 10 )) || fail "expected ten binaries of our own (the Host, the kit, eight widgets), found ${#OURS[@]}"
 STAMPS=(); if (( RELEASE )); then STAMPS=(--release); fi
 Scripts/check-min-macos.sh ${STAMPS[@]+"${STAMPS[@]}"} "${OURS[@]}" \
   || fail "a binary is not built as Scripts/min-macos.txt, Scripts/linker-version.txt and ADR-0003 state"
-# No load path into a build or toolchain folder, in any of the nine.
+# No load path into a build or toolchain folder, in any of the ten.
 for bin in "${OURS[@]}"; do
   for arch in $(archs "$bin"); do
     # Read first, filtered after: a filter that finds nothing may end in failure, a failed otool may not.
