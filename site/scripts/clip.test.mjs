@@ -77,7 +77,7 @@ test('scrolled past before it loaded, it still plays later; refused by the brows
 const page = new URL('../dist/index.html', import.meta.url);
 test('every clip in the page is muted, loops, plays inline, waits to be started and has its files', { skip: !existsSync(page) && 'not built' }, () => {
   const videos = readFileSync(page, 'utf8').match(/<video[^>]*>/g);
-  assert.equal(videos.length, 8);
+  assert.equal(videos.length, 10);
   for (const tag of videos) {
     for (const word of [' muted', ' loop', ' playsinline', 'preload="none"']) assert.ok(tag.includes(word), `${word}: ${tag}`);
     assert.ok(!tag.includes('autoplay'), tag);

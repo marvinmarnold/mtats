@@ -134,6 +134,15 @@ test('the independence sentence: in the text of every page that names a tool', (
   breaks('independence-sentence', readme('Shows what Shippedtool reports.'));
 });
 
+test('llms.txt is read like the README', () => {
+  const llms = (text) => ({ 'site/dist/llms.txt': `# mtats\n\n${text}\n` });
+  passes(llms(`Shows what Shippedtool reports.\n\n${SENTENCE}`));
+  breaks('independence-sentence', llms('Shows what Shippedtool reports.'));
+  breaks('tool-in-title', { 'site/dist/llms.txt': `# mtats for Shippedtool\n\n${SENTENCE}\n` });
+  breaks('minimum-macos', llms('Requires macOS 14 or later.'));
+  breaks('download-size', llms('A download of 1.5 MB.'));
+});
+
 test('the minimum macOS', () => {
   for (const html of ['<p>Requires macOS 14</p>', '<p>macOS&nbsp;14+</p>', '<p>macOS <b>14</b> or later</p>', '<p>MACOS 26.1 or later</p>', '<img src="/a.png" alt="macOS 15 or later">',
     '<p>macOS 14 and later</p>', '<p>macOS 14 or newer</p>', '<p>macOS 14 or higher</p>', '<p>macOS 14 and up</p>'])

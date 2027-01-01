@@ -29,17 +29,18 @@
     { "id": "checkup-tools", "description": "Checkup lists developer tools of yours that have run for more than a day", "release": "0.4.3" },
     { "id": "checkup-writes", "description": "Checkup names the app of yours that has written the most to disk", "release": "0.4.3" },
     { "id": "checkup-private", "description": "Checkup reads only while the panel is open, and nothing it finds leaves the Mac", "release": "0.4.3" },
-    { "id": "limits-other", "description": "Shows how much of another tool's plan is used, from a small file on this Mac that something else writes", "release": "0.4.3" }
+    { "id": "limits-other", "description": "Shows how much of another tool's plan is used, from a small file on this Mac that something else writes", "release": "0.4.3" },
+    { "id": "panel-score", "description": "The panel shows today's token score, why it moved and a tip, once the add-on for the terminal has run", "release": "0.4.3" },
+    { "id": "mod-lines",
+      "description": "Lines under the prompt of a coding agent's terminal, showing this session, its helpers and, with the app, the other sessions (mods/mtats, installed from this repository; the release is the add-on's own version)", "release": "0.14.6" },
+    { "id": "mod-token-score",
+      "description": "A token score under the prompt and in a pane (mods/mtats, installed from this repository; the release is the add-on's own version)", "release": "0.14.6" }
   ],
   "not_shipped": [
     { "id": "limits-claude-code",
       "description": "Shows the session and weekly limits that Claude Code reports on this Mac", "release": null },
     { "id": "limits-codex", "tool": "Codex", "vendor": "OpenAI", "also": ["ChatGPT"],
       "description": "Shows the limits that Codex reports on this Mac", "release": null },
-    { "id": "mod-lines",
-      "description": "Lines under the prompt of a coding agent's terminal, showing this session, its helpers and, with the app, the other sessions (mods/mtats; not yet published in a plugin directory)", "release": null },
-    { "id": "mod-token-score",
-      "description": "A token score under the prompt and in a pane (mods/mtats; not yet published in a plugin directory)", "release": null },
     { "id": "json-widgets", "description": "Widgets described by a JSON file, without code", "release": null },
     { "id": "homebrew", "also": ["Homebrew", "brew install"], "description": "Installation with Homebrew", "release": null }
   ],

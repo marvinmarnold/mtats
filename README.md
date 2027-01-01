@@ -16,6 +16,18 @@ What changed: [Releases](https://github.com/marvinmarnold/mtats/releases).
 
 mtats lives in the menu bar and has no Dock icon. It checks for updates once a day; a switch in Settings turns that off.
 
+## Under the prompt
+
+An add-on for Claude Code draws a few lines under the prompt: what would stop if you closed the tab, each helper, and a token score for today. In Claude Code:
+
+```
+/plugin install mtats --marketplace marvinmarnold/mtats
+```
+
+It starts with the next session; more in [`mods/mtats/README.md`](mods/mtats/README.md).
+
+mtats is independently developed and is not affiliated with, endorsed by or sponsored by the companies whose tools are named on this page.
+
 ## Privacy
 
 mtats has no telemetry, no crash reporting and no accounts; what it sends, and to whom, is listed at https://mtats.app/#privacy. Like most websites, mtats.app's host keeps request logs (including IP address, time, path, and app or browser version) for 30 days; we keep only weekly totals.
