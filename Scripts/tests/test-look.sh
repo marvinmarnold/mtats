@@ -197,7 +197,7 @@ case $name in
       items)
         case $open in
           none) panels= ;;
-          settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Launch at login' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
+          settings) panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$(node 'Refresh every' 5 5), $(node 'Open Menu Bar Settings…' 60 30)]}}" ;;
           *) rows=; for w in mAgents CPU GPU Memory Network; do rows="$rows{\"value\": \"$w\"}, {\"value\": \"1 %\"}, "; done
              panels="{\"frame\": {\"x\": 1, \"y\": 26, \"w\": 90, \"h\": 70}, \"content\": {\"children\": [$rows$(node 'Settings…' 40 60), $(node 'Check for Updates…' 50 60), $(node Quit 70 60)]}}" ;;
         esac

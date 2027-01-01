@@ -167,12 +167,11 @@ public final class StatusBarController {
 
     /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where
     /// the person put it, but its view tree goes when it is closed and is made again at the next opening.
-    func openSettings() {
+    func openSettings(welcome: Bool = false) {
         let window = settingsWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         if !(window.contentView is NSHostingView<SettingsView>) {
-            window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, widgets: store.states.map(\.widget),
-                                                                      updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() },
-                                                                      hasLoad: { [store] in store.hasLoad($0) }, onMove: { [weak self] in self?.move($0, by: $1) }))
+            window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, store: store, updateControls: updateControls,
+                                                                      welcome: welcome, onToggle: { [weak self] in self?.applyEnabledState() }, onMove: { [weak self] in self?.move($0, by: $1) }))
             window.setContentSize(window.contentView?.fittingSize ?? window.frame.size) // every row, before it is centred
         }
         if settingsWindow == nil {

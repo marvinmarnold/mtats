@@ -23,6 +23,8 @@ if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
 
+/// Read before anything writes a preference: an install that has any is not new. A test or a probe is not a person.
+let isFirstLaunch = !isSmokeTest && !printsTicks && (UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]).isEmpty
 let settings = SettingsStore()
 let loader = PluginLoader()
 let builtInDirectory = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Plugins")
@@ -59,6 +61,9 @@ let updateControls = updaterController.map { UpdateControls(updater: $0.updater,
 let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
 statusBar.present(widgets: widgets)
+if isFirstLaunch {
+    DispatchQueue.main.async { statusBar.openSettings(welcome: true) }
+}
 
 /// Opening mtats again opens Settings, reachable even when macOS hides every item behind the notch.
 final class ReopenDelegate: NSObject, NSApplicationDelegate {

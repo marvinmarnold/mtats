@@ -158,7 +158,7 @@ final class WidgetViewsTests: XCTestCase {
         }
     }
 
-    func test_settings_holdsTheHelpRowTheLookupWordsAndARefusedBundle_andNoDiagnosticsTab() throws {
+    func test_settings_holdsTheHelpRowAndARefusedBundle_andNoDiagnosticsTab() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let builtIn = root.appendingPathComponent("builtin"), user = root.appendingPathComponent("user")
@@ -166,12 +166,36 @@ final class WidgetViewsTests: XCTestCase {
         try FileManager.default.createDirectory(at: builtIn, withIntermediateDirectories: true)
         let defaults = temporaryDefaults(), loader = PluginLoader(defaults: defaults)
         _ = loader.loadAll(builtInDirectory: builtIn, userDirectory: user, warnBeforeFirstThirdPartyLoad: { _ in false })
-        let view = SettingsView(settings: SettingsStore(defaults: defaults), loader: loader, widgets: [], updateControls: nil, onToggle: {})
-        let found = read(view)
-        assertHolds(found, ["Open Menu Bar Settings…", loader.diagnosticMessages[0],
-                            "Nothing in the menu bar? Look in System Settings, Menu Bar. macOS may be hiding mtats, or the app that first started it, such as Terminal.",
-                            "Asks an outside service when you open any mtats panel, at most once in five minutes, never in Low Power Mode."])
+        let settings = SettingsStore(defaults: defaults)
+        let found = read(SettingsView(settings: settings, loader: loader, store: WidgetStore(settings: settings), updateControls: nil, onToggle: {}))
+        assertHolds(found, [loader.diagnosticMessages[0]])
+        if #available(macOS 26, *) {
+            assertHolds(found, ["Open Menu Bar Settings…", "Nothing in the menu bar?",
+                                "macOS may be hiding mtats, or the app that first started it, such as Terminal."])
+        }
         XCTAssertFalse(found.contains("Diagnostics"))
+    }
+
+    /// The CI look clicks the first element that reads a widget's name, and expects the widget to switch.
+    func test_settings_theFirstElementThatReadsAWidgetsNameIsItsSwitch() {
+        let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), store = WidgetStore(settings: settings)
+        let widget = CountingWidget("GPU")
+        widget.next = Reading(lines: [Line("5%")], load: 0.5)
+        _ = store.add(widget)
+        let found = read(SettingsView(settings: settings, loader: PluginLoader(defaults: defaults), store: store, updateControls: nil, onToggle: {}))
+        let first = found.firstIndex(of: "GPU") ?? 0
+        XCTAssertEqual(found.indices.contains(first - 1) ? found[first - 1] : "", "AXCheckBox", "\(found)")
+        assertHolds(found, ["Text", "Bar", "Graph"])
+    }
+
+    func test_settings_theOtherPages_holdTheirSettings() {
+        let defaults = temporaryDefaults(), settings = SettingsStore(defaults: defaults), store = WidgetStore(settings: settings)
+        _ = store.add(CountingWidget("agents"))
+        func found(_ page: String) -> [String] {
+            read(SettingsView(settings: settings, loader: PluginLoader(defaults: defaults), store: store, updateControls: nil, onToggle: {}, page: page))
+        }
+        assertHolds(found("agents"), ["Show in the menu bar"])
+        assertHolds(found("general"), ["Launch at login", "Look up public IP", "Quit mtats"])
     }
 
     func test_panel_holdsItsSectionsInOrder_theUpdateRowAndTheThreeFooterButtons() {
