@@ -24,8 +24,8 @@ public struct JobNote: Equatable, Sendable {
 }
 
 /// Whether the mtats mod says in `agents/live/<id>` that a session can be closed: read, never worked out here. Only a fresh, exact "Safe to close" counts; `at` is when the file was written, in milliseconds.
-enum CloseVerdict {
-    static func isSafe(_ id: String, folder: URL = WeeklyLimit.folder.appendingPathComponent("live"), now: Date) -> Bool {
+public enum CloseVerdict {
+    public static func isSafe(_ id: String, folder: URL = WeeklyLimit.folder.appendingPathComponent("live"), now: Date) -> Bool {
         struct File: Decodable { struct Close: Decodable { var verdict: String? }; var at: Double?; var close: Close? }
         let url = folder.appendingPathComponent(id)
         guard isPlainID(id), let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), v.isRegularFile == true, v.fileSize ?? .max <= 4096,
