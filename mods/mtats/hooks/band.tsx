@@ -1148,20 +1148,22 @@ export const register: Register = on => {
     const all_ = [[working, 'working'], [inTurn, 'in a turn'], [still, 'not moving'], [quiet, 'quiet'], [safe, 'safe to close']] as const
     const joined = (gone: string[]) => all_.filter(([n, w]) => n > 0 && !gone.includes(w)).map(([n, w]) => `${n} ${w}`).join(' · ')
     let counts = joined([]) || (first ? '' : '0 working')
-    let need = first ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
+    // The button that goes to the first of them, in the list's order.
+    const dot = first ? `● ${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
+    let need = ''
     let head = summary
     if (first && !open) {
       // A name stands whole while there are words that matter less: they go one at a time, least first.
       const LEAST = ['quiet', 'not moving', 'in a turn', 'working', 'safe to close']
       // The button and the gap stand before the words.
-      const length = (name: string) => cols([head, [`${need}: ${name}`, counts].filter(Boolean).join(' · ')].join(' · ')) + 10
+      const length = (name: string) => cols([head, [name, counts].filter(Boolean).join(' · ')].join(' · ')) + cols(dot) + 12
       let when = `, ${since(first)}`
       for (let gone = 0; length(first.name + when) > width && gone <= LEAST.length + 1; gone++) {
         if (gone < LEAST.length) counts = joined(LEAST.slice(0, gone + 1))
         else if (gone === LEAST.length) head = 'Others'
         else when = ''
       }
-      need += `: ${cut(first.name, Math.max(8, cols(first.name) - Math.max(0, length(first.name + when) - width)))}${when}`
+      need = `${cut(first.name, Math.max(8, cols(first.name) - Math.max(0, length(first.name + when) - width)))}${when}`
     }
     const tail = [need, counts].filter(Boolean).join(' · ')
     // The app brings the terminal tab of that session to the front.
@@ -1244,6 +1246,11 @@ export const register: Register = on => {
             <Box key="others-button" flexShrink={0}>
               <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
             </Box>
+            {first && (
+              <Box key="needy-button" flexShrink={0}>
+                <Button key="needy" plain label={dot} onPress={() => jump(first)}><Text color="warning" bold>{dot}</Text></Button>
+              </Box>
+            )}
             <Text wrap="truncate">{head}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}</Text>
           </Box>
         )}

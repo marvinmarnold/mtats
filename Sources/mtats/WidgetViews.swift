@@ -33,6 +33,7 @@ struct WidgetLabel {
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
     let spokenValue: String, waiting: String? // waiting: a first line's mark "● 2" in words, for the tooltip and VoiceOver
+    private(set) var markEnd: CGFloat? // where that mark ends: a press up to here is a press on it
 
     init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
@@ -75,7 +76,7 @@ struct WidgetLabel {
                     x = side.width + 1
                 }
                 let styled = NSMutableAttributedString(string: text as String, attributes: own)
-                if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign) }
+                if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign); markEnd = x + styled.attributedSubstring(from: NSRange(location: 0, length: NSMaxRange(sign))).size().width }
                 if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
                 content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
@@ -89,6 +90,7 @@ struct WidgetLabel {
             pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
             x = side.width + (content.isEmpty ? 0 : 2)
         }
+        markEnd = markEnd.map { $0 + x }
         pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
         size.width = x + inner.width
     }

@@ -22,7 +22,7 @@ It starts with the next session. `/plugin uninstall mtats@mtats` removes it.
 
 ## With and without the mtats app
 
-The lines above need nothing else. The list of your other sessions on this Mac (`Show`, or `/mtats`), and a click that brings a session's terminal tab to the front, come from the mtats menu bar app (https://mtats.app). The mod reads the list the app writes; without the app those rows are not there.
+The lines above need nothing else. The list of your other sessions on this Mac (`Show`, or `/mtats`), and a click that brings a session's terminal tab to the front, come from the mtats menu bar app (https://mtats.app). While one of them needs you, a `● 1 needs you` button beside `Show` brings the first one's tab to the front. The mod reads the list the app writes; without the app those rows are not there.
 
 ## What it changes on screen
 

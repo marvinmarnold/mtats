@@ -36,6 +36,12 @@ final class BarLayoutTests: XCTestCase {
         for x: CGFloat in [-5, 2, 500] { XCTAssertEqual(BarLayout.index(at: x, lefts: [2]), 0) }
     }
 
+    func test_theWaitingMark_endsInsideTheLabel() {
+        let waiting = WidgetLabel(icon: "terminal", lines: [Line("● 1  3")], severity: .warning)
+        XCTAssertTrue(waiting.markEnd.map { $0 > 0 && $0 < waiting.size.width } ?? false)
+        XCTAssertNil(WidgetLabel(icon: "terminal", lines: [Line("3")], severity: .normal).markEnd)
+    }
+
     func test_checkup_hasAnItemOnlyWhenNothingElseHasOne() {
         for (ids, kept) in [(["cpu", "checkup", "ram"], ["cpu", "ram"]), (["checkup"], ["checkup"]), (["cpu"], ["cpu"])] {
             XCTAssertEqual(BarLayout.groups(ids, compact: false).map(\.ids), kept.map { [$0] }, "\(ids)")
