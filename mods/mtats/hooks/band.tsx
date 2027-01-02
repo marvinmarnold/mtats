@@ -1095,8 +1095,8 @@ export const register: Register = on => {
     const spare = Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - (newer ? 1 : 0) - Math.min(s.helpers.length, MAX_HELPERS + 1)
     // The goal, what to do next and the threads, over the opened list; they leave it half of the room.
     const members = membersOf(s.sessions)
-    const next = s.goal?.goal ? Goals.nextText(s.goal, members) : ''
-    const goalRows = !open || !s.goal?.goal ? [] : [`  Goal: ${s.goal.goal}`, ...(next ? [`  Next: ${next}`] : []),
+    const todo = s.goal?.goal ? Goals.nextText(s.goal, members) : ''
+    const goalRows = !open || !s.goal?.goal ? [] : [`  Goal: ${s.goal.goal}`, ...(todo ? [`  Next: ${todo}`] : []),
       ...Goals.threadsOf(s.goal, members, s.ended).map(t => `    ${cut(t.folder, 20)}  ${Goals.threadText(t)}`)].slice(0, spare < 4 ? 0 : Math.floor(spare / 2))
     const room = Math.max(1, spare - goalRows.length)
     const open_ = [...active, ...closable]
