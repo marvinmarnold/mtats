@@ -410,7 +410,7 @@ const endedToday = (today: Tally | null, listed: Session[] | null) => {
 }
 
 const membersOf = (sessions: Session[] | null) => (sessions ?? []).filter(a => a.live).map(a => ({
-  folder: Goals.folderOf(a.cwd), name: a.name, waits: groupOf(a) === 0, working: groupOf(a) === 1,
+  folder: Goals.folderOf(a.cwd, house), name: a.name, waits: groupOf(a) === 0, working: groupOf(a) === 1,
 }))
 
 // A file tells Linux from a Mac, which has no /proc: no process is run for it.
@@ -561,7 +561,7 @@ async function toggleScore($: EngineInterface): Promise<string> {
 
 async function setGoal($: EngineInterface, args: string): Promise<string> {
   await settle($)
-  const { next, say } = Goals.command(await readGoal($), args, Goals.folderOf(await $.session.cwd()))
+  const { next, say } = Goals.command(await readGoal($), args, Goals.folderOf(await $.session.cwd(), house))
   if (!next) return say
   try {
     const ran = await $.process.run(['/bin/sh', '-c', PUBLISH, 'sh', agentsFolder(), 'goal.json', ''], { stdin: JSON.stringify(next) + '\n' })
@@ -1097,7 +1097,7 @@ export const register: Register = on => {
     const members = membersOf(s.sessions)
     const next = s.goal?.goal ? Goals.nextText(s.goal, members) : ''
     const goalRows = !open || !s.goal?.goal ? [] : [`  Goal: ${s.goal.goal}`, ...(next ? [`  Next: ${next}`] : []),
-      ...Goals.threadsOf(s.goal, members, s.ended).map(t => `    ${cut(t.folder, 20)}  ${Goals.threadText(t)}`)].slice(0, Math.max(2, Math.floor(spare / 2)))
+      ...Goals.threadsOf(s.goal, members, s.ended).map(t => `    ${cut(t.folder, 20)}  ${Goals.threadText(t)}`)].slice(0, spare < 4 ? 0 : Math.floor(spare / 2))
     const room = Math.max(1, spare - goalRows.length)
     const open_ = [...active, ...closable]
     const fold = quiet > 0 ? 1 : 0
