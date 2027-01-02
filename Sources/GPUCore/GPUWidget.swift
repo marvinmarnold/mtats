@@ -38,12 +38,12 @@ public final class GPUWidget: MTatsWidget {
         guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(iterator) }
 
-        var service = IOIteratorNext(iterator)
+        var service = IOIteratorNext(iterator), busiest: Double? // an Intel Mac can have two GPUs
         while service != 0 {
             defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
             if let props = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
-               let value = utilization(fromPerformanceStatistics: props) { return value }
+               let value = utilization(fromPerformanceStatistics: props) { busiest = max(busiest ?? 0, value) }
         }
-        return nil
+        return busiest
     }
 }

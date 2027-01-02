@@ -7,11 +7,31 @@ CONFIG=debug
 while getopts "c:" opt; do case "$opt" in c) CONFIG="$OPTARG" ;; *) exit 2 ;; esac; done
 case "$CONFIG" in debug|release) ;; *) echo "configuration must be debug or release" >&2; exit 2 ;; esac
 
-# The same flags on both calls. arm64 only: without --arch, what gets two architectures depends on the toolchain.
-FLAGS=(-c "$CONFIG" --arch arm64)
-swift build "${FLAGS[@]}"
-# The .build/<config> convenience symlink is not created by every toolchain (hosted runners lack it).
-BIN_DIR=$(swift build "${FLAGS[@]}" --show-bin-path)
+# One binary for Apple silicon and Intel (ADR-0011). Each architecture is built on its own and the two are
+# joined with lipo: a build of both at once is another build system's, with another layout.
+PRODUCTS=(mtats mtats-agent libMTatsPluginKit.dylib)
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
+  PRODUCTS+=("lib${widget}Widget.dylib")
+done
+SLICES=.build/slices
+rm -rf "$SLICES"
+mkdir -p "$SLICES/universal"
+for arch in arm64 x86_64; do
+  swift build -c "$CONFIG" --arch "$arch"
+  # The .build/<config> convenience symlink is not created by every toolchain (hosted runners lack it).
+  BIN=$(swift build -c "$CONFIG" --arch "$arch" --show-bin-path)
+  # Copied away at once: the next build may use the same folder.
+  mkdir "$SLICES/$arch"
+  for f in "${PRODUCTS[@]}"; do
+    cp "$BIN/$f" "$SLICES/$arch/$f"
+    # Load paths into the build differ between the two, and only a path that both have can be deleted later.
+    Scripts/set-rpaths.sh "$SLICES/$arch/$f"
+  done
+done
+for f in "${PRODUCTS[@]}"; do
+  lipo -create "$SLICES/arm64/$f" "$SLICES/x86_64/$f" -output "$SLICES/universal/$f"
+done
+BIN_DIR="$SLICES/universal"
 export MTATS_BIN_DIR="$BIN_DIR"
 for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   Scripts/build-plugin.sh "$widget"

@@ -10,7 +10,7 @@ SDK=$("$(dirname "$0")/min-macos.sh" sdk)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for bin in "$@"; do
   # vtool drops the tools that are not named again.
-  tools=$(vtool -show-build "$bin" | awk '$1 == "tool" { t = tolower($2) } $1 == "version" && t { print "-tool " t " " $2; t = "" }')
+  tools=$(vtool -show-build "$bin" | awk '$1 == "tool" { t = tolower($2) } $1 == "version" && t { print "-tool " t " " $2; t = "" }' | sort -u)
   # shellcheck disable=SC2086  # intentional word splitting: the flags
   vtool -set-build-version macos "$MIN_MACOS" "$SDK" $tools -replace -output "$T/out" "$bin"
   cat "$T/out" >"$bin" # keeps the mode

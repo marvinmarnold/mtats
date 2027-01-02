@@ -63,7 +63,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15, macos-26, xcode-27]
+        # The Intel images are gone when GitHub drops Intel, after the macOS 15 image retires (fall 2027).
+        image: [macos-15, macos-26, xcode-27, macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
@@ -199,6 +200,50 @@ jobs:
         with:
           name: ${{ matrix.job }}
           path: ${{ runner.temp }}/probe
+          if-no-files-found: error
+  # The same build on Intel, which the probe's ceilings (Apple silicon) do not judge: the smoke test, and a look
+  # with its screenshots and figures. Not a required check.
+  intel:
+    needs: probe-build
+    name: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the build number
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: probe-build
+          path: ${{ runner.temp }}/build
+      - name: Unpack the build of probe-build
+        shell: bash
+        run: |
+          ditto -x -k "$RUNNER_TEMP/build/mtats.zip" .build
+          codesign --verify --deep --strict .build/mtats.app
+          [[ "$(uname -m)" == x86_64 ]]
+      - name: Smoke test
+        run: Scripts/smoke-test.sh
+      - name: The interface counters are whole on this macOS
+        run: Scripts/ci/counters-check.sh .build/mtats.app
+      - name: Look, click, measure
+        run: Scripts/ci/look.sh .build/mtats.app "$RUNNER_TEMP/look"
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/look/results.md" >>"$GITHUB_STEP_SUMMARY" || true
+      - name: Crash reports
+        if: always()
+        run: cp "$HOME"/Library/Logs/DiagnosticReports/mtats* "$RUNNER_TEMP/look/" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: intel-${{ matrix.image }}
+          path: ${{ runner.temp }}/look
           if-no-files-found: error
   # Ten minutes with the public IP lookup on and no panel opened: no connection. Run by hand with app=v0.1.5, which
   # asks by a timer, it fails.

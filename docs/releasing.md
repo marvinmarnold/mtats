@@ -37,6 +37,7 @@ The copy in `/Applications` on the build machine is the proof copy for updates.
 
 ## Toolchain and minimum macOS
 - CI and releases run on the hosted `xcode-27` image (macOS 27) with the Xcode that `ci.yml` and `release.yml` name by path; no unit test runs on macOS 26 there.
+- What ships is universal, arm64 and x86_64 (ADR-0011).
 - The floor of what ships is 15.0 (`Scripts/min-macos.txt`), and every place that states it must say the same. Old notes under `Releases/` keep what they said.
 - The SDK stamp is 26.0 (`Scripts/sdk-stamp.txt`, set by `Scripts/stamp-sdk.sh` before signing).
 - `check-bundle.sh --release` also pins the linker (`Scripts/linker-version.txt`), so the gate needs that Xcode. A later one moves both paths, the one in `hosted-look.yml` and the constant together, in a candidate of its own.
