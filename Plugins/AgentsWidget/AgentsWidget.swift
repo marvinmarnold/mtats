@@ -123,7 +123,7 @@ public final class AgentsWidget: MTatsWidget {
         if !safe.isEmpty, top.count <= 24 { top += " · \(safe.count) safe to close" }
         // Hype mode (a Settings switch): an emoji and a caption of our own after the words. Off, the words stay as they are.
         func say(_ words: String, _ extra: String) -> String { hype ? words + " " + extra : words }
-        var rows = [Row("", say(top, "🔥 the robots are clocked in"))]
+        var rows = [Row("", say(top, totals.live > 0 ? "🔥 the robots are clocked in" : "💤 the robots are napping"))]
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
         // A heading where the state changes, in the list's own order, so one over each group.
