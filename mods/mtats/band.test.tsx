@@ -172,7 +172,7 @@ for (const width of [45, 60, 76, 100, 200]) {
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
-    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
+    expect(textOf(await ui.drawn())).toContain('● 1 needs you')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     await ui.press({ key: 'quiet' })
@@ -302,9 +302,18 @@ test('the closed line drops words before it cuts the name', async ($, on) => {
   const list = JSON.parse(CACHE).agents
   list[1] = { ...list[1], name }
   engine(on, 0, JSON.stringify({ agents: list.slice(0, 3) }))
+  const ran: unknown[] = []
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
   await start($)
   const ui = await $.ui.mount(hint(76))
-  expect(textOf(await ui.drawn())).toContain(`1 needs you: ${name}`)
+  expect(textOf(await ui.drawn())).toContain('● 1 needs you')
+  expect(textOf(await ui.drawn())).toContain(`· ${name}, `)
+  // The button goes to the one that needs you first, shut or open.
+  await ui.press({ key: 'needy' })
+  expect(JSON.stringify(ran)).toBe(JSON.stringify([['/usr/bin/open', list[1].link ?? 'mtats://agent/' + list[1].id]]))
   await ui.unmount()
 })
 
@@ -570,7 +579,7 @@ test('the same cache as the panel: its groups, order and words, and the counts a
   engine(on, 0, JSON.stringify(SCENE))
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you: tide, 6m · 1 in a turn · 2 quiet')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · tide, 6m · 1 in a turn · 2 quiet')
   // With this session, which is at work, these are the panel's 1 needs you, 2 working and 2 quiet.
   const others = SCENE.agents.filter(a => a.id !== 'me')
   expect([0, 1, 2, 3].map(g => others.filter(a => a.group === g).length)).toEqual([1, 1, 2, 1])

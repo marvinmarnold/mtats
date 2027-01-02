@@ -69,6 +69,12 @@ final class BarItem: NSView {
         return widgets[BarLayout.index(at: convert(event.locationInWindow, from: nil).x, lefts: widgets.indices.map(left))].widget.id
     }
 
+    var jump: URL? { // for a mouse press on the mark of who waits: the first agent, which heads the list
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, let i = widgets.firstIndex(where: { $0.widget.isOwnAgents }), let end = labels[i].markEnd else { return nil }
+        let x = convert(event.locationInWindow, from: nil).x - left(i) - (widest[i] - labels[i].size.width) / 2
+        return x <= end + 2 && (i == 0 || x >= -1.5) ? widgets[i].held?.reading.rows.compactMap(\.link).first.flatMap { URL(string: $0) } : nil
+    }
+
     /// Reads the labels, and asks to be told of the next change of any of them.
     private func refresh() {
         let latest = withObservationTracking { widgets.map(\.label) } onChange: { [weak self] in
