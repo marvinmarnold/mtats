@@ -15,17 +15,16 @@ public struct SettingsView: View {
     @State var page = "" // "" is Menu Bar, "general" is General, "agents" is that plugin's
     @AppStorage("agentsDailySummary") private var dailySummary = true // DailySummary reads it
     @State private var notificationsDenied = false
+    @AppStorage("hypeMode") private var hype = false // the agents plugin and StateMark read it
 
     private var ordered: [WidgetState] { settings.ordered(store.states) { $0.widget.id } }
 
     /// A setting that the items have to hear of.
     private func applied<Value>(_ key: ReferenceWritableKeyPath<SettingsStore, Value>) -> Binding<Value> {
-        Binding(get: { settings[keyPath: key] }, set: { settings[keyPath: key] = $0; onToggle() })
-    }
+        Binding(get: { settings[keyPath: key] }, set: { settings[keyPath: key] = $0; onToggle() }) }
 
     private func enabled(_ id: String) -> Binding<Bool> {
-        Binding(get: { settings.isEnabled(widgetID: id) }, set: { settings.setEnabled($0, widgetID: id); onToggle() })
-    }
+        Binding(get: { settings.isEnabled(widgetID: id) }, set: { settings.setEnabled($0, widgetID: id); onToggle() }) }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -126,6 +125,7 @@ public struct SettingsView: View {
                      : "A notification at 9:00: which projects used the most tokens yesterday.")
             }
             .task { if Bundle.main.bundleURL.pathExtension == "app" { notificationsDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied } }
+            Toggle("Hype mode", isOn: $hype)
         }
     }
 
@@ -196,9 +196,7 @@ struct UpdateRow: View {
     @ObservedObject var reminder: UpdateReminder
     let show: () -> Void
     var body: some View {
-        if reminder.updateAvailable {
-            Button("Update available", action: show).buttonStyle(.link)
-        }
+        if reminder.updateAvailable { Button("Update available", action: show).buttonStyle(.link) }
     }
 }
 
