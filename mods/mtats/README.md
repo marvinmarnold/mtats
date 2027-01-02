@@ -4,6 +4,7 @@ A small addition to your coding agent's terminal, for the Mac. It draws a few li
 
 - this session: what would stop if you closed the tab (a turn, a question, a helper, a background task). With nothing running it says `Look before closing`, or `Safe to close` where nothing was asked in the session yet, unless a note in `notes.json` says more;
 - its helpers: each one's name, kind, model and whether tokens are moving;
+- which session this is: the line starts with its name. From the second prompt the mod puts the project's name in front of the title Claude Code wrote (`mtats: tab names`), so the terminal tab and every list start with it. A title you chose yourself is left as it is. In Ghostty, a name you gave the tab shows instead;
 - a token score for today. `/mtats score`, or `score?` beside this session's line, opens a pane that explains it: sessions today, projects of the last 7 days, days of the last 30, and what cost the most;
 - `Copy card` in that pane puts the day's numbers on the clipboard, without any name of a session, project or folder.
 
@@ -31,8 +32,9 @@ The lines stand in place of the hint line under the prompt and cover the mode la
 
 Everything stays on your Mac. The mod makes no network request.
 
-- From Claude Code: the session's id, working folder and repository folder, the list of its helpers and their types, whether a `git commit` in a shell command succeeded (the command and its output are looked at, not kept), the optional `MTATS_AGENT_TYPE` variable, the status line, the hint line, the permission mode, the kind of each piece of a reply as it arrives (not kept) and token counts. When you click the session's name to rename it, the prompt box, to see that it is empty.
+- From Claude Code: the session's id, working folder and repository folder, the list of its helpers and their types, whether a `git commit` in a shell command succeeded (the command and its output are looked at, not kept), the optional `MTATS_AGENT_TYPE` variable, the status line, the hint line, the permission mode, the session's title (which it changes as said above), the kind of each piece of a reply as it arrives (not kept) and token counts. When you click the session's name to rename it, the prompt box, to see that it is empty.
 - From disk: Claude Code's files on each session in `~/.claude/sessions`, its list of installed plugins and the mod's own manifest (to say when a newer version of itself is on disk), the files in `~/Library/Application Support/mtats/agents`, and `~/.config/mtats/agent.json` if you made one. The `HOME` variable, to find these; on Linux also `XDG_DATA_HOME`, and `/proc/sys/kernel/ostype` is read to tell the two apart.
+- In Ghostty, the names of the open tabs (AppleScript, read only), to find this one's.
 - The running processes (`/bin/ps`). Of a command line it keeps the program's name and, for a few tools, the subcommand; never the rest, which can hold secrets.
 
 It does not open the record of your conversations and saves no prompt or answer.
@@ -48,7 +50,7 @@ To remove everything, delete that folder; the app keeps its own files there too.
 
 ## What it runs
 
-`/bin/ps` to read the processes, `/bin/sh` to write the two files above and remove old `live/` files, `/bin/rm` to remove old day files, and `/usr/bin/open` (on Linux `xdg-open`) when you click another session. When you click this session's name it fills `/rename` into an empty prompt. It never sends a prompt for you and approves nothing.
+`/bin/ps` to read the processes, `/usr/bin/osascript` to read Ghostty's tab names, `/bin/sh` to write the two files above and remove old `live/` files, `/bin/rm` to remove old day files, and `/usr/bin/open` (on Linux `xdg-open`) when you click another session. When you click this session's name it fills `/rename` into an empty prompt. It never sends a prompt for you and approves nothing.
 
 ## Try it
 
