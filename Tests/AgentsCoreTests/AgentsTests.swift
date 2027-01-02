@@ -231,7 +231,7 @@ final class AgentsTests: XCTestCase {
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         func row(_ since: [String: Double?]) -> String {
             AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .notSetUp, waiting: since,
-                                 now: Date(timeIntervalSince1970: 7300)).rows[1].value
+                                 now: Date(timeIntervalSince1970: 7300)).rows[2].value
         }
         XCTAssertEqual(row(["a": 7060]), "needs you: input needed · waiting 4m · Claude Code · hill")
         XCTAssertEqual(row(["a": nil]), "needs you: input needed · Claude Code · hill · 2h")
