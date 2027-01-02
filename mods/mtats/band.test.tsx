@@ -709,7 +709,7 @@ test('the line turns red as a turn starts and green once a note follows it', asy
   expect(textOf(await ui.drawn())).toContain('This session · ~/code/website · ● Safe to close · This work')
   expect(await words(ui)).toContain('"success"')
   await $.session.state({ status: 'busy' })
-  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn · This work')
+  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn, let it finish · This work')
   await $.session.state({ status: 'idle' })
   expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
 })
