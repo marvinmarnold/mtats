@@ -358,17 +358,6 @@ private struct RowLine: View {
     }
 }
 
-/// The state an agent's row begins with, as a mark whose shape says it without its colour.
-private struct StateMark: View {
-    let value: String
-    var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
-            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
-            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : value.hasPrefix("Safe") ? ("checkmark.circle", .green) : ("circle", .secondary)
-        Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true).symbolEffect(.pulse, isActive: UserDefaults.standard.bool(forKey: "hypeMode"))
-    }
-}
-
 /// A row that opens something: a button, so that the keyboard and VoiceOver reach it. The name stands over the value, and one that needs the person has two lines for it.
 private struct LinkedRow: View {
     @Environment(PanelSelection.self) private var selection: PanelSelection?
@@ -377,9 +366,14 @@ private struct LinkedRow: View {
     @State private var hovering = false
     var body: some View {
         let chosen = row.link != nil && selection?.link == row.link
+        // The state an agent's row begins with, as a mark whose shape says it without its colour.
+        let value = row.value
+        let (mark, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
+            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
+            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : value.hasPrefix("Safe") ? ("checkmark.circle", .green) : ("circle", .secondary)
         Button(action: act) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                StateMark(value: row.value)
+                Image(systemName: mark).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true).symbolEffect(.pulse, isActive: UserDefaults.standard.bool(forKey: "hypeMode"))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.label).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     Text(row.value).font(.system(size: 10)).foregroundStyle(row.value.hasPrefix("needs you") ? Color.primary : Color.secondary)

@@ -8,8 +8,6 @@ import ProcessCore
 private struct ListedSession: Decodable {
     var pid: Int32?
     var sessionId, id, name, cwd, kind: String?
-    /// The id as `claude attach` takes it, when it has the shape of one.
-    var job: String? { id.flatMap { AgentLink.isID($0) ? $0 : nil } }
 }
 
 private struct Proc {
@@ -67,11 +65,14 @@ final class AgentOpener {
 
     private static func look(for id: String) -> Found? {
         let home = NSHomeDirectory()
-        let claude = tool("claude", in: ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin",
-                                         "\(home)/.npm-global/bin", "\(home)/.bun/bin"])
+        // The first install of Claude Code: in the usual folders, then where Nix puts one.
+        let claude = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin",
+                      "\(home)/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
+            .map { $0 + "/claude" }.first(where: FileManager.default.isExecutableFile)
         let list = claude.flatMap { run($0, ["agents", "--json"]) }
             .flatMap { try? JSONDecoder().decode([ListedSession].self, from: $0) } ?? []
-        let born = births()
+        // The birth time of each of this user's processes, in microseconds since 1970.
+        let born = Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
         // A listed pid that is not a process of this user is a stopped session.
         let live = list.map { session in
             var session = session
@@ -107,20 +108,9 @@ final class AgentOpener {
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
     }
 
-    /// The first install of a program: in `folders`, then where Nix puts one.
-    private static func tool(_ name: String, in folders: [String]) -> String? {
-        let nix = [NSHomeDirectory() + "/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
-        return (folders + nix).map { $0 + "/" + name }.first(where: FileManager.default.isExecutableFile)
-    }
-
     /// A process and those above it, nearest first.
     private static func ancestors(_ pid: Int32, _ processes: [Int32: Proc]) -> [Int32] {
         sequence(first: pid) { processes[$0]?.ppid }.prefix(24).prefix { $0 > 1 }
-    }
-
-    /// The birth time of each of this user's processes, in microseconds since 1970.
-    private static func births() -> [Int32: Int64] {
-        Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// What a command wrote, or nil when it failed or took more than `limit` seconds.
@@ -154,7 +144,8 @@ final class AgentOpener {
     private func act(_ found: Found, source: LinkSource) -> String? {
         var said: String?
         let agent = found.agent, processes = found.processes
-        let job = agent.job
+        // The id as `claude attach` takes it, when it has the shape of one.
+        let job = agent.id.flatMap { AgentLink.isID($0) ? $0 : nil }
         let attach = processes.first { pid, p in
             guard found.born[pid, default: 0] > 0, let at = p.words.firstIndex(of: "attach"), at > 0, at + 1 < p.words.count else { return false }
             return p.words[at + 1] == job && p.words[..<at].contains { $0.hasSuffix("claude") || $0.contains("/claude/versions/") }
@@ -162,7 +153,9 @@ final class AgentOpener {
         let pids = [attach, agent.pid].compactMap { $0 }
         do {
             if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return nil }
-            let app = pids.lazy.compactMap { self.owner($0, processes) }.first
+            // The terminal app the agent runs in.
+            let app = pids.lazy.flatMap { Self.ancestors($0, processes) }.compactMap { NSRunningApplication(processIdentifier: $0) }
+                .first { $0.activationPolicy == .regular }
             // Another tool's tab has no name to go by, so Ghostty is searched only when the agent runs in it.
             var choice: TabMatch.Choice?
             if let words = found.toolWords {
@@ -214,11 +207,6 @@ final class AgentOpener {
         alert.buttons[1].keyEquivalent = ""
         alert.window.initialFirstResponder = alert.buttons[0]
         return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    /// The terminal app a process runs in.
-    private func owner(_ pid: Int32, _ processes: [Int32: Proc]) -> NSRunningApplication? {
-        Self.ancestors(pid, processes).lazy.compactMap { NSRunningApplication(processIdentifier: $0) }.first { $0.activationPolicy == .regular }
     }
 
     private func running() -> [NSRunningApplication] {

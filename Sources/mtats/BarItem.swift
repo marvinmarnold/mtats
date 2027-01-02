@@ -87,7 +87,10 @@ final class BarItem: NSView {
         }
         item.button?.toolTip = labels.compactMap(\.waiting).first // who waits, in words
         widest = zip(widest, labels).map { max($0, $1.size.width.rounded(.up)) }
-        fit()
+        // Written only when it differs, so that a label that keeps its width costs the window server nothing more.
+        let size = NSSize(width: max(0, left(widest.count) - 3), height: NSStatusBar.system.thickness)
+        if frame.size != size { frame = NSRect(origin: .zero, size: size) }
+        if item.length != size.width { item.length = size.width }
         for (index, element) in spoken.enumerated() {
             element.setAccessibilityValue(labels[index].spokenValue)
             element.setAccessibilityFrameInParentSpace(NSRect(x: left(index), y: 0, width: widest[index], height: bounds.height))
@@ -97,13 +100,6 @@ final class BarItem: NSView {
 
     /// Where a widget's place begins: no margin of our own, 3 between neighbours.
     private func left(_ index: Int) -> CGFloat { widest.prefix(index).reduce(0) { $0 + $1 + 3 } }
-
-    /// Written only when it differs, so that a label that keeps its width costs the window server nothing more.
-    private func fit() {
-        let size = NSSize(width: max(0, left(widest.count) - 3), height: NSStatusBar.system.thickness)
-        if frame.size != size { frame = NSRect(origin: .zero, size: size) }
-        if item.length != size.width { item.length = size.width }
-    }
 
     override func draw(_ dirtyRect: NSRect) {
         let scale = window?.backingScaleFactor ?? 2

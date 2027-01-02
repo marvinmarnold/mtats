@@ -42,7 +42,12 @@ public struct SettingsView: View {
             }.formStyle(.grouped).controlSize(.small).scrollBounceBehavior(.basedOnSize) // no margins of our own: less than its own shows a scroll bar
             if page == "general" {
                 // With no Dock icon and no app menu, this is a person's usual way to quit.
-                HStack { VersionLabel(); Spacer(); Button("Quit mtats") { NSApp.terminate(nil) } }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
+                let info = Bundle.main.infoDictionary
+                HStack {
+                    Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quit mtats") { NSApp.terminate(nil) }
+                }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
             }
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }
@@ -68,7 +73,7 @@ public struct SettingsView: View {
         Section {
             ForEach(Array(ordered.enumerated()), id: \.element.widget.id) { index, state in
                 let id = state.widget.id
-                WidgetRow(state: state, store: store, place: "\(index + 1) of \(store.states.count)", on: enabled(id),
+                WidgetRow(state: state, place:"\(index + 1) of \(store.states.count)", on: enabled(id),
                           look: Binding(get: { settings.look(widgetID: id) }, set: { settings.setLook($0, widgetID: id); onToggle() }),
                           move: { onMove(id, $0) })
                     .dropDestination(for: String.self) { dropped, _ in drop(dropped.first, on: id) }
@@ -155,7 +160,6 @@ private struct PreviewLabel: View {
 /// One widget: its place, its look and its switch.
 private struct WidgetRow: View {
     let state: WidgetState
-    let store: WidgetStore
     let place: String
     @Binding var on: Bool
     @Binding var look: BarLook
@@ -177,7 +181,7 @@ private struct WidgetRow: View {
             }.foregroundStyle(on ? .primary : .secondary).accessibilityHidden(true) // the switch has the name
             Spacer()
             // A load comes with a reading, so the label is watched until there is one.
-            if on, store.hasLoad(state.widget.id) || state.label.look != .text {
+            if on, state.held?.reading.load != nil || state.label.look != .text {
                 Picker("\(name) in the menu bar", selection: $look) {
                     ForEach(BarLook.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -208,13 +212,5 @@ private struct UpdatesSection: View {
             Button("Check for Updates…") { controls.checkForUpdates() }
                 .disabled(!controls.canCheckForUpdates)
         }
-    }
-}
-
-private struct VersionLabel: View {
-    var body: some View {
-        let info = Bundle.main.infoDictionary
-        Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")
-            .foregroundStyle(.secondary)
     }
 }

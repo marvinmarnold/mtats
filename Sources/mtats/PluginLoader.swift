@@ -66,7 +66,9 @@ public final class PluginLoader: ObservableObject {
     /// Without a user directory only the built-in widgets load.
     public func loadAll(builtInDirectory: URL, userDirectory: URL?, warnBeforeFirstThirdPartyLoad: (String) -> Bool = { _ in true }) -> [MTatsWidget] {
         func widgets(in directory: URL, isThirdParty: Bool) -> [MTatsWidget] {
-            bundles(in: directory).flatMap {
+            let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            // Sorted, because contentsOfDirectory's order is unspecified and it becomes menu-bar order.
+            return entries.filter { $0.pathExtension == "bundle" }.sorted { $0.lastPathComponent < $1.lastPathComponent }.flatMap {
                 load(bundleAt: $0, isThirdParty: isThirdParty, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
             }
         }
@@ -75,12 +77,6 @@ public final class PluginLoader: ObservableObject {
         // Made on a fresh install, so that a person has a place to put a bundle.
         try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
         return builtIn + widgets(in: userDirectory, isThirdParty: true)
-    }
-
-    /// Sorted, because contentsOfDirectory's order is unspecified and it becomes menu-bar order.
-    private func bundles(in directory: URL) -> [URL] {
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
-        return entries.filter { $0.pathExtension == "bundle" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     /// `warnBeforeFirstThirdPartyLoad` returns whether to proceed.
