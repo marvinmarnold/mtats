@@ -19,7 +19,7 @@ public enum WeeklyLimit: Equatable, Sendable {
         let week = 7 * 86400.0, left = resets.timeIntervalSince(now)
         let elapsed = min(max(week - left, 86400), week)
         let exhausts = now.addingTimeInterval(elapsed * (100 - percent) / percent)
-        return exhausts < resets ? exhausts : nil
+        return exhausts <= resets ? exhausts : nil
     }
 
     public static var folder: URL { URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents") }
