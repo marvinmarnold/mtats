@@ -21,15 +21,17 @@ public final class StatusBarController {
     private var writeBack: Timer?
     private var settingsWindow: NSWindow?
     let opener = AgentOpener()
+    private let selfRestart = SelfRestart()
     private let settings: SettingsStore
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
     private let store: WidgetStore
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
-        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
+        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection, unowned self] in
             (selection.link, selection.showsStopped) = (nil, true)
             store.panel(isOpen: $0, only: Set(selection.only))
+            if !$0 { used() }
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
@@ -50,8 +52,11 @@ public final class StatusBarController {
     }
 
     /// Called once, with every widget in its order.
-    public func present(widgets: [MTatsWidget]) {
+    public func present(widgets: [MTatsWidget]) { present(widgets, handedOver: [:]) }
+
+    func present(_ widgets: [MTatsWidget], handedOver: [String: [Sample]]) {
         for widget in widgets { _ = store.add(widget) }
+        store.restore(handedOver)
         layOut()
     }
 
@@ -60,6 +65,26 @@ public final class StatusBarController {
         store.settingsChanged()
         layOut()
     }
+
+    /// The panel or Settings closed: a restart may follow, never over an open window, a question or an update.
+    private func used() {
+        guard !loader.hasDeclined else { return } // a new copy would ask about that plugin again
+        selfRestart.used(busy: { [unowned self] in
+            panel.open != nil || opener.isBusy || updateControls?.isBusy == true || NSApp.modalWindow != nil
+                || NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
+        }, restart: { [unowned self] in restart() })
+    }
+
+    /// Leaves the menu bar as a quit does, so that the places are saved before the new copy reads them. If that
+    /// copy does not come up, the items are made again.
+    private func restart() {
+        guard !isLeaving else { return }
+        leaveMenuBar { [self] in
+            SelfRestart.startAnew(handing: store.samples) { [self] in (isLeaving, asked) = (false, []); layOut() }
+        }
+    }
+
+    // MARK: - The items
 
     private var shown: [WidgetState] {
         settings.ordered(store.states) { $0.widget.id }.filter { settings.isEnabled(widgetID: $0.widget.id) }
@@ -176,8 +201,8 @@ public final class StatusBarController {
         if settingsWindow == nil {
             window.title = "mtats Settings"
             window.isReleasedWhenClosed = false
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
-                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil } }
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window, weak self] _ in
+                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil; self?.used() } }
             }
             window.center()
             settingsWindow = window

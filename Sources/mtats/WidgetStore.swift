@@ -127,6 +127,19 @@ final class WidgetStore {
         if isShown, reading.rows != state.rows { state.rows = reading.rows }
     }
 
+    /// The graph points, for a restart.
+    var samples: [String: [Sample]] { Dictionary(states.map { ($0.widget.id, $0.history.samples) }) { first, _ in first } }
+
+    /// Puts what a restart handed over before what was read since the launch.
+    func restore(_ samples: [String: [Sample]]) {
+        for state in states where state.isOn {
+            var history = History()
+            ((samples[state.widget.id] ?? []) + state.history.samples).forEach { history.append($0.value, at: $0.time) }
+            state.history = history
+            relabel(state)
+        }
+    }
+
     /// A widget without a load stays text, whatever is chosen.
     private func relabel(_ state: WidgetState) {
         guard let reading = state.held?.reading else { return }

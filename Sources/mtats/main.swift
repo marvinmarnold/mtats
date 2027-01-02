@@ -22,6 +22,10 @@ if isSmokeTest || printsTicks { setbuf(stdout, nil) }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory) // menu-bar only, no Dock icon
 
+/// A copy that no restart started, next to one that runs, leaves at once: macOS 27 may start a second one (ADR-0014).
+let handedOver = SelfRestart.take()
+if handedOver == nil, SelfRestart.isSecondCopy { exit(0) }
+
 /// Read before anything writes a preference: an install that has any is not new. A test or a probe is not a person.
 let isFirstLaunch = !isSmokeTest && !printsTicks && (UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]).isEmpty
 let settings = SettingsStore()
@@ -44,11 +48,6 @@ func warnBeforeFirstThirdPartyLoad(identity: String) -> Bool {
 }
 
 let widgets = loader.loadAll(builtInDirectory: builtInDirectory, userDirectory: userDirectory, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
-if widgets.isEmpty {
-    // Also the symptom of a second copy of the kit: the PluginEntry cast fails without an error (ADR-0005,
-    // held by Scripts/check-bundle.sh). A plain `swift build` shares the kit but assembles no bundle.
-    FileHandle.standardError.write("mtats: loaded zero widgets — the built-in widgets are bundles inside the app: build it with Scripts/package-app.sh (see ADR-0005).\n".data(using: .utf8)!)
-}
 // Held at top level for the process lifetime.
 let updaterDelegate = UpdaterDelegate(defaults: .standard)
 let userDriverDelegate = UserDriverDelegate()
@@ -59,7 +58,8 @@ let updaterController: SPUStandardUpdaterController? =
 let updateControls = updaterController.map { UpdateControls(updater: $0.updater, reminder: userDriverDelegate.reminder) }
 let store = WidgetStore(settings: settings, printsTicks: printsTicks)
 let statusBar = StatusBarController(settings: settings, loader: loader, updateControls: updateControls, store: store)
-statusBar.present(widgets: widgets)
+statusBar.present(widgets, handedOver: handedOver ?? [:])
+let started = Date()
 if isFirstLaunch {
     UserDefaults.standard.set(true, forKey: "welcomed") // or a launch that stores nothing else would count as new again
     DispatchQueue.main.async { statusBar.openSettings(welcome: true) }
@@ -72,7 +72,8 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
         if !isSmokeTest, let url = urls.first { statusBar.opener.open(url) }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        statusBar.openSettings()
+        // A restart never opens Settings: macOS may send its own reopen to the new copy.
+        if handedOver == nil || -started.timeIntervalSinceNow > 10 { statusBar.openSettings() }
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

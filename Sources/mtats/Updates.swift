@@ -26,6 +26,12 @@ public enum UpdateChannel {
 final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
     private let defaults: UserDefaults
     init(defaults: UserDefaults) { self.defaults = defaults }
+    /// An update is downloaded and installs when the app quits: a restart must not be that quit.
+    private(set) static var hasStaged = false
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock: @escaping () -> Void) -> Bool {
+        Self.hasStaged = true
+        return false
+    }
     func allowedChannels(for updater: SPUUpdater) -> Set<String> { UpdateChannel.allowedChannels(defaults: defaults) }
 }
 
@@ -71,6 +77,9 @@ public final class UpdateControls: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.canCheckForUpdates = $0 }
     }
+
+    /// A check or an update is under way, one waits for the person, or one waits for the quit.
+    var isBusy: Bool { updater.sessionInProgress || reminder.updateAvailable || UpdaterDelegate.hasStaged }
 
     public func checkForUpdates() {
         NSApp.activate(ignoringOtherApps: true) // plain activate() is cooperative and loses to the frontmost app

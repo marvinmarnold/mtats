@@ -148,7 +148,7 @@ jobs:
           - { job: probe-macos-26, image: macos-26 }
           - { job: probe-macos-27, image: xcode-27 }
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,6 +190,10 @@ jobs:
               tee -a "$GITHUB_STEP_SUMMARY" || status=1
           done
           exit $status
+      - name: It starts itself anew after use
+        if: ${{ !inputs.app }}
+        shell: bash
+        run: Scripts/ci/restart-check.sh "$RUNNER_TEMP/Applications/mtats.app" "$RUNNER_TEMP/probe/restart" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

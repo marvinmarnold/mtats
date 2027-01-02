@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// One load from 0 to 1 and when it was read.
-struct Sample: Equatable { let time: Date; let value: Double }
+struct Sample: Equatable, Codable { let time: Date; let value: Double }
 
 /// The last loads of one widget, in memory only (docs/budgets.md row 6): the oldest makes room for the newest.
 struct History {

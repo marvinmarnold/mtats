@@ -29,6 +29,7 @@ Scripts/ci/look-places.sh|(cd "$APP/@" && mv "$(plist CFBundleExecutable)" "$2")
 Scripts/ci/look-places.sh|EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/look-places.sh|APP="$NEW"; EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/lookup-quiet.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/restart-check.sh|EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/probe-app.sh|EXE="$APP/@$NAME"
 Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -F '.bundle/@' | grep -v '^/System/' |
 Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)
