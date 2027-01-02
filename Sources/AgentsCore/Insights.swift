@@ -67,7 +67,8 @@ public enum Insights {
     /// Nothing at all where fewer than two things can be said.
     static func of(_ all: [Turn], now: Double) -> [Insight] {
         let turns = all.filter { $0.at > now - 14 * 86400 && $0.at <= now }
-        let items = [cacheShare(turns), sessionCost(turns), kinds(turns), commits(turns), trend(turns, now: now)].compactMap { $0 }
+        let items = [cacheShare(turns), sessionCost(turns), roleCost(turns), kinds(turns), commits(turns),
+                     turnsPerCommit(turns), trend(turns, now: now)].compactMap { $0 }
         return items.count < 2 ? [] : items
     }
 
@@ -130,5 +131,28 @@ public enum Insights {
         let was = before.filter { $0.model == top.key }.count
         return Insight(label: "This week", value: "\(name(top.key)) \(percent(Double(top.value), Double(recent.count))) of turns, "
                        + "\(percent(Double(was), Double(before.count))) the week before")
+    }
+
+    /// Estimated cost by helper role. Only turns with known cost and a role are counted.
+    private static func roleCost(_ turns: [Turn]) -> Insight? {
+        var roles: [String: Double] = [:]
+        for turn in turns {
+            guard let kind = turn.kind, let cost = turn.cost else { continue }
+            roles[kind, default: 0] += cost
+        }
+        let top = roles.filter { $0.value >= 0.01 }.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(3)
+        guard top.count >= 2 else { return nil }
+        let total = top.reduce(0) { $0 + $1.value }
+        return Insight(label: "Est. cost by role", value: top.map { String(format: "%@ $%.2f", $0.key, $0.value) }.joined(separator: ", ")
+                       + String(format: " of $%.2f", total))
+    }
+
+    /// Average turns in sessions that made a commit, showing review loop depth.
+    private static func turnsPerCommit(_ turns: [Turn]) -> Insight? {
+        let sessions = Dictionary(grouping: turns, by: \.session)
+        let committed = sessions.filter { $0.value.contains(where: \.committed) }
+        guard committed.count >= least else { return nil }
+        let avg = Double(committed.values.reduce(0) { $0 + $1.count }) / Double(committed.count)
+        return Insight(label: "Committing session", value: String(format: "%.1f turns avg, %d sessions", avg, committed.count))
     }
 }

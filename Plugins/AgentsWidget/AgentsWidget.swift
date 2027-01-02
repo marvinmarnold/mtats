@@ -151,7 +151,10 @@ public final class AgentsWidget: MTatsWidget {
         case .stale: rows.append(Row("", "Weekly limit: a new week. It shows after the next reply in Claude Code."))
         case .at(let percent, let resets):
             var used = String(format: "%.0f%%", percent)
-            if weekly.runsOut(now: now) { used += ", runs short" } // the host colours the percent in the bar by these words
+            if let exhausts = weekly.exhaustsAt(now: now) {
+                // The host colours the percent in the bar by "runs short".
+                used += ", runs short " + exhausts.formatted(.dateTime.weekday(.abbreviated).hour())
+            }
             // The host draws a tick on the bar where these words say (PanelLayout.mark).
             if let mark = onTrack(resets, now: now) { used += String(format: ", on track %.0f%%", mark * 100) }
             rows.append(Row("Claude week", used, fraction: percent / 100))
