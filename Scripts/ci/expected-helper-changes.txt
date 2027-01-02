@@ -56,3 +56,4 @@ statusline-missing # the week's figure is kept in week.state, with its lock week
 statusline-wrapped # the week's figure is kept in week.state, with its lock week.lock
 unknown-command # the week's figure is kept in week.state, with its lock week.lock
 mod-old-tests # "N needs you" is now a button (● 1 needs you) before "Other sessions", not words inside that line
+mod-old-tests # 'Keep open' reasons now also say what to do
