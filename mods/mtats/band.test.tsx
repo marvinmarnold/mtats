@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
-import { command, nextText, parseGoal, threadsOf, threadText } from './hooks/goal'
+import { command, folderOf, nextText, parseGoal, threadsOf, threadText } from './hooks/goal'
 import { tabOf, titleFor } from './hooks/name'
 import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
@@ -1542,4 +1542,8 @@ test('a goal set by the command is written and stands first on the status line',
   const ui = await $.ui.mount(line(STATUS))
   expect(await words(ui)).toContain('Ship the beta')
   await ui.unmount()
+})
+
+test('a folder is named as the app names it', () => {
+  expect([folderOf('/h/code/demo-app/', '/h'), folderOf('/h', '/h'), folderOf('~'), folderOf(undefined)]).toEqual(['demo-app', '~', '~', '?'])
 })

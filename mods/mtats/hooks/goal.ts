@@ -13,7 +13,11 @@ const MAX_THREADS = 6
 export const clean = (v: unknown, max = 120) =>
   typeof v !== 'string' ? '' : [...v.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()].slice(0, max).join('')
 
-export const folderOf = (cwd: string | undefined) => (cwd ?? '').replace(/\/+$/, '').split('/').pop() || '?'
+// As the app names a folder: the home folder is ~, and a long name is cut.
+export const folderOf = (cwd: string | undefined, home = '') => {
+  const path = (cwd ?? '').replace(/\/+$/, '')
+  return path === '~' || (home && path === home.replace(/\/+$/, '')) ? '~' : [...(path.split('/').pop() || '?')].slice(0, 40).join('')
+}
 
 export const parseGoal = (text: string): Goal => {
   let raw: any
