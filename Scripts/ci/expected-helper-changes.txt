@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# A change in what mtats-agent or the Claude Code mod shows or writes, meant by this pull request: one step id of
+# Scripts/ci/compare-helper.sh (or mod-old-tests) a line, with the reason after #. Only lines that are new against the
+# base count, and an id that did not differ is an error.
+mod-old-tests # Mod 0.14.6: a closed line may drop '1 quiet' to keep a name whole, and the live file now also says whether the session can be closed
+help # `term`, `watch` and `receipt` are gone
+setup-bad-flag # the same list of commands
+no-command # the same list of commands
+unknown-command # the same list of commands
+bar-after-refresh # the list no longer counts sessions that are over
+help # the list no longer counts sessions that are over
+no-command # the list no longer counts sessions that are over
+refresh # the list no longer counts sessions that are over
+setup-again # the list no longer counts sessions that are over
+setup-bad-flag # the list no longer counts sessions that are over
+setup-broken # the list no longer counts sessions that are over
+setup-changed # the list no longer counts sessions that are over
+setup-changed-undo # the list no longer counts sessions that are over
+setup-dry # the list no longer counts sessions that are over
+setup-undo # the list no longer counts sessions that are over
+setup-undo-again # the list no longer counts sessions that are over
+setup-wrap # the list no longer counts sessions that are over
+setup-wrap-again # the list no longer counts sessions that are over
+setup-wrap-undo # the list no longer counts sessions that are over
+setup-yes # the list no longer counts sessions that are over
+unknown-command # the list no longer counts sessions that are over
+mod-old-tests # background sessions without a process are no longer counted under the list
+bar-after-refresh # the week's figure is kept in week.state, with its lock week.lock
+bar-antigravity # the week's figure is kept in week.state, with its lock week.lock
+bar-broken # the week's figure is kept in week.state, with its lock week.lock
+bar-claude # the week's figure is kept in week.state, with its lock week.lock
+bar-empty # the week's figure is kept in week.state, with its lock week.lock
+bar-narrow # the week's figure is kept in week.state, with its lock week.lock
+bar-settings # the week's figure is kept in week.state, with its lock week.lock
+bar-wrapped # the week's figure is kept in week.state, with its lock week.lock
+help # the week's figure is kept in week.state, with its lock week.lock
+no-command # the week's figure is kept in week.state, with its lock week.lock
+refresh # the week's figure is kept in week.state, with its lock week.lock
+setup-again # the week's figure is kept in week.state, with its lock week.lock
+setup-bad-flag # the week's figure is kept in week.state, with its lock week.lock
+setup-broken # the week's figure is kept in week.state, with its lock week.lock
+setup-changed # the week's figure is kept in week.state, with its lock week.lock
+setup-changed-undo # the week's figure is kept in week.state, with its lock week.lock
+setup-dry # the week's figure is kept in week.state, with its lock week.lock
+setup-undo # the week's figure is kept in week.state, with its lock week.lock
+setup-undo-again # the week's figure is kept in week.state, with its lock week.lock
+setup-wrap # the week's figure is kept in week.state, with its lock week.lock
+setup-wrap-again # the week's figure is kept in week.state, with its lock week.lock
+setup-wrap-undo # the week's figure is kept in week.state, with its lock week.lock
+setup-yes # the week's figure is kept in week.state, with its lock week.lock
+statusline-again # the week's figure is kept in week.state, with its lock week.lock
+statusline-bad-id # the week's figure is kept in week.state, with its lock week.lock
+statusline-broken # the week's figure is kept in week.state, with its lock week.lock
+statusline-empty # the week's figure is kept in week.state, with its lock week.lock
+statusline-missing # the week's figure is kept in week.state, with its lock week.lock
+statusline-wrapped # the week's figure is kept in week.state, with its lock week.lock
+unknown-command # the week's figure is kept in week.state, with its lock week.lock
+mod-old-tests # "N needs you" is now a button (● 1 needs you) before "Other sessions", not words inside that line
+mod-old-tests # 'Keep open' reasons now also say what to do

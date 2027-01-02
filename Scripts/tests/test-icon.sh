@@ -14,7 +14,7 @@ for m in icon_16x16:16 icon_16x16@2x:32 icon_32x32:32 icon_32x32@2x:64 icon_128x
   [[ "$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')" == "$px" ]] || fail "$f height != $px"
   [[ "$(sips -g hasAlpha "$f" | awk '/hasAlpha/{print $2}')" == "yes" ]] || fail "$f has no alpha channel"
 done
-[[ "$(ls "$T/AppIcon.iconset" | wc -l | tr -d ' ')" == "10" ]] || fail "iconset must have exactly 10 members"
+[[ "$(find "$T/AppIcon.iconset" -mindepth 1 -maxdepth 1 ! -name '.*' | wc -l | tr -d ' ')" == "10" ]] || fail "iconset must have exactly 10 members"
 iconutil -c icns "$T/AppIcon.iconset" -o "$T/AppIcon.icns" || fail "iconutil failed"
 [[ -f Resources/AppIcon.icns ]] || fail "Resources/AppIcon.icns not committed"
 [[ "$(stat -f%z Resources/AppIcon.icns)" -le 1048576 ]] || fail "AppIcon.icns larger than 1 MB"
@@ -69,6 +69,7 @@ probe() { swift "$T/probe.swift" "$@" || fail "pixel probe failed: $1"; }
 # tails at the left and right edges. (160,612) is on the left tail's centre line; (160,542) and (160,682) are 70 px
 # off it: inside the 88 px outline, outside the 50 px red core. (512,556) is the middle valley vertex; (423,454) is
 # the midpoint of segment (334,352)-(512,556). (512,200) and (512,820) are bone above and below the trace (y 264-700).
+# shellcheck disable=SC2054  # the commas are inside one check: x,y,colour,alpha,tolerance
 ICON_CHECKS=(2,2,000000,0,0 98,612,000000,0,0 104,612,D7322D,255,3 920,612,D7322D,255,3
   160,612,D7322D,255,2 160,542,15151A,255,2 160,682,15151A,255,2 512,556,D7322D,255,2 423,454,D7322D,255,2
   512,200,F3EBD9,255,2 512,820,F3EBD9,255,2)
@@ -79,6 +80,7 @@ probe "$T/roundtrip.iconset/icon_512x512@2x.png" "${ICON_CHECKS[@]}"
 probe "$T/roundtrip.iconset/icon_16x16.png" red
 # Site tiles fill the canvas (D8): in a 180 px tile pixel p is SVG 100 + p*824/180, so (90,2) -> (512,109) bone and
 # (30,112) -> (237,613) on the left tail; the very corner is transparent. Checked on a fresh render and the committed file.
+# shellcheck disable=SC2054  # the commas are inside one check: x,y,colour,alpha,tolerance
 TILE_CHECKS=(0,0,000000,0,0 90,2,F3EBD9,255,2 30,112,D7322D,255,3)
 probe "$T/apple-touch-icon.png" "${TILE_CHECKS[@]}"
 probe site/public/apple-touch-icon.png "${TILE_CHECKS[@]}"
@@ -86,6 +88,7 @@ probe site/public/favicon-32.png red 0,0,000000,0,0
 # OG card: cream paper with a grid line at x = 48; the trace's left tail on y = 544 (red centre, outline 26 px above),
 # the M's first peak (915,400) and middle valley (1013,514); ink where the name and the two description lines are.
 # Checked on a fresh render and the committed file.
+# shellcheck disable=SC2054  # the commas are inside one check: x,y,colour,alpha,tolerance
 OG_CHECKS=(20,20,F3EBD9,255,2 48,20,E6DCC4,255,2 40,544,D7322D,255,3 40,518,15151A,255,3 915,400,D7322D,255,3
   1013,514,D7322D,255,3 ink:80:90:420:100 ink:80:245:800:50 ink:80:305:800:50)
 probe "$T/og.png" "${OG_CHECKS[@]}"

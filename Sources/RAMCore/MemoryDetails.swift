@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-// The plain words of the Memory panel, read only while it is open.
 import Darwin
 import Foundation
 import MTatsPluginKit
 import ProcessCore
 
 struct MemoryDetails {
-    /// The last level the system announced, nil when it has announced none.
     var pressure: DispatchSource.MemoryPressureEvent?
     var swapUsed, appMemory, cachedFiles: UInt64?
 
@@ -53,9 +51,7 @@ struct MemoryDetails {
         let memory = hostMemory()
         // Activity Monitor's two figures.
         return MemoryDetails(pressure: pressure, swapUsed: swapUsed,
-                             appMemory: memory.map {
-                                 (UInt64($0.stats.internal_page_count) - min(UInt64($0.stats.purgeable_count), UInt64($0.stats.internal_page_count))) * $0.pageSize
-                             },
+                             appMemory: memory.map { (UInt64($0.stats.internal_page_count) - min(UInt64($0.stats.purgeable_count), UInt64($0.stats.internal_page_count))) * $0.pageSize },
                              cachedFiles: memory.map { (UInt64($0.stats.external_page_count) + UInt64($0.stats.purgeable_count)) * $0.pageSize })
     }
 }

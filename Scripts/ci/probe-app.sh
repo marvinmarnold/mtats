@@ -3,7 +3,7 @@
 # Usage: probe-app.sh <mtats.app> <out-dir> [1|2: seconds between samples] [normal|compact]
 # Starts a packaged mtats the way a user does and records what it costs for 60 s. It only records: facts.txt and
 # probe/*.csv in <out-dir> are for probe-check.py. The settings go in through the argument domain, so nothing is
-# stored. It starts the app under its real identifier, so it runs in CI only.
+# stored. After the recordings it starts the app once more for times.swift, which times the waits a user sees. It starts the app under its real identifier, so it runs in CI only.
 set -euo pipefail
 [[ "${CI:-}" == true ]] || { echo "probe-app.sh: starts mtats under its real identifier; runs in CI only" >&2; exit 1; }
 fail() { echo "probe-app.sh: $*" >&2; exit 1; }
@@ -33,6 +33,7 @@ fact() { printf '%s\n' "$*" >>"$FACTS"; }
 
 xcrun swiftc -O "$HERE/menubar.swift" -o "$T/menubar"
 xcrun swiftc -O "$HERE/request.swift" -o "$T/request"
+xcrun swiftc -O "$HERE/times.swift" -o "$T/times"
 
 fact "version $(plist CFBundleShortVersionString)"
 fact "cdhash $(codesign -dvvv "$APP" 2>&1 | sed -n 's/^CDHash=//p')"
@@ -120,4 +121,10 @@ fi
 
 quit_app
 WINDOW=20 probe after-quit
+# The waits, from a second start after every recording, so that the asking adds nothing to what was measured. They are
+# facts only: nothing here fails the run.
+/usr/bin/perl -e 'alarm shift; exec @ARGV' 90 "$T/times" "$APP" "$EXE" -SUEnableAutomaticChecks '<false/>' "${SETTINGS[@]}" >>"$FACTS" ||
+  say "The waits were not all timed."
+PID=$(pgrep -f "^$EXE" | head -1 || true)
+[[ -z "$PID" ]] || quit_app
 echo "probe-app.sh: recorded in $OUT"

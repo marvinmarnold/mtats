@@ -10,15 +10,11 @@ public final class PluginLoader: ObservableObject {
     /// By bundle filename, so that a repeated `loadAll` replaces a reason and piles none up.
     @Published private var diagnosticsByBundle: [String: String] = [:]
 
-    /// Bundles that passed the signature and version checks in this run. Each is handled once, so that
-    /// `loadAll` neither loads nor asks twice; a decline holds until the next launch.
-    private var handledBundlePaths: Set<String> = []
+    private(set) var hasDeclined = false
 
     private let defaults: UserDefaults
 
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     public static func isAPIVersionCompatible(infoDictionary: [String: Any]) -> Bool {
         infoDictionary["MTatsPluginAPIVersion"] as? Int == pluginAPIVersion
@@ -46,12 +42,8 @@ public final class PluginLoader: ObservableObject {
     /// anyone can sign anything that way, which the text says.
     public func signingIdentity(bundlePath: URL) -> String {
         guard let info = signingInformation(bundlePath: bundlePath) else { return "unknown" }
-        if let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
-           let firstCertificate = certificates.first,
-           let summary = SecCertificateCopySubjectSummary(firstCertificate) as String? {
-            return summary
-        }
-        return "unsigned (ad-hoc) — identity not verified"
+        let first = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first
+        return first.flatMap { SecCertificateCopySubjectSummary($0) as String? } ?? "unsigned (ad-hoc) — identity not verified"
     }
 
     /// The hash of the signed code, the key of the one-time warning. A plugin chooses its own
@@ -72,7 +64,9 @@ public final class PluginLoader: ObservableObject {
     /// Without a user directory only the built-in widgets load.
     public func loadAll(builtInDirectory: URL, userDirectory: URL?, warnBeforeFirstThirdPartyLoad: (String) -> Bool = { _ in true }) -> [MTatsWidget] {
         func widgets(in directory: URL, isThirdParty: Bool) -> [MTatsWidget] {
-            bundles(in: directory).flatMap {
+            let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            // Sorted, because contentsOfDirectory's order is unspecified and it becomes menu-bar order.
+            return entries.filter { $0.pathExtension == "bundle" }.sorted { $0.lastPathComponent < $1.lastPathComponent }.flatMap {
                 load(bundleAt: $0, isThirdParty: isThirdParty, warnBeforeFirstThirdPartyLoad: warnBeforeFirstThirdPartyLoad)
             }
         }
@@ -83,16 +77,9 @@ public final class PluginLoader: ObservableObject {
         return builtIn + widgets(in: userDirectory, isThirdParty: true)
     }
 
-    /// Sorted, because contentsOfDirectory's order is unspecified and it becomes menu-bar order.
-    private func bundles(in directory: URL) -> [URL] {
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
-        return entries.filter { $0.pathExtension == "bundle" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-    }
-
     /// `warnBeforeFirstThirdPartyLoad` returns whether to proceed.
     private func load(bundleAt path: URL, isThirdParty: Bool, warnBeforeFirstThirdPartyLoad: (String) -> Bool) -> [MTatsWidget] {
         let name = path.lastPathComponent
-        guard !handledBundlePaths.contains(path.path) else { return [] }
         guard hasValidSignature(bundlePath: path) else {
             diagnosticsByBundle[name] = "Skipped \(name): invalid or missing signature"
             return []
@@ -102,13 +89,13 @@ public final class PluginLoader: ObservableObject {
             diagnosticsByBundle[name] = "Skipped \(name): incompatible or unreadable plugin API version"
             return []
         }
-        handledBundlePaths.insert(path.path)
         if isThirdParty {
             // Keyed on the code's hash (see codeUniqueIdentifier). The identifier is only a fallback for signing
             // information that cannot be read, which hasValidSignature above has ruled out.
             let warnKey = codeUniqueIdentifier(bundlePath: path) ?? (info["CFBundleIdentifier"] as? String) ?? name
             if !hasWarnedAboutThirdPartyPlugin(identifier: warnKey) {
                 guard warnBeforeFirstThirdPartyLoad(signingIdentity(bundlePath: path)) else {
+                    hasDeclined = true
                     diagnosticsByBundle[name] = "Skipped \(name): declined at the third-party load warning"
                     return []
                 }

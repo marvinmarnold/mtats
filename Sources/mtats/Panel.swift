@@ -19,11 +19,11 @@ enum PanelPress: Equatable {
     var link: String?
     /// Return was pressed: the chosen row then acts as if it was clicked.
     var presses = 0
-    var showsStopped = false
+    var showsStopped = true
     /// The sections folded to their heading, by widget id, and where to keep them.
     var folded: Set<String> = []
-    /// The section the panel opens at.
-    @ObservationIgnored var start: String?
+    /// The widgets the press was on, which are all the panel shows, in its order.
+    @ObservationIgnored var only: [String] = []
     @ObservationIgnored var save: (Set<String>) -> Void = { _ in }
 
     func toggle(_ id: String) {
@@ -39,11 +39,12 @@ enum PanelPress: Equatable {
     }
 }
 
-/// The one panel, which every item opens, and everything that closes it. Each opening makes a popover of its own, so that one whose closing animation still runs is never asked to show again, and nothing is kept while it is closed.
+/// The one panel, which every item opens, and everything that closes it. It has one popover for its whole life (macOS 26 never frees the glass of one it has shown), which closes without an animation, so that it is never asked to show while it still fades. Its views are dropped while it is closed.
 final class Panel: NSObject, NSPopoverDelegate {
+    private let popover = NSPopover()
+    private var previous: NSRunningApplication?
     private(set) var open: NSPopover?
-    /// Held until it has finished closing.
-    private var closing: NSPopover?
+    private var openedBy: TimeInterval?
     private var closedAt: TimeInterval?
     private weak var anchor: NSStatusBarButton?
     /// The label of the one item for all that was pressed for the latest opening.
@@ -53,13 +54,16 @@ final class Panel: NSObject, NSPopoverDelegate {
     /// A key the panel does not use itself; true when it was taken.
     var onKey: (UInt16) -> Bool = { _ in false }
     var onPress: (NSStatusBarButton, String?) -> Void = { _, _ in }
+    var onJump: (URL) -> Void = { _ in }
     private let content: () -> AnyView
     private let onChange: (Bool) -> Void
 
     init(content: @escaping () -> AnyView, onChange: @escaping (Bool) -> Void) { (self.content, self.onChange) = (content, onChange) }
 
     @objc func press(_ button: NSStatusBarButton) {
-        let pressed = button.subviews.lazy.compactMap { ($0 as? BarItem)?.pressed }.first
+        let bar = button.subviews.lazy.compactMap { $0 as? BarItem }.first
+        if let link = bar?.jump { close(); return onJump(link) }
+        let pressed = bar?.pressed
         switch PanelPress.answer(isOpen: open != nil, closedAt: closedAt, now: ProcessInfo.processInfo.systemUptime, otherItem: button !== anchor, pressed: pressed, openedAt: openedAt) {
         case .open:
             close()
@@ -80,14 +84,16 @@ final class Panel: NSObject, NSPopoverDelegate {
         onChange(true) // before it is shown, so that it opens at the size of its rows
         let controller = NSHostingController(rootView: content())
         controller.sizingOptions = [.preferredContentSize]
-        let popover = NSPopover()
         popover.contentViewController = controller
         popover.behavior = .transient
         popover.delegate = self
-        (open, anchor) = (popover, button)
+        (open, anchor, openedBy) = (popover, button, NSApp.currentEvent?.timestamp)
+        popover.animates = true // it fades in
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        guard popover.isShown else { return ended() } // it does nothing for an item that is out of sight
+        popover.animates = false // and closes at once, so no close of this opening is reported during the next
+        guard popover.isShown else { popover.contentViewController = nil; return ended() } // it does nothing for an item that is out of sight
         // An accessory app gets no keys until it is active and the popover is its key window.
+        if let front = NSWorkspace.shared.frontmostApplication, front != .current { previous = front }
         NSApp.activate(ignoringOtherApps: true)
         controller.view.window?.makeKey()
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -96,8 +102,6 @@ final class Panel: NSObject, NSPopoverDelegate {
             guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return event }
             guard event.keyCode == 53 else { return self.onKey(event.keyCode) ? nil : event }
             self.close()
-            // Back to the app that was in front, unless a window of ours is open.
-            if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { NSApp.deactivate() }
             return nil
         })
         // `.transient` alone is not enough: for an accessory app, clicks on the desktop or in another app's window don't reliably close the popover.
@@ -109,22 +113,31 @@ final class Panel: NSObject, NSPopoverDelegate {
     }
 
     private func ended() {
-        (open, closing, closedAt) = (nil, open, ProcessInfo.processInfo.systemUptime)
+        (open, closedAt) = (nil, ProcessInfo.processInfo.systemUptime)
         monitors.compactMap { $0 }.forEach(NSEvent.removeMonitor)
         monitors = []
         onChange(false)
+        DispatchQueue.main.async { [weak self] in self?.giveBackKeys() } // after a press on another item has opened it
+    }
+
+    /// With nothing of ours left to type into, mtats would stay active and swallow the keys of the app that was in
+    /// front: `deactivate()` does not hand them back.
+    private func giveBackKeys() {
+        guard open == nil, NSApp.isActive, let previous,
+              !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+        NSApp.yieldActivation(to: previous)
+        previous.activate()
     }
 
     /// A transient popover keeps a press on its own button from the button's action: it is answered here.
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        guard popover === open, let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === button.window else { return true }
+        guard let button = anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown else { return true }
+        if event.timestamp == openedBy { return false } // the press that has just opened it does not close it
+        guard event.window === button.window else { return true }
         press(button)
         return false
     }
-    func popoverWillClose(_ notification: Notification) { if notification.object as? NSPopover === open { ended() } }
-    func popoverDidClose(_ notification: Notification) {
-        // AppKit keeps a closed popover's window: without this its whole view tree stays, about 13 MB of it.
-        (notification.object as? NSPopover)?.contentViewController = nil
-        if notification.object as? NSPopover === closing { closing = nil }
-    }
+    func popoverWillClose(_ notification: Notification) { if open != nil { ended() } }
+    /// AppKit keeps a closed popover's window: without this its whole view tree stays, about 13 MB of it.
+    func popoverDidClose(_ notification: Notification) { if open == nil { popover.contentViewController = nil } }
 }

@@ -7,7 +7,7 @@ final class BarLookTests: XCTestCase {
     func test_settingsFromBeforeTheChoice_keepTextAndThePluginsOrder() {
         let defaults = temporaryDefaults()
         defaults.set(false, forKey: "widget.ram.enabled")
-        defaults.set(true, forKey: "combineMenuBarItems")
+        defaults.set(true, forKey: "compactMenuBar")
         let settings = SettingsStore(defaults: defaults)
         XCTAssertEqual(settings.look(widgetID: "cpu"), .text)
         XCTAssertEqual(settings.ordered(["a", "b", "c"]) { $0 }, ["a", "b", "c"])
@@ -43,5 +43,17 @@ final class BarLookTests: XCTestCase {
         XCTAssertEqual(state.label.look, .bar)
         XCTAssertEqual(state.label.loads, [0.5])
         XCTAssertEqual(other.label.look, .text)
+    }
+
+    /// The words are the ones AgentsWidget writes (AgentsTests holds it to them).
+    func test_theWeekIsMarked_onlyWhenItsRowSaysItRunsShort() {
+        func label(_ value: String) -> LabelContent {
+            let fixture = StoreFixture(self), agents = CountingWidget("agents")
+            agents.next = Reading(lines: [Line("1 · 84%")], rows: [Row("Claude week", value, fraction: 0.84)])
+            return fixture.store.add(agents).label
+        }
+        XCTAssertFalse(label("84%, on track 98%").runsOut)
+        XCTAssertTrue(label("84%, runs short, on track 50%").runsOut)
+        XCTAssertEqual(label("84%, runs short, on track 50%").spoken, "Claude week 84%, may run out before it resets, on track 50%")
     }
 }

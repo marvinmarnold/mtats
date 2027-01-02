@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+import XCTest
+import AgentsCore
+@testable import mtats_agent
+
+/// All numbers and names here are made up.
+final class SessionFilesTests: XCTestCase {
+    private let payload = Data("""
+    {"session_id":"abc-1","transcript_path":"/secret/talk.jsonl","email":"someone@example.com","prompt_id":"p",
+     "session_name":"secret plan","workspace":{"current_dir":"/made/up/kite-shop"},"cost":{"total_cost_usd":0.5},
+     "context_window":{"total_input_tokens":10,"total_output_tokens":5},
+     "rate_limits":{"seven_day":{"used_percentage":41,"resets_at":2000000000}}}
+    """.utf8)
+
+    private var store: SessionStore!
+    override func setUp() {
+        store = SessionStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("agents-\(UUID().uuidString)"))
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: store.folder) }
+
+    func testOnlyNumbersTheIDAndTheFolderNameAreWritten() throws {
+        let file = try XCTUnwrap(StatusLine.parse(payload, key: "7-1", now: Date(timeIntervalSince1970: 100)))
+        XCTAssertEqual(file.folder, "kite-shop")
+        XCTAssertEqual(file.reading.tokens, 15)
+        XCTAssertEqual(file.reading.weeklyPercent, 41)
+        store.record(file)
+        for name in try FileManager.default.contentsOfDirectory(atPath: store.folder.path) {
+            let text = try String(contentsOf: store.folder.appendingPathComponent(name), encoding: .utf8)
+            for secret in ["secret", "example.com", "talk", "made/up", "made\\/up"] { XCTAssertFalse(text.contains(secret), "\(name): \(secret)") }
+        }
+    }
+
+    func testAnAbsentLimitKeepsTheLast() throws {
+        var file = try XCTUnwrap(StatusLine.parse(payload, key: nil, now: Date(timeIntervalSince1970: 100)))
+        store.record(file)
+        (file.reading.weeklyPercent, file.reading.resetsAt) = (nil, nil)
+        store.record(file)
+        let kept = try Data(contentsOf: store.folder.appendingPathComponent("claude-abc-1.json"))
+        XCTAssertEqual(try JSONDecoder().decode(SessionFile.self, from: kept).reading.weeklyPercent, 41)
+    }
+
+    func testABadSessionIDIsRefused() {
+        XCTAssertNil(StatusLine.parse(Data(#"{"session_id":"../x"}"#.utf8), key: nil, now: Date()))
+        XCTAssertNil(StatusLine.parse(Data("not json".utf8), key: nil, now: Date()))
+    }
+}

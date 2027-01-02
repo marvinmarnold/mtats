@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+# A change a person can see, meant by this pull request: one step id of Scripts/ci/compare-look.sh a line, with the
+# reason after #. Only lines that are new against the base count, and an id that did not differ is an error.
+settings-general # General ends in a plain row, the version and Quit, not a box with Quit alone
+settings-agents # the Hype mode switch, off
+panel-agents # one quiet row that says how to set a goal

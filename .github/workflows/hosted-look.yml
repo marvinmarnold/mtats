@@ -3,23 +3,12 @@
 # measures the cost: by hand only, not a gate; the job fails when a step misses (Scripts/ci/look.sh). The probe builds once on macOS 27,
 # starts that build on macOS 15, 26 and 27 and fails when it costs too much (Scripts/ci/probe-app.sh, probe-check.py,
 # docs/budgets.md) or connects with the lookup on and no panel opened (Scripts/ci/lookup-quiet.sh): on every pull
-# request and push to main, and by hand with run=probe.
+# request, and by hand with run=probe. Not on a push to main: the pull request ran it, and a tag that follows needs the Macs.
 name: hosted-look
 on:
   pull_request:
     # Not for a change that cannot reach the packaged app: the site, documents, release notes, the unit tests.
     # The last line wins, so the budgets stay in. Not a required check, so a run that is left out blocks nothing.
-    paths:
-      - '**'
-      - '!site/**'
-      - '!docs/**'
-      - '!Releases/**'
-      - '!Tests/**'
-      - '!*.md'
-      - 'docs/budgets.md'
-  push:
-    branches: [main]
-    # The same list as above.
     paths:
       - '**'
       - '!site/**'
@@ -160,7 +149,7 @@ jobs:
           - { job: probe-macos-26, image: macos-26 }
           - { job: probe-macos-27, image: xcode-27 }
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -202,6 +191,10 @@ jobs:
               tee -a "$GITHUB_STEP_SUMMARY" || status=1
           done
           exit $status
+      - name: It starts itself anew after use
+        if: ${{ !inputs.app }}
+        shell: bash
+        run: Scripts/ci/restart-check.sh "$RUNNER_TEMP/Applications/mtats.app" "$RUNNER_TEMP/probe/restart" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

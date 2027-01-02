@@ -1,0 +1,6 @@
+{
+  "name": "mtats",
+  "description": "The mtats add-on for a coding agent's terminal.",
+  "owner": { "name": "mtats" },
+  "plugins": [{ "name": "mtats", "source": "./mods/mtats", "description": "Your agents under the prompt." }]
+}

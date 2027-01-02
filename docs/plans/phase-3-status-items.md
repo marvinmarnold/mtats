@@ -2,7 +2,7 @@
 
 Draft of 2026-12-26, amended after a first review, the experiments on the hosted Macs and a compiled sketch. It needs 1,604 lines, 4 over the first limit of 1,600, so the limit is raised to 1,604 ("Files and lines"). One experiment and four questions for session A are open.
 
-Item 3 of `docs/plans/phase-3.md` rebuilds the status items. This page settles the design before anybody codes it: which items there are, the one panel and what closes it, the files and their lines, the tests, and what must be tried on a hosted Mac first. The phase page's decisions stand. The places where this page differs from it are listed under "Changes to the phase page".
+Item 3 of `docs/archive/phase-3.md` rebuilds the status items. This page settles the design before anybody codes it: which items there are, the one panel and what closes it, the files and their lines, the tests, and what must be tried on a hosted Mac first. The phase page's decisions stand. The places where this page differs from it are listed under "Changes to the phase page".
 
 ## Terms
 - As on the phase 3 page. A press: the mouse button going down on an item. The action: what macOS calls in the app for it. A saved place: the key `NSStatusItem Preferred Position <item name>` in the app's preferences, where macOS keeps where a person dragged an item.
@@ -108,11 +108,11 @@ Compiled, and counted with `Scripts/check-lines.sh`, plus one line that is not i
 | **Everything else** | **1,313** | **1,315** | |
 | **Product code** | **1,875** | **1,604** | **limit 1,604; 4 over the first 1,600** |
 
-- **The shortfall is 4 lines, so the limit of 0.3.0 becomes 1,604** and the cap 289, by the rule of `docs/plans/phase-3.md`. The 4 lines give the new compact item its place; without them the total is 1,600. One of them, the removal of the stored "hidden", is not in the compiled sketch. They stay, because the alternative is an update after which mtats may be out of sight. Nothing is squeezed to stay inside: no comment that records a platform fact goes.
+- **The shortfall is 4 lines, so the limit of 0.3.0 becomes 1,604** and the cap 289, by the rule of `docs/archive/phase-3.md`. The 4 lines give the new compact item its place; without them the total is 1,600. One of them, the removal of the stored "hidden", is not in the compiled sketch. They stay, because the alternative is an update after which mtats may be out of sight. Nothing is squeezed to stay inside: no comment that records a platform fact goes.
 - **The pull request that carries this page raises it, before item 3 starts**, says so in its first line, and is agreed by someone other than this page's author. It changes every place that stated 1,600 as the limit:
   - `Scripts/check-lines.sh`: `RUNG=1600` for 0.3, which the preflight uses; and `Scripts/tests/test-check-lines.sh`: "rung for 0.3: 1600".
-  - `CLAUDE.md`: the rungs under "Product code and its budget".
-  - `docs/plans/phase-3.md`: the opening, "What goes, what stays, and the limit" (the limit and the cap), and "Done when".
+  - `CLAUDE.md`: the rungs under "Line ceiling".
+  - `docs/archive/phase-3.md`: the opening, "What goes, what stays, and the limit" (the limit and the cap), and "Done when".
   - Not `Scripts/line-ceiling.txt`: item 3's own pull request lowers that, to 1,604.
 - **What could still add lines**: 16 if the old keys hide an item (the clean-up stays). Then this page states the new shortfall first.
 

@@ -3,6 +3,9 @@ import AppKit
 import SwiftUI
 import MTatsPluginKit
 
+/// The built-in agents widget: only a press on it, on a row or on its mark, counts as the person's own.
+extension MTatsWidget { var isOwnAgents: Bool { id == "agents" && Bundle(for: type(of: self)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/") } }
+
 /// Which items stand in the menu bar, and what they, the panel and Settings show. One list drives all three: the store's widgets in their order, less those that are switched off.
 public final class StatusBarController {
     /// The items that stand in the menu bar, by their saved names. None is ever hidden: a change removes them all and makes them again.
@@ -18,18 +21,21 @@ public final class StatusBarController {
     private var writeBack: Timer?
     private var settingsWindow: NSWindow?
     let opener = AgentOpener()
+    private let selfRestart = SelfRestart()
     private let settings: SettingsStore
     private let loader: PluginLoader
     private let updateControls: UpdateControls?
     private let store: WidgetStore
     private let selection = PanelSelection()
     private lazy var panel: Panel = {
-        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection] in
-            (selection.link, selection.showsStopped) = (nil, false)
-            store.panel(isOpen: $0)
+        let panel = Panel(content: { [unowned self] in panelView() }, onChange: { [store, selection, unowned self] in
+            (selection.link, selection.showsStopped) = (nil, true)
+            store.panel(isOpen: $0, only: Set(selection.only))
+            if !$0 { used() }
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
+        panel.onJump = { [unowned self] in opener.open($0, inApp: true) }
         selection.save = { [settings] in settings.foldedSections = $0 }
         return panel
     }()
@@ -46,8 +52,11 @@ public final class StatusBarController {
     }
 
     /// Called once, with every widget in its order.
-    public func present(widgets: [MTatsWidget]) {
+    public func present(widgets: [MTatsWidget]) { present(widgets, handedOver: [:]) }
+
+    func present(_ widgets: [MTatsWidget], handedOver: [String: [Sample]]) {
         for widget in widgets { _ = store.add(widget) }
+        store.restore(handedOver)
         layOut()
     }
 
@@ -55,6 +64,24 @@ public final class StatusBarController {
     public func applyEnabledState() {
         store.settingsChanged()
         layOut()
+    }
+
+    /// The panel or Settings closed: a restart may follow, never over an open window, a question or an update.
+    private func used() {
+        guard !loader.hasDeclined else { return } // a new copy would ask about that plugin again
+        selfRestart.used(busy: { [unowned self] in
+            panel.open != nil || opener.isBusy || updateControls?.isBusy == true || NSApp.modalWindow != nil
+                || NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
+        }, restart: { [unowned self] in restart() })
+    }
+
+    /// Leaves the menu bar as a quit does, so that the places are saved before the new copy reads them. If that
+    /// copy does not come up, the items are made again.
+    private func restart() {
+        guard !isLeaving else { return }
+        leaveMenuBar { [self] in
+            SelfRestart.startAnew(handing: store.samples) { [self] in (isLeaving, asked) = (false, []); layOut() }
+        }
     }
 
     // MARK: - The items
@@ -71,12 +98,11 @@ public final class StatusBarController {
         if let mine = places[keys[0]], let theirs = places[keys[1]] { (places[keys[0]], places[keys[1]]) = (theirs, mine) }
     }
 
-    /// Both layouts in one path.
     private func layOut() {
         guard !isLeaving else { return }
         let compact = BarLayout.isCompact(asked: settings.compactMenuBar, notches: NSScreen.screens.map { $0.safeAreaInsets.top > 0 })
         let groups = BarLayout.groups(shown.map(\.widget.id), compact: compact)
-        let looks = shown.map { settings.look(widgetID: $0.widget.id) }
+        let looks = groups.flatMap(\.ids).map(settings.look(widgetID:))
         guard !groups.elementsEqual(asked, by: { $0 == $1 }) || looks != askedLooks else { return }
         (asked, askedLooks) = (groups, looks)
         // With no item on the bar and no change under way, as at launch, there is nothing to wait for.
@@ -122,18 +148,20 @@ public final class StatusBarController {
 
     // MARK: - What the panel and Settings show
 
-    /// Before the panel of a pressed item is made: what is folded, and where it starts.
+    private var inPanel: [WidgetState] { selection.only.compactMap { id in shown.first { $0.widget.id == id } } }
+
+    /// Before the panel of a pressed item is made: what it shows and what is folded. A widget alone is unfolded.
     private func openAt(_ button: NSStatusBarButton, _ pressed: String?) {
         let name = items.first { $0.value.item.button === button }?.key
-        let opening = PanelLayout.opening(item: pressed.map { [$0] } ?? asked.first { $0.name == name }?.ids ?? [], all: shown.map(\.widget.id))
+        let ids = pressed.map { [$0] } ?? asked.first { $0.name == name }?.ids ?? []
+        selection.only = BarLayout.opened(ids, shown: shown.map(\.widget.id))
         selection.folded = settings.foldedSections
-        selection.start = opening.at
-        if let unfold = opening.unfold, selection.folded.contains(unfold) { selection.toggle(unfold) }
+        if ids.count == 1, selection.folded.contains(ids[0]) { selection.toggle(ids[0]) }
     }
 
     /// Down and up choose among the rows that open something; Return and Enter press the chosen one.
     private func key(_ code: UInt16) -> Bool {
-        let links = PanelLayout.links(shown.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
+        let links = PanelLayout.links(inPanel.map { ($0.widget.id, $0.rows) }, folded: selection.folded, showsStopped: selection.showsStopped)
         switch code {
         case 125, 126: selection.link = PanelSelection.step(links, from: selection.link, by: code == 125 ? 1 : -1)
         case 36, 76:
@@ -150,35 +178,31 @@ public final class StatusBarController {
         return AnyView(PanelFrame(updates: updateControls, notice: opener.notice, checkForUpdates: closing { [updateControls] in updateControls?.checkForUpdates() },
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
                                   selection: selection) {
-            ForEach(self.shown, id: \.widget.id) { state in
-                // Only a press on a row of the built-in agents widget counts as the person's own.
-                let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
+            ForEach(self.inPanel, id: \.widget.id) { state in
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }
-                    .id(state.widget.id)
                     .environment(\.openURL, OpenURLAction { [weak self] url in
                         self?.panel.close()
-                        self?.opener.open(url, inApp: own)
+                        self?.opener.open(url, inApp: state.widget.isOwnAgents)
                         return .handled
                     })
             }
         })
     }
 
-    /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where
-    /// the person put it, but its view tree goes when it is closed and is made again at the next opening.
-    func openSettings() {
+    /// Also reached by launching the app again (Spotlight/Finder) while it is already running. The window stays where the person put it, but its view tree goes when it is closed and is made again at the next opening.
+    func openSettings(welcome: Bool = false) {
         let window = settingsWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 280), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         if !(window.contentView is NSHostingView<SettingsView>) {
-            window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, widgets: store.states.map(\.widget),
-                                                                      updateControls: updateControls, onToggle: { [weak self] in self?.applyEnabledState() },
-                                                                      hasLoad: { [store] in store.hasLoad($0) }, onMove: { [weak self] in self?.move($0, by: $1) }))
+            DispatchQueue.main.async { window.makeFirstResponder(nil) } // no focus ring before a key; Tab still works
+            window.contentView = NSHostingView(rootView: SettingsView(settings: settings, loader: loader, store: store, updateControls: updateControls,
+                                                                      welcome: welcome, onToggle: { [weak self] in self?.applyEnabledState() }, onMove: { [weak self] in self?.move($0, by: $1) }))
             window.setContentSize(window.contentView?.fittingSize ?? window.frame.size) // every row, before it is centred
         }
         if settingsWindow == nil {
             window.title = "mtats Settings"
             window.isReleasedWhenClosed = false
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
-                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil } }
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window, weak self] _ in
+                DispatchQueue.main.async { if window?.isVisible == false { window?.contentView = nil; self?.used() } }
             }
             window.center()
             settingsWindow = window

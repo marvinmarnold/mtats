@@ -100,7 +100,7 @@ expect() {
   why=$($PY "$HERE/look.py" check "$2" "$OUT/data/$1-ax.json" ${widgets[@]+"${widgets[@]}"} 2>&1) && return
   miss "$3: ${why#MISS: }"
 }
-WIDGETS=(mAgents CPU GPU Memory Network)
+WIDGETS=(mAgents CPU Checkup GPU Memory Network)
 
 # items_are <name> <n> <what>: n items in the app's own list, each of them drawn.
 items_are() {
@@ -206,7 +206,7 @@ normal_clicks() { # name
   # shellcheck disable=SC2086
   press "$1-other-first" $one >/dev/null; expect "$1-other-first" open "first item"
   # shellcheck disable=SC2086
-  press "$1-other" ${two:-$one} >/dev/null; expect "$1-other" closed "a click on another item"
+  press "$1-other" ${two:-$one} >/dev/null; expect "$1-other" open "a click on another item moves the panel"
   # shellcheck disable=SC2086
   press "$1-away-first" $one >/dev/null; expect "$1-away-first" open "first item"
   desktop "$1-away"; expect "$1-away" closed "a click on the desktop"
@@ -246,6 +246,11 @@ reopen() { # name
   open "$APP" || true
   say "Opened again, the app shows: $(after "$1-reopen")"
   expect "$1-reopen" settings "opening the app again"
+  # macOS 15 has no pane "Menu Bar": the button must be absent there (SettingsView.swift), and present from 26.
+  if (($(sw_vers -productVersion | cut -d. -f1) < 26)); then
+    if $PY "$HERE/look.py" find "$OUT/data/$1-reopen-ax.json" "Open Menu Bar Settings…" >/dev/null 2>&1; then miss "a help button on macOS 15"; fi
+    return
+  fi
   if ! at=$($PY "$HERE/look.py" find "$OUT/data/$1-reopen-ax.json" "Open Menu Bar Settings…"); then miss "no help button"; return; fi
   # shellcheck disable=SC2086
   press "$1-help" $at >/dev/null
@@ -268,10 +273,11 @@ compact_click() {
   say "One click $2, at x $at (the item: x $x, $w wide), opened: $(press "$1" "$at" "$(centre "$y" "$h")")"
 }
 compact_clicks() { # name
-  local side where
-  for side in "left x+16" "right x+w-16"; do
-    where="${side#* }"; side="${side%% *}"
-    compact_click "$1-$side" "16 points from the $side end" "$where"
+  local side inset where
+  # At the left stands mAgents, which without agents is only its icon (some 16 points): 8 points in is on it.
+  for side in "left 8 x+8" "right 16 x+w-16"; do
+    read -r side inset where <<<"$side"
+    compact_click "$1-$side" "$inset points from the $side end" "$where"
     expect "$1-$side" open "compact, $side end"
     compact_click "$1-$side-second" "there again" "$where"
     expect "$1-$side-second" closed "compact, second click at the $side end"

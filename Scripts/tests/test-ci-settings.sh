@@ -56,6 +56,24 @@ for edit in 's/path: out\/$/path: .build\//' 's/path: out$/path: artifact/' 's/^
   artifact "$T/release.yml" && fail "a release.yml changed with $edit should not pass"
 done
 
+# The release and the site's deploy write the same feed, so they take turns; and neither may cancel the one that waits.
+turns() { grep -A3 '^concurrency:$' "$1" | sed 's/ *#.*//' | tr -d '\n'; }
+for file in "$RELEASE" "$ROOT/.github/workflows/site.yml"; do
+  [[ "$(turns "$file")" == "concurrency:  group: release  cancel-in-progress: false  queue: max" ]] \
+    || fail "$(basename "$file") must wait in the group 'release' with queue: max"
+done
+
+# A release tag cancels the optional runs of pull requests and no others.
+FIRST="$ROOT/.github/workflows/release-first.yml"
+optional_only() {
+  [[ "$(grep -E '^ +for workflow in ' "$1" | sed 's/^ *//')" == "for workflow in hosted-look compare-look compare-helper; do" ]] \
+    && grep -qF '/runs?event=pull_request&' "$1"
+}
+optional_only "$FIRST" || fail "release-first.yml must cancel only pull request runs of the three optional workflows"
+for edit in 's/in hosted-look/in ci hosted-look/' 's/event=pull_request&//'; do
+  sed "$edit" "$FIRST" >"$T/first.yml"; optional_only "$T/first.yml" && fail "a release-first.yml changed with $edit should not pass"
+done
+
 # One gate, and all of it: the whole line has to be there, without a `|| true` or another target.
 gate() { [[ "$(grep -cE '^ +(- )?run: make gate$' "$1")" == 1 ]]; }
 for f in "$CI" "$RELEASE"; do
@@ -72,6 +90,7 @@ grep -qF "sudo xcode-select -s $XCODE" "$ROOT/.github/workflows/hosted-look.yml"
 
 # Both files use the Xcode path, and neither reads a setting from a repository variable.
 for f in "$CI" "$RELEASE"; do
+  # shellcheck disable=SC2016  # text of the workflow, not expanded here
   grep -qF 'xcode-select -s "$MTATS_XCODE_PATH"' "$f" || fail "$(basename "$f") must select \$MTATS_XCODE_PATH"
   grep -q 'vars\.MTATS' "$f" && fail "$(basename "$f") reads a setting from a repository variable"
 done

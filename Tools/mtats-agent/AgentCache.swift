@@ -16,13 +16,33 @@ public extension AgyState {
     }
 }
 
+/// Antigravity's Gemini quota, as its status line says it, written for the panel (`limits/antigravity.json`). Of
+/// the payload only `quota` is read. Written when a figure differs from the file's,
+/// or after half an hour: the panel calls one over an hour old by its time.
+public func recordAgyLimits(_ payload: Data, folder: URL, now: Date) {
+    let quota = ((try? JSONSerialization.jsonObject(with: payload)) as? [String: Any])?["quota"] as? [String: Any]
+    let limits = [("week", "gemini-weekly"), ("5 hours", "gemini-5h")].compactMap { label, key -> [String: Any]? in
+        guard let bucket = quota?[key] as? [String: Any], bucket["disabled"] as? Bool != true,
+              let share = bucket["remaining_fraction"] as? NSNumber, CFGetTypeID(share) != CFBooleanGetTypeID(),
+              // The formatter takes no fraction of a second.
+              let time = (bucket["reset_time"] as? String)?.replacing(#/\.[0-9]+/#, with: ""),
+              let reset = ISO8601DateFormatter().date(from: time) else { return nil }
+        return ["label": label, "percent": min(max((1 - share.doubleValue) * 100, 0), 100).rounded(), "resets": Int(reset.timeIntervalSince1970)]
+    }
+    let url = folder.appendingPathComponent("limits/antigravity.json")
+    let old = (try? Data(contentsOf: url)).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+    let age = now.timeIntervalSince1970 - ((old?["at"] as? NSNumber)?.doubleValue ?? 0)
+    guard !limits.isEmpty, !(0..<1800).contains(age) || (old?["limits"] as? NSArray)?.isEqual(to: limits) != true,
+          let data = try? JSONSerialization.data(withJSONObject: ["tool": "antigravity", "name": "Gemini (Antigravity)",
+                                                                  "at": Int(now.timeIntervalSince1970), "limits": limits]) else { return }
+    writePrivate(data, to: url)
+}
+
 public struct AgentCache {
     public struct Contents: Codable, Equatable, Sendable {
         public var at: Double
         public var agents: [AgentEntry]
-        /// Background sessions left out of `agents` for having no process (`AgentList.unrun`).
-        public var unrun: Int?
-        public init(at: Double, agents: [AgentEntry], unrun: Int? = nil) { (self.at, self.agents, self.unrun) = (at, agents, unrun) }
+        public init(at: Double, agents: [AgentEntry]) { (self.at, self.agents) = (at, agents) }
     }
 
     public static let interval = 5.0
@@ -45,13 +65,13 @@ public struct AgentCache {
 
     /// Rebuilds the file unless it is fresh or another process is at it. True when it wrote.
     @discardableResult
-    public func refresh(now: Date, unrun: () -> Int? = { nil }, collect: () -> [AgentEntry]) -> Bool {
+    public func refresh(now: Date, collect: () -> [AgentEntry]) -> Bool {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let lock = open(folder.appendingPathComponent("agents.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0 else { return false }
         defer { close(lock) } // the lock goes with the descriptor, also when the process dies
         guard flock(lock, LOCK_EX | LOCK_NB) == 0, isDue(now: now),
-              let data = try? JSONEncoder().encode(Contents(at: now.timeIntervalSince1970, agents: collect(), unrun: unrun())) else { return false }
+              let data = try? JSONEncoder().encode(Contents(at: now.timeIntervalSince1970, agents: collect())) else { return false }
         writePrivate(data, to: file)
         return true
     }

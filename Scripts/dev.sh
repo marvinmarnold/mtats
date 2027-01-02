@@ -20,6 +20,7 @@ for arg in "$@"; do
 done
 
 # Only the copy of this checkout: an installed mtats has the same process name. Escaped, for pkill -f.
+# shellcheck disable=SC2001  # ${var//} cannot put a backslash before each of a set of characters portably
 RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.build/mtats\.app/Contents/MacOS/mtats"
 
 WATCHED=(Sources Plugins Scripts Package.swift)

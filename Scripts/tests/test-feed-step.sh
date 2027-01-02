@@ -13,8 +13,7 @@ Scripts/fetch-sparkle-tools.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 source Scripts/tests/lib-fake-curl.sh
 install_fake_curl "$T/bin"
-export FAKE_CURL_ROOT="$T/srv"; M="$FAKE_CURL_ROOT/mtats-releases"; mkdir -p "$M/beta"
-export MTATS_LAST_OLD_BETA_VERSION=9.1.0-rc.1
+export FAKE_CURL_ROOT="$T/srv"; M="$FAKE_CURL_ROOT/mtats-releases"; mkdir -p "$M"
 export CFFIXED_USER_HOME="$T/home"; mkdir "$CFFIXED_USER_HOME" # the feed tool keeps a cache
 
 # A copy of what the step reads, so that it writes nothing into the checkout.
@@ -57,10 +56,7 @@ step() { # <version> <build> [<private key>]: runs the step; leaves $R/out, and 
   (cd "$R" && RUNNER_TEMP="$T/runner" MTATS_VERSION="$version" MTATS_BUILD="$2" MTATS_CHANNEL="$channel" \
     ED_KEY="${3:-${KEY% *}}" bash -e "$T/step.sh") >"$T/log" 2>&1
 }
-publish() { # what publish.sh uploads of the feeds
-  cp "$R/out/appcast.xml" "$M/appcast.xml"
-  [[ ! -f "$R/out/beta/appcast.xml" ]] || cp "$R/out/beta/appcast.xml" "$M/beta/appcast.xml"
-}
+publish() { cp "$R/out/appcast.xml" "$M/appcast.xml"; } # what publish.sh uploads of the feed
 release() { step "$@" || fail "$1: the feed step failed: $(cat "$T/log")"; publish; }
 items() { # <feed>: "<version>:<channel or ->" for each item, newest first
   /usr/bin/python3 - "$1" <<'PY'
@@ -76,12 +72,8 @@ release 9.0.0 10
 expect "$M/appcast.xml" "9.0.0:-"
 [[ ! -e "$R/out/beta" ]] || fail "a stable release must not make the old beta feed"
 
-# The version that closes the old beta feed: tagged in the one feed, untagged in the old one.
-printf '<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Dummy</title></channel></rss>\n' >"$M/beta/appcast.xml"
 release 9.1.0-rc.1 11
 expect "$M/appcast.xml" "9.1.0-rc.1:beta 9.0.0:-"
-expect "$M/beta/appcast.xml" "9.1.0-rc.1:-"
-cp "$M/beta/appcast.xml" "$T/closed.xml"
 
 # Three more candidates on top: the feed tool keeps three tagged items, and the stable one stays.
 for n in 2 3 4; do
@@ -89,7 +81,6 @@ for n in 2 3 4; do
   [[ ! -e "$R/out/beta" ]] || fail "rc.$n must not make the old beta feed"
 done
 expect "$M/appcast.xml" "9.1.0-rc.4:beta 9.1.0-rc.3:beta 9.1.0-rc.2:beta 9.0.0:-"
-cmp "$T/closed.xml" "$M/beta/appcast.xml" || fail "a later candidate changed the old beta feed"
 
 # A stable release over them: untagged, and the channel keeps only its newest item.
 release 9.1.0 15

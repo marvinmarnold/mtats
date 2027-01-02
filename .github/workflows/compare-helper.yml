@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# Builds mtats-agent at a pull request's merge base and at its head, runs both against the same invented fixtures
+# and fails on anything they print or write differently that Scripts/ci/expected-helper-changes.txt does not
+# announce. It runs the Claude Code mod's tests too: the head's own, which must pass, and the base's on both. It
+# runs on every pull request. A small job on Linux asks first whether there is anything to compare: without that the
+# job on the Mac is skipped, with a note.
+name: compare-helper
+on:
+  pull_request:
+concurrency:
+  group: compare-helper-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  compare-helper-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+      base: ${{ steps.changes.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the merge base
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Is there anything to compare
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: |
+          base=$(git merge-base "$BASE" HEAD)
+          echo "base=$base" >>"$GITHUB_OUTPUT"
+          # Only what cannot reach the helper, the mod or this job is left out, so that a forgotten file means a run.
+          # Plugins/, Sources/mtats/ and the widgets' cores are no dependency of mtats-agent (Package.swift), and neither it nor the mod reads them.
+          skip='^(docs/|site/|Tests/|Releases/|Scripts/tests/|Plugins/|Sources/(mtats|(CPU|RAM|Network|GPU|Disk|Battery|Checkup)Core)/|\.github/ISSUE_TEMPLATE/|[^/]*\.md$|LICENSE)'
+          if git diff --name-only "$base" HEAD | grep -vE "$skip"; then echo "run=true" >>"$GITHUB_OUTPUT"
+          else echo "compare-helper: nothing that reaches the helper, the mod or this job changed since $base; passed without a look" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+  compare-helper:
+    needs: compare-helper-changes
+    if: needs.compare-helper-changes.outputs.run
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the merge base
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Untouched scripts are the base's own. A pull request that changes them is judged by its own copy: say so.
+      - name: Does this pull request change its own check
+        env:
+          BASE: ${{ needs.compare-helper-changes.outputs.base }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD -- .github/workflows/compare-helper.yml Scripts/ci/{compare-helper.sh,compare-mod.sh,compare_helper.py,compare_look.py})
+          [[ -z "$changed" ]] || echo "::warning title=compare-helper judged by its own copy::This pull request changes the scripts of this check. Read these before trusting a green result: ${changed//$'\n'/, }" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build both helpers
+        id: build
+        env:
+          BASE: ${{ needs.compare-helper-changes.outputs.base }}
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.0.app
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/head" HEAD
+          for side in base head; do
+            (
+              cd "$RUNNER_TEMP/$side"
+              swift build -c release --arch arm64 --product mtats-agent
+              bin=$(swift build -c release --arch arm64 --show-bin-path)
+              mkdir -p "$RUNNER_TEMP/built/$side"
+              cp "$bin/mtats-agent" "$RUNNER_TEMP/built/$side/"
+            )
+          done
+      - name: Run both helpers
+        run: |
+          for side in base head; do
+            Scripts/ci/compare-helper.sh "$RUNNER_TEMP/built/$side" "$RUNNER_TEMP/run" "$RUNNER_TEMP/compare/$side"
+          done
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # `claude plugin test` runs on this machine alone: no account, no key. The version is pinned, so that a new one
+      # cannot turn a pull request red by itself.
+      - name: The mod's tests
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.358
+          # The base's tests and their fixtures, on the hooks of each side.
+          for side in base head; do
+            Scripts/ci/compare-mod.sh "$RUNNER_TEMP/$side/mods/mtats" "$RUNNER_TEMP/base/mods/mtats" "$RUNNER_TEMP/compare/$side"
+          done
+          # And the head's own, which must pass.
+          mkdir -p "$RUNNER_TEMP/mod-home"
+          env -i HOME="$RUNNER_TEMP/mod-home" PATH="$PATH" TZ=UTC LANG=en_US.UTF-8 DISABLE_AUTOUPDATER=1 claude plugin test mods/mtats </dev/null
+      # Without both builds there is nothing to compare, and the build's own error is the one to read.
+      - name: Compare
+        if: always() && steps.build.outcome == 'success'
+        shell: bash
+        env:
+          BASE: ${{ needs.compare-helper-changes.outputs.base }}
+        run: |
+          git show "$BASE:Scripts/ci/expected-helper-changes.txt" >"$RUNNER_TEMP/base-expected.txt" 2>/dev/null || true
+          Scripts/ci/compare_helper.py compare "$RUNNER_TEMP/compare/base" "$RUNNER_TEMP/compare/head" \
+            "$RUNNER_TEMP/base-expected.txt" Scripts/ci/expected-helper-changes.txt | tee "$RUNNER_TEMP/compare/result.txt"
+      - name: Summary
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          { echo '```'; tail -c 60000 "$RUNNER_TEMP/compare/result.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.build.outcome == 'success'
+        with:
+          name: compare-helper
+          path: ${{ runner.temp }}/compare
+          if-no-files-found: error

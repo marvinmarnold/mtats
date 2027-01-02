@@ -9,8 +9,8 @@ case "$CONFIG" in debug|release) ;; *) echo "configuration must be debug or rele
 
 # One binary for Apple silicon and Intel (ADR-0011). Each architecture is built on its own and the two are
 # joined with lipo: a build of both at once is another build system's, with another layout.
-PRODUCTS=(mtats libMTatsPluginKit.dylib)
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+PRODUCTS=(mtats mtats-agent libMTatsPluginKit.dylib)
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   PRODUCTS+=("lib${widget}Widget.dylib")
 done
 SLICES=.build/slices
@@ -33,7 +33,7 @@ for f in "${PRODUCTS[@]}"; do
 done
 BIN_DIR="$SLICES/universal"
 export MTATS_BIN_DIR="$BIN_DIR"
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   Scripts/build-plugin.sh "$widget"
 done
 
@@ -50,9 +50,14 @@ HOST="$APP/Contents/MacOS/mtats"
 cp "$BIN_DIR/mtats" "$HOST"
 Scripts/set-rpaths.sh "$HOST" "@executable_path/../Frameworks"
 
+# The helper that Set up copies out. It loads nothing of ours, so it gets no load path at all.
+mkdir -p "$APP/Contents/Helpers"
+cp "$BIN_DIR/mtats-agent" "$APP/Contents/Helpers/mtats-agent"
+Scripts/set-rpaths.sh "$APP/Contents/Helpers/mtats-agent"
+
 Scripts/render-info-plist.sh "$APP/Contents/Info.plist" "$CONFIG"
 
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   cp -R ".build/plugins/${widget}Widget.bundle" "$APP/Contents/Resources/Plugins/"
 done
 cp "$BIN_DIR/libMTatsPluginKit.dylib" "$APP/Contents/Frameworks/"
@@ -63,8 +68,8 @@ ditto "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
 # mtats is not sandboxed; Sparkle's XPC services exist only for sandboxed hosts (spec spike (b) outcome).
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
 
-OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
-for widget in Agents CPU RAM GPU Network Disk Battery; do
+OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" "$APP/Contents/Helpers/mtats-agent")
+for widget in Agents CPU RAM GPU Network Disk Battery Checkup; do
   OURS+=("$APP/Contents/Resources/Plugins/${widget}Widget.bundle/Contents/MacOS/${widget}Widget")
 done
 Scripts/stamp-sdk.sh "${OURS[@]}"

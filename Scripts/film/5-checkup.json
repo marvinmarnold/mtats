@@ -1,0 +1,148 @@
+{
+ "kind": "clip",
+ "seconds": 7.8,
+ "items": [
+  "ram",
+  "network",
+  "cpu",
+  "agents"
+ ],
+ "sections": [
+  "cpu",
+  "checkup"
+ ],
+ "end": {
+  "at": 6.7,
+  "title": "mtats.app",
+  "line": "The app's own panel with sample readings."
+ },
+ "steps": [
+  {
+   "ram": 62,
+   "down": 12000,
+   "up": 3000,
+   "cpu": 14,
+   "look": "text",
+   "sessions": [
+    {
+     "name": "tide",
+     "folder": "shop-api",
+     "state": "working",
+     "minutes": 42
+    },
+    {
+     "name": "moth",
+     "folder": "docs",
+     "state": "working",
+     "minutes": 18
+    },
+    {
+     "name": "fern",
+     "folder": "ios-app",
+     "state": "working",
+     "minutes": 65
+    },
+    {
+     "name": "kite",
+     "folder": "web-tests",
+     "state": "working",
+     "minutes": 7
+    }
+   ],
+   "panel": "",
+   "at": 0,
+   "caption": "What is your Mac up to?",
+   "processes": [
+    {
+     "path": "/usr/bin/caffeinate",
+     "minutes": 130,
+     "awake": true
+    },
+    {
+     "path": "/opt/homebrew/bin/node",
+     "minutes": 4400,
+     "folder": "shop",
+     "port": 3000,
+     "memoryMB": 180
+    },
+    {
+     "path": "/opt/homebrew/bin/python3",
+     "minutes": 2950,
+     "folder": "demo",
+     "port": 8000,
+     "network": true,
+     "memoryMB": 90
+    },
+    {
+     "path": "/opt/homebrew/bin/node",
+     "minutes": 13100,
+     "folder": "docs",
+     "memoryMB": 1229
+    },
+    {
+     "path": "/Applications/Xcode.app/Contents/MacOS/Xcode",
+     "minutes": 2950,
+     "writtenGB": 15.4
+    }
+   ],
+   "cursor": {
+    "frame": [
+     0.47,
+     0.52
+    ]
+   }
+  },
+  {
+   "at": 0.7,
+   "panel": "checkup",
+   "cursor": {
+    "item": "cpu",
+    "move": 0.6
+   }
+  },
+  {
+   "at": 1.5,
+   "caption": "What keeps it awake?",
+   "cursor": {
+    "panel": [
+     125,
+     85
+    ],
+    "move": 0.5
+   }
+  },
+  {
+   "at": 2.9,
+   "caption": "Which programs\nlisten on a port?",
+   "cursor": {
+    "panel": [
+     125,
+     161
+    ],
+    "move": 0.5
+   }
+  },
+  {
+   "at": 4.3,
+   "caption": "What has run for days?",
+   "cursor": {
+    "panel": [
+     100,
+     238
+    ],
+    "move": 0.5
+   }
+  },
+  {
+   "at": 5.5,
+   "caption": "What wrote the most\nto your disk?",
+   "cursor": {
+    "panel": [
+     125,
+     111
+    ],
+    "move": 0.5
+   }
+  }
+ ]
+}

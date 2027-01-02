@@ -3,7 +3,9 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
-import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally } from './hooks/score'
+import { command, folderOf, nextText, parseGoal, threadsOf, threadText } from './hooks/goal'
+import { tabOf, titleFor } from './hooks/name'
+import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 import { isNewer, newerThanRunning, VERSION } from './hooks/version'
 
@@ -30,6 +32,8 @@ const CACHE = JSON.stringify({ agents: [
 type Days = Record<string, string>
 // What the helper keeps for this session.
 let own = ''
+// What else lies in the agents folder, as a listing gives it.
+let others: { name: string; kind: 'file' | 'dir' | 'other'; isLink: boolean }[] = []
 // The live files of sessions, by id; a session on the old mod has none.
 let lives: Record<string, string> = {}
 // Every file and folder asked for.
@@ -55,13 +59,17 @@ let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
 let isOld = false
 let isUnplaced = false
 
+// The environment of a Linux machine, or undefined on a Mac.
+let linux: Record<string, string> | undefined
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
   manifest = ''
+  others = []
   lives = {}
   reads = []
   rows = {}
+  const isLinux = !!linux
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
@@ -80,12 +88,13 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     reads.push(e.path)
     if (e.path.endsWith('/agents/live')) return entries(lives)
     if (e.path.endsWith('/.claude/sessions')) return entries(Object.fromEntries(Object.entries(files).map(([pid, text]) => [`${pid}.json`, text])))
-    return entries({
+    const listed = entries({
       ...(cache ? { 'agents.cache': cache } : {}), ...(notes ? { 'notes.json': JSON.stringify(notes) } : {}),
       ...(own ? { 'claude-me.json': own } : {}), ...Object.fromEntries(Object.entries(days).map(([day, text]) => [`usage-${day}.jsonl`, text])),
     })
+    return { value: [...listed.value, ...others.map(o => ({ ...o, size: 0, mtimeMs: 0 }))] }
   })
-  mock.env(on, { HOME: '/h' })
+  mock.env(on, { HOME: '/h', ...(linux ?? {}) })
   panes = []
   copies = []
   clipboard = 'takes'
@@ -113,6 +122,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
+    if (isLinux && e.path === '/proc/sys/kernel/ostype') return { value: 'Linux\n' }
     if (e.path.endsWith('/.claude-plugin/plugin.json')) return manifest ? { value: manifest } : { deny: 'ENOENT' }
     const pid = /\.claude\/sessions\/(\d+)\.json$/.exec(e.path)?.[1]
     if (pid) return { value: files[pid] ?? '' }
@@ -163,12 +173,13 @@ for (const width of [45, 60, 76, 100, 200]) {
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
-    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
-    expect(textOf(await ui.drawn())).toContain('1 quiet')
+    expect(textOf(await ui.drawn())).toContain('● 1 needs you')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     await ui.press({ key: 'quiet' })
     const open = await words(ui)
+    // Closed, the count of quiet ones may give way to a name; open, it has its own line.
+    expect(textOf(await ui.drawn())).toContain('1 quiet')
     expect(open).toContain('and 1 stopped')
     // A narrow terminal goes without the model and the verdict, and the lines keep to their own width.
     expect(open.includes('Codex')).toBe(width >= 100)
@@ -194,6 +205,116 @@ test('no helpers and no cache', async ($, on) => {
   const seen = await words(ui)
   expect(seen).toContain('This session')
   expect(seen.includes('Other sessions')).toBe(false)
+  await ui.unmount()
+})
+
+// Twelve sessions with long names and large numbers, two of them nothing was asked in yet.
+const LONG = 'Rework the made-up orchard inventory and its sharing page for autumn'
+const CROWD = JSON.stringify({ agents: Array.from({ length: 12 }, (_, i) => ({
+  id: 'x' + i, name: `${i} ${LONG}`, tool: 'claude', state: i === 0 ? 0 : i < 9 ? 1 : 2, live: true, pid: 100 + i,
+  says: i === 0 ? 'needs you: input needed' : i < 9 ? 'working' : 'replied', started: NOW / 1000 - 90_000,
+})) })
+const crowd = (on: any) => {
+  const clock = engine(on, 0, CROWD)
+  lives = Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['x' + i, JSON.stringify({ out: 10_612_345, moved: NOW })]))
+  files = { 110: fileOf('x10'), 111: fileOf('x11') }
+  return clock
+}
+// Every list row as drawn: its indent and its words.
+const rowsOf = (node: any, found: number[] = []): number[] => {
+  if (Array.isArray(node)) node.forEach(n => rowsOf(n, found))
+  else if (node && typeof node === 'object') {
+    const kids = node.children ?? node.props?.children
+    if (node.props?.paddingLeft === 2) found.push(2 + columns(textOf(kids?.[0]?.children ?? kids?.[0]?.props?.children ?? kids)))
+    rowsOf(kids, found)
+  }
+  return found
+}
+
+for (const columns of [80, 100, 101, 104, 110, 120, 150]) {
+  test(`a list row takes one line at ${columns} columns, and what does not fit is behind More`, async ($, on) => {
+    const clock = crowd(on)
+    await start($)
+    const ui = await $.ui.mount({ ...hint(columns), viewport: { columns, rows: 30, isFullscreen: true } })
+    await ui.press({ key: 'others' })
+    await clock.advance(6000)
+    const tree = await ui.drawn()
+    const widths = rowsOf(tree)
+    expect(widths.length).toBeGreaterThan(0)
+    for (const w of widths) expect(w).toBeLessThanOrEqual(columns - 4)
+    // 30 rows of screen leave 7 lines under the two headers, rows and the More line together.
+    expect(widths.length).toBeLessThanOrEqual(6)
+    expect(textOf(tree)).toContain('More')
+    // The ones that can go are on the first page.
+    expect(textOf(tree)).toContain('Safe to close ')
+    await ui.unmount()
+  })
+}
+
+test('emoji and East Asian characters count two columns, in a cut and in a row', async ($, on) => {
+  expect([columns('abc'), columns('果樹園'), columns('🍎✔️'), columns('e\u0301')]).toEqual([3, 6, 4, 1])
+  expect(cut('果樹園の在庫と共有ページ', 9)).toBe('果樹…ージ')
+  const list = JSON.parse(CACHE).agents.map((a: any) => ({ ...a, name: '果樹園の在庫と共有ページ 🍎🍐🍊 '.repeat(3) }))
+  engine(on, 0, JSON.stringify({ agents: list }))
+  await start($)
+  const ui = await $.ui.mount(hint(100))
+  await ui.press({ key: 'others' })
+  const widths = rowsOf(await ui.drawn())
+  expect(widths.length).toBeGreaterThan(0)
+  for (const w of widths) expect(w).toBeLessThanOrEqual(96)
+  await ui.unmount()
+})
+
+test('the live file says whether this session can be closed, and since when, with no reason', async ($, on) => {
+  const clock = engine(on, 1, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await clock.advance(2000)
+  expect(written.at(-1).close).toEqual({ verdict: 'Keep open', at: NOW })
+  expect(Object.keys(written.at(-1)).sort()).toEqual(['at', 'close', 'id', 'moved', 'out'])
+})
+
+test('a quiet session writes its live file again once a minute, and no more often', async ($, on) => {
+  const clock = engine(on, 0, null)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/sh') written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await clock.advance(2000)
+  expect(written.length).toBe(1)
+  await clock.advance(55_000)
+  expect(written.length).toBe(1)
+  await clock.advance(10_000)
+  expect(written.length).toBe(2)
+  expect(written[1].at - written[0].at).toBeGreaterThanOrEqual(60_000)
+  expect(written[1].close).toEqual(written[0].close)
+  await clock.advance(120_000)
+  expect(written.length).toBeLessThanOrEqual(4)
+})
+
+test('the closed line drops words before it cuts the name', async ($, on) => {
+  const name = 'Orchard inventory sharing'
+  const list = JSON.parse(CACHE).agents
+  list[1] = { ...list[1], name }
+  engine(on, 0, JSON.stringify({ agents: list.slice(0, 3) }))
+  const ran: unknown[] = []
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  const ui = await $.ui.mount(hint(76))
+  expect(textOf(await ui.drawn())).toContain('● 1 needs you')
+  expect(textOf(await ui.drawn())).toContain(`· ${name}, `)
+  // The button goes to the one that needs you first, shut or open.
+  await ui.press({ key: 'needy' })
+  expect(JSON.stringify(ran)).toBe(JSON.stringify([['/usr/bin/open', list[1].link ?? 'mtats://agent/' + list[1].id]]))
   await ui.unmount()
 })
 
@@ -278,6 +399,8 @@ test('another session is new only where its file can say so and names no prompt'
   const seen = textOf(await ui.drawn())
   expect(seen).toContain('1 safe to close')
   expect(/Safe to close[^\n]*?tab n/.test(seen)).toBe(true)
+  // Nothing was asked in it, so it never replied.
+  expect(seen).toMatch(/new +Safe to close [^●]*?tab n/)
   files = {}
 })
 
@@ -396,6 +519,7 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   await $.turn.complete({ ...turn, turnId: 'a', usage })
   await $.turn.complete({ ...turn, turnId: 'b', agentId: 'h0', usage })
   await $.turn.complete({ ...turn, turnId: 'c' })
+  await $.turn.complete({ ...turn, turnId: 'd', usage: { ...usage, model: 'glm-5.3' } })
   expect(runs.length).toBe(2)
   const sent = JSON.stringify(runs[1])
   expect(sent).toContain('usage-1970-01-12.jsonl')
@@ -404,11 +528,59 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   expect(line).toEqual({ t: NOW / 1000, s: 'me', p: 'website', m: 'claude-sonnet-5-6', i: 1, o: 2, w: 3, h: 2, r: 4 })
 })
 
+test('a line names the helper\'s type and says whether its turn committed, and nothing of the command', async ($, on) => {
+  engine(on, 1, null)
+  const lines: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.init?.stdin) lines.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('session.repo', () => ({ value: { root: '/h/code/website', remote: null, isKnown: false } }))
+  on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
+  let said = ''
+  on('tool.call', () => ({ result: {}, text: said }))
+  const usage = {
+    model: 'claude-sonnet-5-6', input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3,
+    cache_read_input_tokens: 4, ephemeral_5m_input_tokens: 1, ephemeral_1h_input_tokens: 2,
+  }
+  const turn = { answer: '', durationMs: 1, isAborted: false, reason: 'answer' as const, usage }
+  const bash = async (command: string, output: string, agentId?: string) => {
+    said = output
+    await $.tool.call({ tool: 'Bash', command, agentId } as any)
+  }
+  const done = async (turnId: string, agentId?: string) => {
+    await $.turn.complete({ ...turn, turnId, agentId })
+    return lines[lines.length - 1]
+  }
+
+  // Neither a failed commit, another command with such output, nor a look-alike command counts.
+  await bash('git commit -m secret', 'nothing to commit, working tree clean')
+  await bash('git log', '[main 1a2b3c4] secret')
+  await bash('git commit-graph write', '[main 1a2b3c4] secret')
+  expect('ok' in await done('a')).toBe(false)
+
+  await bash('git add a && git -C /h/x commit -m secret | tail -2', '[main 1a2b3c4] secret\n 1 file changed', 'h0')
+  // The helper's commit is not the main loop's, and it is said once.
+  const main = await done('b')
+  expect('ok' in main).toBe(false)
+  expect('a' in main).toBe(false)
+  const helper = await done('c', 'h0')
+  expect(helper.a).toBe('general-purpose')
+  expect(helper.ok).toBe(1)
+  expect(JSON.stringify(helper)).not.toContain('secret')
+  expect('ok' in await done('d', 'h0')).toBe(false)
+  // A helper the list does not have gets no type.
+  expect('a' in await done('e', 'gone')).toBe(false)
+
+  await bash('git commit -m x', '[detached HEAD 1a2b3c4] x')
+  expect((await done('f')).ok).toBe(1)
+})
+
 test('the same cache as the panel: its groups, order and words, and the counts agree', async ($, on) => {
   engine(on, 0, JSON.stringify(SCENE))
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you: tide, 6m · 1 in a turn · 2 quiet')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · tide, 6m · 1 in a turn · 2 quiet')
   // With this session, which is at work, these are the panel's 1 needs you, 2 working and 2 quiet.
   const others = SCENE.agents.filter(a => a.id !== 'me')
   expect([0, 1, 2, 3].map(g => others.filter(a => a.group === g).length)).toEqual([1, 1, 2, 1])
@@ -496,11 +668,11 @@ test('off the terminal a row is Claude Code\'s', async ($, on) => {
 test('red while something would stop, yellow while something is open, green only by a note', () => {
   const note = (state: string, words = '') => ({ state, words })
   const look = (...a: Parameters<typeof canClose>) => { const v = canClose(...a); return `${v.color} ${v.text}${v.why && ': ' + v.why}` }
-  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: in a turn')
-  expect(look('busy', 1, 0, null)).toBe('error Keep open: 1 helper at work')
-  expect(look('waiting', 0, 0, note('done'))).toBe('error Keep open: waiting for your answer')
-  expect(look('idle', 0, 2, note('done'))).toBe('error Keep open: 2 background tasks running')
-  expect(look('idle', 0, 0, note('watching', 'next 21:07'))).toBe('error Keep open: timer, next 21:07')
+  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: in a turn, let it finish')
+  expect(look('busy', 1, 0, null)).toBe('error Keep open: 1 helper at work, let it finish')
+  expect(look('waiting', 0, 0, note('done'))).toBe('error Keep open: waiting for your answer, reply to it')
+  expect(look('idle', 0, 2, note('done'))).toBe('error Keep open: 2 background tasks running, leave it')
+  expect(look('idle', 0, 0, note('watching', 'next 21:07'))).toBe('error Keep open: timer, next 21:07, it comes back by itself')
   expect(look('idle', 0, 0, note('waiting', 'a monitor'))).toBe('error Keep open: waiting for a monitor')
   expect(look('idle', 0, 0, note('open', 'your comments'))).toBe('warning Can be closed: still open: your comments')
   expect(look('idle', 0, 0, note('done'))).toBe('success Safe to close')
@@ -510,7 +682,7 @@ test('red while something would stop, yellow while something is open, green only
 })
 
 test('two finished helpers with jobs are named in the plural', () => {
-  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running')
+  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running, leave it')
 })
 
 test('a note counts only for the reply it was written for', () => {
@@ -537,7 +709,7 @@ test('the line turns red as a turn starts and green once a note follows it', asy
   expect(textOf(await ui.drawn())).toContain('This session · ~/code/website · ● Safe to close · This work')
   expect(await words(ui)).toContain('"success"')
   await $.session.state({ status: 'busy' })
-  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn · This work')
+  expect(textOf(await ui.drawn())).toContain('● Keep open: in a turn, let it finish · This work')
   await $.session.state({ status: 'idle' })
   expect(textOf(await ui.drawn())).toContain('● Checking if it can be closed')
 })
@@ -708,10 +880,10 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
     session('o', 'old mod'), session('n', 'asker', { group: 0, state: 0, says: 'needs you: input needed' }),
     session('h', 'helped', { group: 2, state: 2, says: 'at its prompt' })]
   const clock = engine(on, 0, JSON.stringify({ agents }))
-  let ticks = 0
+  let ticks = 0, isResting = false
   on('process.run', (_: any, e: any) => {
     const isPs = e.argv[0] === '/bin/ps'
-    if (isPs) ticks += 1
+    if (isPs && !isResting) ticks += 1
     return { value: { exitCode: 0, stderr: '', stdout: isPs ? psReply(e.argv, ps([10, 1, 60, `0:0${ticks}.00`])) : '' } }
   })
   lives = {
@@ -723,13 +895,23 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   }
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('1 needs you: asker, 10m · 2 working · 1 in a turn · 2 not moving')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · asker, 10m · 2 working · 1 in a turn · 2 not moving')
+  // A second look gives the processor, with the list still closed: it moves too.
+  await clock.advance(20_000)
+  lives.w = JSON.stringify({ out: 12_400, moved: NOW + 20_000 })
+  lives.h = JSON.stringify({ out: 300, moved: NOW + 20_000 })
+  await clock.advance(5000)
+  expect(textOf(await ui.drawn())).toContain('3 working · 1 in a turn · 1 not moving')
+  lives.w = JSON.stringify({ out: 12_400, moved: NOW + 30_000 })
+  lives.h = JSON.stringify({ out: 300, moved: NOW + 30_000 })
   await ui.press({ key: 'others' })
   await clock.advance(5000)
   const seen = textOf(await ui.drawn())
   expect(seen).toMatch(/working +● 12\.4k tok +Keep open +10m +- +writer/)
   expect(seen).toMatch(/working +● 300 tok +Keep open +10m +- +helped/)
-  expect(seen).toMatch(/running +Keep open +10m +- +runner +40% cpu/)
+  // Processor alone is moving: the same word and the same count as tokens.
+  expect(seen).toMatch(/working +● +Keep open +10m +- +runner +\d+% cpu/)
+  expect(seen).toContain('3 working')
   expect(seen).toMatch(/no tokens 2m +Keep open +10m +- +quiet one/)
   expect(seen).toContain('reload for live tokens')
   expect(seen).toContain('needs you: input needed')
@@ -742,7 +924,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   }
   expect(colours.size).toBe(2)
   // More tokens: the number climbs to them and not past.
-  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 7000 })
+  lives.w = JSON.stringify({ out: 20_000, moved: NOW + 32_000 })
   let last = 12_400
   for (let i = 0; i < 16; i++) {
     await clock.advance(500)
@@ -751,7 +933,8 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
     last = found
   }
   expect(last).toBe(20_000)
-  // Nothing more arrives, as after a crash: no longer working, and still.
+  // Nothing more arrives and nothing uses the processor, as after a crash: no longer working, and still.
+  isResting = true
   await clock.advance(20_000)
   const after = textOf(await ui.drawn())
   expect(after.includes('working')).toBe(false)
@@ -803,7 +986,7 @@ test('a turn counts the tokens written in it and its helpers, and writes them fo
   await step('t1', 'h0')
   await clock.advance(1000)
   const last = () => written[written.length - 1]
-  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570 })
+  expect(last().file).toEqual({ id: 'me', at: NOW + 1000, moved: NOW + 1000, out: 570, close: { verdict: 'Keep open', at: NOW } })
   expect(last().argv.slice(4, 6)).toEqual(['/h/Library/Application Support/mtats/agents/live', 'me'])
   expect(last().argv[2]).toContain('umask 077')
   expect(last().argv[2]).toContain('mv -f')
@@ -862,8 +1045,10 @@ test('each row says whether its tab can be closed, and only a note for the last 
   const seen = textOf(await ui.drawn())
   expect(seen).toMatch(/replied 2h ago +Safe to close [^\n]*?finished/)
   expect(seen).toMatch(/Can be closed +10m +- +open ask +still open: your comments/)
-  expect(seen).toMatch(/ls probably stuck 23h +Look before closing/)
+  // A program's bare name tells nobody what it is: the words say a command, its name stands behind them.
+  expect(seen).toMatch(/command probably stuck 23h +Look before closing [^\n]*background command: ls/)
   expect(seen).toMatch(/waiting: gh pr checks +Keep open/)
+  expect(textOf(await (await $.ui.mount(hint(55))).drawn())).toMatch(/stuck\? 23h/)
   expect(seen).toContain('1 safe to close')
   // A note older than the last reply says nothing, so those two stay folded.
   expect(seen).toContain('2 quiet')
@@ -949,14 +1134,6 @@ test('the quiet sessions open and close by a button that stands where clicks are
   expect(textOf(await ui.drawn())).toContain('Hide quiet')
   await ui.press({ key: 'quiet' })
   expect(textOf(await ui.drawn())).toContain('Show quiet')
-})
-
-test('background sessions with no process are counted under the list', async ($, on) => {
-  engine(on, 0, JSON.stringify({ ...SCENE, unrun: 6 }))
-  await start($)
-  const ui = await $.ui.mount(hint(160))
-  await ui.press({ key: 'others' })
-  expect(textOf(await ui.drawn())).toContain('6 background with no process')
 })
 
 test('clicks are taken in the columns the band is moved left over', async ($, on) => {
@@ -1216,4 +1393,157 @@ test('a marketplace install asks the list of installed plugins, for this folder\
   expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/website' }])).toBe('99.0.0')
   expect(await newest([{ version: '98.0.0' }, { version: '99.0.0', projectPath: '/h/code/web' }])).toBe('98.0.0')
   expect(await newest([{ version: '0.0.9' }])).toBe(undefined)
+})
+
+test('Show and Hide stand first on their line, whatever the counts say after them', async ($, on) => {
+  const clock = engine(on, 0, JSON.stringify(SCENE))
+  await start($)
+  const ui = await $.ui.mount(hint(160))
+  const line = async () => {
+    const find = (node: any): any => Array.isArray(node) ? node.map(find).find(Boolean)
+      : !node || typeof node !== 'object' ? undefined
+        : node.props?.key === 'others-line' || node.key === 'others-line' ? node : find(node.children ?? node.props?.children)
+    return textOf(find(await ui.drawn()))
+  }
+  expect(await line()).toMatch(/^Show(● 1 needs you)+Other sessions · /)
+  await ui.press({ key: 'others' })
+  await clock.advance(5000)
+  expect(await line()).toMatch(/^Hide(● 1 needs you)+Other sessions · /)
+})
+
+test('day files older than 31 days are removed once a day, and nothing else is', async ($, on) => {
+  // Just before midnight.
+  const at = new Date(2031, 2, 15, 23, 59, 0).getTime()
+  const today = '2031-03-15'
+  const name = (back: number) => `usage-${daysBefore(today, back)}.jsonl`
+  const clock = engine(on, 0, null, undefined, undefined, {}, at)
+  const removed: string[][] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv[0] === '/bin/rm') removed.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  const file = (n: string) => ({ name: n, kind: 'file' as const, isLink: false })
+  others = [
+    ...[0, 30, 31, 32, 400].map(back => file(name(back))),
+    // Odd names, all of them long ago.
+    ...['usage-2000-01-01.jsonl.bak', 'usage-2000-01-01.json', 'Usage-2000-01-01.jsonl', 'xusage-2000-01-01.jsonl',
+      'usage-2000-1-1.jsonl', 'usage-.jsonl', '.usage-2000-01-01.jsonl', 'usage-2000-01-01.jsonl\n', 'notes-2000-01-01.jsonl'].map(file),
+    // A folder, a link and something else, each with a day file's name.
+    { name: 'usage-2000-01-02.jsonl', kind: 'dir' as const, isLink: false },
+    { name: 'usage-2000-01-03.jsonl', kind: 'other' as const, isLink: true },
+    { name: 'usage-2000-01-04.jsonl', kind: 'other' as const, isLink: false },
+  ]
+  await start($)
+  const folder = '/h/Library/Application Support/mtats/agents'
+  const first = ['/bin/rm', '-f', '--', `${folder}/${name(32)}`, `${folder}/${name(400)}`]
+  expect(removed).toEqual([first])
+  await clock.advance(30_000)
+  expect(removed.length).toBe(1)
+  // The next day the 31st day back has become the 32nd.
+  await clock.advance(60_000)
+  expect(removed.length).toBe(2)
+  expect(removed[1]).toContain(`${folder}/${name(31)}`)
+  expect(removed[1]).not.toContain(`${folder}/${name(30)}`)
+})
+
+for (const [set, folder] of [[undefined, '/h/.local/share'], ['/d', '/d'], ['relative', '/h/.local/share']] as const) {
+  test(`Linux keeps the files under ${folder} with XDG_DATA_HOME ${set}`, async ($, on) => {
+    linux = set === undefined ? {} : { XDG_DATA_HOME: set }
+    engine(on, 0, CACHE)
+    linux = undefined
+    await start($)
+    expect(reads).toContain(`${folder}/mtats/agents`)
+    expect(reads.some(p => p.includes('/Library/'))).toBe(false)
+  })
+}
+
+test('the project goes in front of the title Claude Code wrote', () => {
+  const auto = (name: string) => ({ name, nameSource: 'auto' })
+  expect(titleFor('mtats', auto('Tab names'))).toBe('mtats: Tab names')
+  expect(titleFor('banger-bench', auto('Bangerbench song voting'))).toBe(undefined)
+  expect(titleFor('mtats', auto('mtats: Tab names'))).toBe(undefined)
+  expect(titleFor('mtats', { name: 'MT', nameSource: 'user' })).toBe(undefined)
+  expect(titleFor('mtats', { name: 'mtats-14', nameSource: 'derived' })).toBe(undefined)
+  expect(titleFor(undefined, auto('Single tab workflow'))).toBe(undefined)
+})
+
+test('a tab a person named is found by the title its program set', () => {
+  const listed = 'MT\x1f◐ mtats: Tab names\n✳ Other work\x1f✳ Other work\n'
+  expect(tabOf(listed, 'mtats: Tab names')).toBe('MT')
+  expect(tabOf(listed, 'Other work')).toBe(undefined)
+  expect(tabOf(listed, 'Nothing')).toBe(undefined)
+  expect(tabOf('T\x1f✳ [WIP] fix\n', '[WIP] fix')).toBe('T')
+  expect(tabOf('  \x1f✳ Blank\n', 'Blank')).toBe(undefined)
+})
+
+test('the line starts with the name, which keeps its room', () => {
+  const shown = (width: number, name: string) =>
+    topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 0, undefined, false, 0, name).map(p => p.text).join('')
+  expect(shown(200, 'mtats: Tab names').startsWith('mtats: Tab names · Opus 5.6 high · ')).toBe(true)
+  expect(shown(80, 'mtats: a title far longer than a third of the line').length <= 80).toBe(true)
+  expect(shown(45, 'mtats: Tab names').startsWith('mtats')).toBe(false)
+  expect(shown(64, 'mtats: Tab names').length <= 64).toBe(true)
+})
+
+const GOALED = parseGoal(JSON.stringify({ goal: 'Ship the beta', projects: ['demo-app'], lines: { 'demo-app': 'the sign-up flow' } }))
+const member = (folder: string, name: string, waits = false, working = false) => ({ folder, name, waits, working })
+
+test('a goal file that is missing or wrong means no goal', () => {
+  for (const text of ['', 'no', '[]', '{"goal":7,"projects":"a","lines":null}']) {
+    expect(parseGoal(text).goal).toBe('')
+    expect(parseGoal(text).projects).toEqual([])
+  }
+  expect(parseGoal('{"goal":"a\\u001b\\u202eb"}').goal).toBe('a  b')
+  expect(parseGoal(JSON.stringify({ goal: 'x'.repeat(200) })).goal.length).toBe(120)
+})
+
+test('the next thing is a waiting session of the goal first, and says when it is not one', () => {
+  const blog = member('blog', 'post', true), app = member('demo-app', 'checkout', true)
+  expect(nextText(GOALED, [blog, app])).toBe('checkout in demo-app needs you')
+  expect(nextText(GOALED, [blog])).toBe('post in blog needs you (off goal)')
+  expect(nextText(GOALED, [member('blog', 'post')])).toBe('')
+})
+
+test('threads: those of the goal first, with their line, counts and what ended today', () => {
+  const threads = threadsOf(GOALED, [member('blog', 'post draft'), member('demo-app', 'a', true), member('demo-app', 'b', false, true)], { 'demo-app': 2 })
+  expect(threads.map(t => t.folder)).toEqual(['demo-app', 'blog'])
+  expect(threadText(threads[0]!)).toBe('the sign-up flow · 1 waits · 1 working · 2 ended today')
+  expect(threadText(threads[1]!)).toBe('off goal · post draft · 1 idle')
+  expect(threadsOf(GOALED, Array.from({ length: 9 }, (_, i) => member('p' + i, 'x'))).length).toBe(6)
+})
+
+test('the goal command sets, narrows, names a thread and removes', () => {
+  const none = parseGoal('')
+  expect(command(none, '', 'demo-app').next).toBe(undefined)
+  const set = command(none, 'Ship the beta', 'demo-app').next!
+  expect(set.projects).toEqual(['demo-app'])
+  expect(command(set, 'Ship it', 'blog').next!.projects).toEqual(['demo-app'])
+  expect(command(set, 'focus demo-app blog', 'x').next!.projects).toEqual(['demo-app', 'blog'])
+  expect(command(set, 'focus all', 'x').next!.projects).toEqual([])
+  expect(command(set, 'focus', 'x').next).toBe(undefined)
+  const named = command(set, 'here the sign-up flow', 'demo-app').next!
+  expect(named.lines['demo-app']).toBe('the sign-up flow')
+  expect(command(named, 'here', 'demo-app').next!.lines['demo-app']).toBe(undefined)
+  const gone = command(named, 'clear', 'x').next!
+  expect([gone.goal, gone.lines['demo-app']]).toEqual(['', 'the sign-up flow'])
+  expect(command(set, 'clear the backlog', 'x').next!.goal).toBe('clear the backlog')
+})
+
+test('a goal set by the command is written and stands first on the status line', async ($, on) => {
+  engine(on, 0, CACHE)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv.includes('goal.json')) written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await $.command.run({ command: 'mtats', args: 'goal Ship the beta' } as any)
+  expect(written.at(-1)).toEqual({ goal: 'Ship the beta', projects: ['website'], lines: {} })
+  const ui = await $.ui.mount(line(STATUS))
+  expect(await words(ui)).toContain('Ship the beta')
+  await ui.unmount()
+})
+
+test('a folder is named as the app names it', () => {
+  expect([folderOf('/h/code/demo-app/', '/h'), folderOf('/h', '/h'), folderOf('~'), folderOf(undefined)]).toEqual(['demo-app', '~', '~', '?'])
 })

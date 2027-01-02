@@ -2,6 +2,7 @@
 import XCTest
 import MTatsPluginKit
 @testable import AgentsCore
+@testable import AgentsWidget
 @testable import mtats_agent
 
 private struct FakeProcesses: ProcessSource {
@@ -48,6 +49,28 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(head, "3 agents (1 Antigravity, 1 Claude Code, 1 GLM) · 1 idle")
     }
 
+    func testOtherAgentsAreFoundByNameAndOrdinaryProgramsAreNot() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data(" mine \r\na-very-long-agent-name\n\nclaude\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let native = [20: "aider", 21: "opencode", 22: "mine", 23: "a-very-long-agen", 24: "vim", 25: "less",
+                      26: "htop", 27: "ssh", 28: "claude", 29: "zsh"]
+        let scripted: [Int32: (String, String)] = [
+            30: ("node", "/made/up/bin/gemini"), 31: ("node", "/x/node_modules/@qwen-code/qwen-code/cli.js"),
+            32: ("Python", "/made/up/bin/aider"), 33: ("python3.12", "goose"), 34: ("node", "/x/cursor-agent/versions/1/index.js"),
+            35: ("node", "/made/up/amp.js"), 36: ("python3", "/made/up/gemini/server.py")]
+        // Pid 40 was left by its parent, so a server; 41 is a second process of one session.
+        var records = native.map { ProcessRecord(pid: Int32($0.key), ppid: 2, start: 1, uid: 7, name: $0.value) }
+        records += scripted.map { ProcessRecord(pid: $0.key, ppid: 2, start: 1, uid: 7, name: $0.value.0) }
+        records += [ProcessRecord(pid: 40, ppid: 1, start: 1, uid: 7, name: "opencode"),
+                    ProcessRecord(pid: 41, ppid: 21, start: 2, uid: 7, name: "opencode")]
+        let roots = AgentRoots(claudeSessions: URL(fileURLWithPath: "/nowhere"), ownNames: file)
+        let found = roots.sessions(records, claudePIDs: [], uid: 7,
+                                   source: FakeProcesses(records: records, scripts: scripted.mapValues(\.1)))
+        XCTAssertEqual(found, [20: "aider", 21: "opencode", 22: "mine", 23: "a-very-long-agent-name", 30: "gemini",
+                               31: "qwen", 32: "aider", 33: "goose", 34: "cursor-agent"])
+    }
+
     func testAStoppedOneShowsWhatItNeedsAndDoesNotNeedYouNow() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("ab12"), withIntermediateDirectories: true)
@@ -76,7 +99,7 @@ final class AgentListTests: XCTestCase {
         XCTAssertTrue(strip.hasSuffix("  +2 stopped"), strip)
         let live = agents.filter(\.live).map(\.name)
         XCTAssertEqual(live, ["tide", "moth", "kite"])
-        XCTAssertEqual(rows.dropFirst().prefix(3).map(\.label), live)
+        XCTAssertEqual(rows.filter { !$0.label.isEmpty }.prefix(3).map(\.label), live)
         let places = live.compactMap { strip.range(of: $0)?.lowerBound }
         XCTAssertEqual(places.count, 3)
         XCTAssertEqual(places, places.sorted())
@@ -117,10 +140,23 @@ final class AgentListTests: XCTestCase {
         XCTAssertEqual(agents.map(\.state), [.running])
     }
 
-    func testABackgroundSessionWithoutAProcessIsCountedNotListed() {
-        let listed = [ListedAgent(sessionId: "a", state: "working", name: "gone", kind: "background"),
-                      ListedAgent(sessionId: "b", state: "blocked", name: "asks", kind: "background")]
-        XCTAssertEqual(AgentList.unrun(listed: listed, table: []), 1)
-        XCTAssertEqual(AgentList.unrun(listed: nil, table: []), 0)
+    func testWhatIsOverIsNotListedAndWhatWaitsIs() {
+        let records = [ProcessRecord(pid: 2, ppid: 1, start: 1, uid: 7, name: "tmux"),
+                       ProcessRecord(pid: 10, ppid: 2, start: 2, uid: 7, name: "claude"),
+                       ProcessRecord(pid: 11, ppid: 0, start: 3, uid: 7, name: "claude")]
+        let listed = [ListedAgent(sessionId: "gone", state: "working", kind: "background"),
+                      ListedAgent(sessionId: "fresh", state: "blocked", id: "new", kind: "background"),
+                      ListedAgent(sessionId: "stale", state: "blocked", id: "old", kind: "background"),
+                      ListedAgent(pid: 10, sessionId: "tmux", status: "idle"),
+                      ListedAgent(pid: 11, sessionId: "done", status: "idle", kind: "background")]
+        let now = Date(timeIntervalSince1970: 10 * 86400)
+        func ids(_ table: [ProcessRecord]) -> Set<String> {
+            Set(AgentList.make(listed: listed, table: table, source: FakeProcesses(records: table),
+                               roots: AgentRoots(claudeSessions: URL(fileURLWithPath: "/nowhere")), uid: 7, now: now,
+                               noted: { $0 == "old" ? Date(timeIntervalSince1970: 0) : now }).map(\.id))
+        }
+        XCTAssertEqual(ids(records), ["fresh"])
+        // With a client attached, the tmux session has a tab to go to.
+        XCTAssertEqual(ids(records + [ProcessRecord(pid: 12, ppid: 5, start: 4, uid: 7, name: "tmux")]), ["fresh", "tmux"])
     }
 }

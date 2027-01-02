@@ -41,8 +41,8 @@ public final class GPUWidget: MTatsWidget {
         var service = IOIteratorNext(iterator), busiest: Double? // an Intel Mac can have two GPUs
         while service != 0 {
             defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
-            guard let props = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] else { continue }
-            if let value = utilization(fromPerformanceStatistics: props) { busiest = max(busiest ?? 0, value) }
+            if let props = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+               let value = utilization(fromPerformanceStatistics: props) { busiest = max(busiest ?? 0, value) }
         }
         return busiest
     }

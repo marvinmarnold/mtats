@@ -8,8 +8,6 @@ import ProcessCore
 private struct ListedSession: Decodable {
     var pid: Int32?
     var sessionId, id, name, cwd, kind: String?
-    /// The id as `claude attach` takes it, when it has the shape of one.
-    var job: String? { id.flatMap { AgentLink.isID($0) ? $0 : nil } }
 }
 
 private struct Proc {
@@ -29,14 +27,12 @@ private struct Found {
     var born: [Int32: Int64]
     /// Set for an agent of another tool: the words its tab's title may hold.
     var toolWords: [String]?
-    /// The terminal client of `mtats-agent term` that now shows the agent's window.
-    var termClient: Int32?
 }
 
 final class AgentOpener {
     /// One sentence for the panel about the last link, or nil.
     private(set) var notice: String?
-    private var busy = false
+    private(set) var isBusy = false
     private var gate = OpenGate()
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private let queue = DispatchQueue(label: "com.mtats.open", qos: .userInitiated)
@@ -47,22 +43,20 @@ final class AgentOpener {
     /// `inApp` is a press on a row of the built-in agents widget; any other link may come from anywhere, a web
     /// page too. While one is being handled, also while it asks, others are dropped.
     func open(_ url: URL, inApp: Bool = false) {
-        guard !busy, let link = AgentLink.parse(url), gate.accept(at: now, inApp: inApp) else { return }
-        busy = true
+        guard !isBusy, let link = AgentLink.parse(url), gate.accept(at: now, inApp: inApp) else { return }
+        isBusy = true
         let id = link.id
         let folder = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/mtats/agents")
         let source: LinkSource = inApp ? .inApp
             : AgentLink.isSigned(id, link.signature, key: LinkKey.load(folder: folder)) ? .signed : .unsigned
         queue.async { [self] in
             // Everything that waits for another program happens here, never on the main thread.
-            var found = Self.look(for: id)
-            let client = found.flatMap(Self.selectInTerm)
-            found?.termClient = client
-            DispatchQueue.main.async { [self, found] in
-                if let found { act(found, source: source) }
+            let said = Self.look(for: id).map { act($0, source: source) }
+            DispatchQueue.main.async { [self] in
+                if let said { notice = said }
                 else if AgentLink.process(id) != nil { notice = "mtats found no terminal tab for this agent." }
                 gate.finished(at: now)
-                busy = false
+                isBusy = false
             }
         }
     }
@@ -71,11 +65,14 @@ final class AgentOpener {
 
     private static func look(for id: String) -> Found? {
         let home = NSHomeDirectory()
-        let claude = tool("claude", in: ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin",
-                                         "\(home)/.npm-global/bin", "\(home)/.bun/bin"])
+        // The first install of Claude Code: in the usual folders, then where Nix puts one.
+        let claude = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin",
+                      "\(home)/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
+            .map { $0 + "/claude" }.first(where: FileManager.default.isExecutableFile)
         let list = claude.flatMap { run($0, ["agents", "--json"]) }
             .flatMap { try? JSONDecoder().decode([ListedSession].self, from: $0) } ?? []
-        let born = births()
+        // The birth time of each of this user's processes, in microseconds since 1970.
+        let born = Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
         // A listed pid that is not a process of this user is a stopped session.
         let live = list.map { session in
             var session = session
@@ -111,24 +108,13 @@ final class AgentOpener {
                      toolWords: ["agy", "codex", "dsh", "glm"].filter(line.contains))
     }
 
-    /// The first install of a program: in `folders`, then where Nix puts one.
-    private static func tool(_ name: String, in folders: [String]) -> String? {
-        let nix = [NSHomeDirectory() + "/.nix-profile/bin", "/etc/profiles/per-user/\(NSUserName())/bin", "/run/current-system/sw/bin"]
-        return (folders + nix).map { $0 + "/" + name }.first(where: FileManager.default.isExecutableFile)
-    }
-
     /// A process and those above it, nearest first.
     private static func ancestors(_ pid: Int32, _ processes: [Int32: Proc]) -> [Int32] {
         sequence(first: pid) { processes[$0]?.ppid }.prefix(24).prefix { $0 > 1 }
     }
 
-    /// The birth time of each of this user's processes, in microseconds since 1970.
-    private static func births() -> [Int32: Int64] {
-        Dictionary(SystemProcesses().table().filter { $0.uid == getuid() }.map { ($0.pid, $0.start) }, uniquingKeysWith: { a, _ in a })
-    }
-
-    /// What a command wrote, or nil when it failed or took more than 15 s.
-    private static func run(_ path: String, _ arguments: [String]) -> Data? {
+    /// What a command wrote, or nil when it failed or took more than `limit` seconds.
+    private static func run(_ path: String, _ arguments: [String], limit: TimeInterval = 15) -> Data? {
         let process = Process(), pipe = Pipe(), done = DispatchSemaphore(value: 0)
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -137,6 +123,7 @@ final class AgentOpener {
                                environment["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
         environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
         environment["DISABLE_AUTOUPDATER"] = "1"
+        environment["CLAUDE_CODE_SIMPLE"] = "1"
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
@@ -147,29 +134,28 @@ final class AgentOpener {
             output = pipe.fileHandleForReading.readDataToEndOfFile()
             done.signal()
         }
-        guard done.wait(timeout: .now() + 15) == .success else { process.terminate(); return nil }
+        guard done.wait(timeout: .now() + limit) == .success else { process.terminate(); return nil }
         process.waitUntilExit()
         return process.terminationStatus == 0 ? output : nil
     }
 
-    // MARK: - The order: a window of mtats term, an open tab, a new tab that attaches, the terminal
+    // MARK: - The order: an open tab, a new tab that attaches, the terminal
 
-    private func act(_ found: Found, source: LinkSource) {
-        notice = nil
+    private func act(_ found: Found, source: LinkSource) -> String? {
+        var said: String?
         let agent = found.agent, processes = found.processes
-        let job = agent.job
+        // The id as `claude attach` takes it, when it has the shape of one.
+        let job = agent.id.flatMap { AgentLink.isID($0) ? $0 : nil }
         let attach = processes.first { pid, p in
             guard found.born[pid, default: 0] > 0, let at = p.words.firstIndex(of: "attach"), at > 0, at + 1 < p.words.count else { return false }
             return p.words[at + 1] == job && p.words[..<at].contains { $0.hasSuffix("claude") || $0.contains("/claude/versions/") }
         }?.key
         let pids = [attach, agent.pid].compactMap { $0 }
         do {
-            if let client = found.termClient {
-                try showTerm(client, found)
-                return
-            }
-            if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return }
-            let app = pids.lazy.compactMap { self.owner($0, processes) }.first
+            if try show(ttys: pids.compactMap { processes[$0]?.tty }) { return nil }
+            // The terminal app the agent runs in.
+            let app = pids.lazy.flatMap { Self.ancestors($0, processes) }.compactMap { NSRunningApplication(processIdentifier: $0) }
+                .first { $0.activationPolicy == .regular }
             // Another tool's tab has no name to go by, so Ghostty is searched only when the agent runs in it.
             var choice: TabMatch.Choice?
             if let words = found.toolWords {
@@ -180,10 +166,10 @@ final class AgentOpener {
                 choice = TabMatch.choose(tabs, name: agent.name, folder: agent.cwd, folderAlone: found.folderAlone)
             }
             if let choice {
-                try focusGhostty(choice.id)
-                if choice.ambiguous { notice = "Two tabs look like this agent, so mtats showed the first one." }
+                try script(Self.ghostty, "focus terminal id \(literal(choice.id))\nactivate")
+                if choice.ambiguous { said = "Two tabs look like this agent, so mtats showed the first one." }
             } else if found.toolWords != nil {
-                notice = "mtats found no terminal tab for this agent."
+                said = "mtats found no terminal tab for this agent."
                 raise(app)
             } else if agent.kind == "background" || agent.pid == nil, let job,
                       let claude = OpenPolicy.binary(running: agent.pid.map(SystemProcesses().path), found: found.claude) {
@@ -192,7 +178,7 @@ final class AgentOpener {
                                                  tabPresent: attach != nil || gate.justOpened(job, at: now))
                 if decision == .focus {
                     raise(app ?? running().first)
-                } else if decision == .open || confirmed(agent, stopped: decision == .askToStart) {
+                } else if decision == .open || DispatchQueue.main.sync(execute: { confirmed(agent, stopped: decision == .askToStart) }) {
                     try newTab(claude: claude, job: job)
                     gate.opened(job, at: now)
                 }
@@ -200,9 +186,10 @@ final class AgentOpener {
                 raise(app ?? running().first)
             }
         } catch let refused as Refused {
-            notice = "To let mtats show your agent's tab, allow it in System Settings, Privacy & Security, Automation."
+            said = "To let mtats show your agent's tab, allow it in System Settings, Privacy & Security, Automation."
             raise(NSRunningApplication.runningApplications(withBundleIdentifier: refused.app).first)
         } catch {}
+        return said
     }
 
     private func confirmed(_ agent: ListedSession, stopped: Bool) -> Bool {
@@ -222,35 +209,6 @@ final class AgentOpener {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    /// Selects the agent's window of `mtats-agent term`. The client looking at it, or nil. It waits for tmux.
-    private static func selectInTerm(_ found: Found) -> Int32? {
-        let job = found.agent.job
-        guard let tmux = tool("tmux", in: ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]) else { return nil }
-        func ask(_ words: [String]) -> [[String]] {
-            String(decoding: run(tmux, ["-u", "-L", "mtats"] + words) ?? Data(), as: UTF8.self)
-                .split(separator: "\n").map { $0.split(separator: "|", omittingEmptySubsequences: false).map(String.init) }
-        }
-        let above = Set(ancestors(found.agent.pid ?? 0, found.processes))
-        let window = ask(["list-windows", "-a", "-F", "#{window_id}|#{@job}|#{pane_pid}"]).first {
-            $0.count == 3 && (($0[1] == job && job != nil) || Int32($0[2]).map(above.contains) == true)
-        }
-        guard let window, let client = ask(["list-clients", "-F", "#{client_pid}"]).first?.first.flatMap({ Int32($0) }),
-              run(tmux, ["-u", "-L", "mtats", "select-window", "-t", window[0]]) != nil else { return nil }
-        return client
-    }
-
-    private func showTerm(_ client: Int32, _ found: Found) throws {
-        if try show(ttys: [found.processes[client]?.tty].compactMap { $0 }) { return }
-        // Ghostty tells no tty: the tab of a client is titled "mtats" (the settings `mtats-agent term` writes).
-        if let tab = try ghosttyTabs()?.first(where: { $0.title == "mtats" }) { try focusGhostty(tab.id) }
-        else { raise(owner(client, found.processes)) }
-    }
-
-    /// The terminal app a process runs in.
-    private func owner(_ pid: Int32, _ processes: [Int32: Proc]) -> NSRunningApplication? {
-        Self.ancestors(pid, processes).lazy.compactMap { NSRunningApplication(processIdentifier: $0) }.first { $0.activationPolicy == .regular }
-    }
-
     private func running() -> [NSRunningApplication] {
         [Self.ghostty, Self.iterm, Self.terminal].flatMap(NSRunningApplication.runningApplications(withBundleIdentifier:))
     }
@@ -259,7 +217,7 @@ final class AgentOpener {
 
     private func raise(_ app: NSRunningApplication?) {
         guard let url = app?.bundleURL else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        DispatchQueue.main.async { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
     }
 
     // MARK: - Apple events
@@ -269,13 +227,13 @@ final class AgentOpener {
         "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
+    /// `NSAppleScript` is for the main thread only. The long limit: macOS's permission question waits for the person.
     @discardableResult
-    private func script(_ app: String, _ body: String) throws -> NSAppleEventDescriptor? {
-        var error: NSDictionary?
-        let source = "with timeout of 10 seconds\ntell application id \(literal(app))\n\(body)\nend tell\nend timeout"
-        let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
-        if error?[NSAppleScript.errorNumber] as? Int == -1743 { throw Refused(app: app) }
-        return error == nil ? result : nil
+    private func script(_ app: String, _ body: String) throws -> String? {
+        let source = "try\nwith timeout of 10 seconds\ntell application id \(literal(app))\n\(body)\nend tell\nend timeout\non error number -1743\nreturn \"mtats: refused\"\nend try"
+        let output = Self.run("/usr/bin/osascript", ["-e", source], limit: 60).map { String(decoding: $0, as: UTF8.self) }
+        if output == "mtats: refused\n" { throw Refused(app: app) }
+        return output.map { $0.hasSuffix("\n") ? String($0.dropLast()) : $0 }
     }
 
     private func show(ttys: [String]) throws -> Bool {
@@ -291,7 +249,7 @@ final class AgentOpener {
                 end if
                 end repeat
                 end repeat
-                """)?.stringValue == "shown" { return true }
+                """) == "shown" { return true }
             if isRunning(Self.iterm), try script(Self.iterm, """
                 repeat with w in windows
                 repeat with t in tabs of w
@@ -306,33 +264,26 @@ final class AgentOpener {
                 end repeat
                 end repeat
                 end repeat
-                """)?.stringValue == "shown" { return true }
+                """) == "shown" { return true }
         }
         return false
     }
 
     private func ghosttyTabs() throws -> [TerminalTab]? {
         guard isRunning(Self.ghostty), let list = try script(Self.ghostty, """
-            set found to {}
+            set found to ""
             repeat with t in terminals
-            set end of found to {id of t, name of t, working directory of t}
+            set found to found & (id of t as text) & "\u{1F}" & (name of t as text) & "\u{1F}" & (working directory of t as text) & "\u{1E}"
             end repeat
             return found
-            """), list.numberOfItems > 0 else { return nil }
-        return (1...list.numberOfItems).compactMap { n in
-            guard let item = list.atIndex(n), let id = item.atIndex(1)?.stringValue else { return nil }
-            return TerminalTab(id: id, title: item.atIndex(2)?.stringValue ?? "", folder: item.atIndex(3)?.stringValue ?? "")
-        }
-    }
-
-    private func focusGhostty(_ id: String) throws {
-        try script(Self.ghostty, "focus terminal id \(literal(id))\nactivate")
+            """) else { return nil }
+        return TabMatch.tabs(list)
     }
 
     /// A new tab of the terminal in use that attaches to a background session.
     private func newTab(claude: String, job: String) throws {
         let command = literal("'" + claude.replacingOccurrences(of: "'", with: "'\\''") + "' attach " + job)
-        let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.ghostty) != nil
+        let installed = DispatchQueue.main.sync { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.ghostty) != nil }
         switch running().first?.bundleIdentifier ?? (installed ? Self.ghostty : Self.terminal) {
         case Self.ghostty:
             try script(Self.ghostty, """

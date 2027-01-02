@@ -1,0 +1,36 @@
+{
+  "input": {
+    "holds": [],
+    "background": [],
+    "processes": [
+      {
+        "program": "Figma",
+        "tool": false,
+        "age_seconds": 300,
+        "written": 0,
+        "folder": null,
+        "ports": [
+          {
+            "port": 49152,
+            "local": true
+          },
+          {
+            "port": 60000,
+            "local": true
+          }
+        ]
+      }
+    ]
+  },
+  "menu_bar": [],
+  "dropdown": [
+    [
+      "Kept awake by",
+      "no app"
+    ],
+    [
+      "Ports",
+      "only 2 temporary ones"
+    ]
+  ]
+}

@@ -21,7 +21,7 @@ for a in "$@"; do case "$a" in --release) RELEASE=1;; --sparkle) SPARKLE=1;; --s
 HOST="$APP/Contents/MacOS/mtats"
 
 [[ -f "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" ]] || fail "libMTatsPluginKit.dylib not in Contents/Frameworks"
-ls "$APP/Contents/MacOS" | grep -q '\.dylib$' && fail "a dylib is still in Contents/MacOS"
+find "$APP/Contents/MacOS" -maxdepth 1 -name '*.dylib' 2>/dev/null | grep -q . && fail "a dylib is still in Contents/MacOS"
 # Read first: `grep -q` leaving early would end otool, which prints one list for each architecture, under pipefail.
 HOST_LIBS=$(otool -L "$HOST")
 grep -q "@rpath/libMTatsPluginKit.dylib" <<<"$HOST_LIBS" || fail "Host does not reference @rpath/libMTatsPluginKit.dylib"
@@ -33,12 +33,16 @@ for arch in $HOST_ARCHS; do
   [[ "$RPATHS" == "@executable_path/../Frameworks" ]] || fail "Host rpaths must be exactly @executable_path/../Frameworks, got: $RPATHS"
   shares_kit "$HOST" "$arch" || fail "PluginEntry descriptor is not an undefined reference (ADR-0005 static-embedding regression)"
 done
-# Ours, not Sparkle's: the Host, the kit and the seven widgets.
-OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib")
+# Ours, not Sparkle's: the Host, the kit, the helper and the eight widgets.
+HELPER="$APP/Contents/Helpers/mtats-agent"
+[[ -x "$HELPER" ]] || fail "mtats-agent not in Contents/Helpers"
+HELPER_LIBS=$(otool -arch all -L "$HELPER") || fail "otool cannot read the libraries of $HELPER"
+grep -q '^[[:space:]]*@' <<<"$HELPER_LIBS" && fail "the helper must load nothing by an @ path: $HELPER_LIBS"
+OURS=("$HOST" "$APP/Contents/Frameworks/libMTatsPluginKit.dylib" "$HELPER")
 for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   OURS+=("$b/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
 done
-(( ${#OURS[@]} == 9 )) || fail "expected nine binaries of our own (the Host, the kit, seven widgets), found ${#OURS[@]}"
+(( ${#OURS[@]} == 11 )) || fail "expected eleven binaries of our own (the Host, the kit, the helper, eight widgets), found ${#OURS[@]}"
 STAMPS=(); if (( RELEASE )); then STAMPS=(--release); fi
 Scripts/check-min-macos.sh ${STAMPS[@]+"${STAMPS[@]}"} "${OURS[@]}" \
   || fail "a binary is not built as Scripts/min-macos.txt, Scripts/linker-version.txt and ADR-0003 state"
@@ -60,9 +64,9 @@ while IFS= read -r -d '' f; do
       || fail "$f needs macOS $minos ($arch), later than $MIN_MACOS"
   done
 done < <(find "$APP" -type f -print0)
-# Our nine, and with Sparkle its library, Autoupdate and Updater.
-(( MACHOS >= (SPARKLE ? 12 : 9) )) || fail "found only $MACHOS Mach-O files in the bundle"
-# No load path into a build or toolchain folder, in any of the nine.
+# Our eleven, and with Sparkle its library, Autoupdate and Updater.
+(( MACHOS >= (SPARKLE ? 14 : 11) )) || fail "found only $MACHOS Mach-O files in the bundle"
+# No load path into a build or toolchain folder, in any of the eleven.
 for bin in "${OURS[@]}"; do
   for arch in $(archs "$bin"); do
     # Read first, filtered after: a filter that finds nothing may end in failure, a failed otool may not.

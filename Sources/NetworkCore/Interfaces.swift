@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import Darwin
 import Foundation
 import SystemConfiguration
 

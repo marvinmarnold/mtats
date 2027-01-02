@@ -40,14 +40,38 @@ final class WeeklyLimitTests: XCTestCase {
         XCTAssertEqual(shown(), at(70))
     }
 
-    func testARealDropBecomesTheNewBaseline() {
-        func r(_ at: Double, _ cost: Double, _ percent: Double, heard: Double? = nil) -> UsageReading {
-            var r = UsageReading(at: at, sessionID: "a", costUSD: cost, weeklyPercent: percent, resetsAt: 1000)
-            r.limitAt = heard ?? at
-            return r
+    /// The readings of 2027-01-01, limit fields only: two single sessions said less while all others said 59.
+    func testAResumedSessionDoesNotTakeTheWeekDown() {
+        let end = 1_799_276_400.0
+        func say(_ id: String, _ at: Double, _ percent: Double, cost: Double, resets: Double? = nil) {
+            SessionStore(folder: folder).record(SessionFile(tool: "claude", folder: "kite", reading: UsageReading(
+                at: at, sessionID: id, costUSD: cost, weeklyPercent: percent, resetsAt: resets ?? end)))
         }
-        let shares = LimitShare.split([r(1, 0, 92), r(2, 1, 70), r(3, 1, 92, heard: 1), r(4, 2, 72)])
-        XCTAssertEqual(shares.points, ["a": 2])
-        XCTAssertEqual(shares.other, 0)
+        func week() -> Double? {
+            var cache = WeeklyLimit.Cache()
+            guard case .at(let percent, _) = WeeklyLimit.read(folder: folder, cache: &cache,
+                                                               now: Date(timeIntervalSince1970: 1_798_820_000)) else { return nil }
+            return percent
+        }
+        for id in ["others", "a", "b"] { say(id, 1_798_811_000, 59, cost: 1) } // first sight, proves nothing
+        say("others", 1_798_812_011, 59, cost: 2)
+        say("a", 1_798_812_179, 48, cost: 2) // 08:02:59
+        say("a", 1_798_812_183, 48, cost: 3)
+        XCTAssertEqual(week(), 59)
+        say("a", 1_798_812_186, 59, cost: 4)
+        say("b", 1_798_812_825, 42, cost: 2) // 08:13:45
+        XCTAssertEqual(week(), 59)
+        say("b", 1_798_812_827, 59, cost: 3)
+        XCTAssertEqual(week(), 59)
+        // A correction: one session alone is not believed, two for ten minutes are.
+        say("a", 1_798_813_000, 40, cost: 5)
+        say("a", 1_798_813_700, 40, cost: 6)
+        XCTAssertEqual(week(), 59)
+        say("b", 1_798_813_701, 41, cost: 4)
+        XCTAssertEqual(week(), 59, "the second has only just said so")
+        say("a", 1_798_814_302, 41, cost: 7)
+        XCTAssertEqual(week(), 41)
+        say("a", 1_798_814_400, 2, cost: 8, resets: end + 7 * 86400)
+        XCTAssertEqual(week(), 2, "a new week")
     }
 }

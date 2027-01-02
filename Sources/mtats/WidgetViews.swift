@@ -5,8 +5,7 @@ import SwiftUI
 
 // Everything the host draws, from plain values, so that a test draws it with no store.
 extension Severity { var color: Color { self == .critical ? .red : self == .warning ? .orange : .primary } }
-/// Somebody waits for the person: yellow, which a busy load's orange is not. The system's own yellow is too
-/// pale to read on a light background.
+/// Somebody waits for the person: yellow, which a busy load's orange is not. The system's own yellow is too pale to read on a light background.
 extension NSColor { static let needsYou = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.65, green: 0.48, blue: 0, alpha: 1) } }
 
 /// A widget's icon by name: one of the host's own glyphs, or a system symbol's. A name that cannot be drawn takes no room.
@@ -28,19 +27,22 @@ enum Grid { static let width: CGFloat = 280, margin: CGFloat = 12, label: CGFloa
 /// The menu bar label of one widget, one line or two smaller ones: measured once, then drawn by AppKit as often as asked.
 struct WidgetLabel {
     private enum Piece {
-        case text(NSString, [NSAttributedString.Key: Any]), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
+        case text(NSAttributedString), symbol(NSImage, NSColor), load(BarLook, [Double], NSColor)
     }
     private var pieces: [(piece: Piece, frame: CGRect)] = []
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
-    let spokenValue: String
+    let spokenValue: String, waiting: String? // waiting: a first line's mark "● 2" in words, for the tooltip and VoiceOver
+    private(set) var markEnd: CGFloat? // where that mark ends: a press up to here is a press on it
 
-    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = []) {
+    init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
-        spokenValue = shown.map { line in
-            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.trimmingCharacters(in: .whitespaces)
+        let mark = "^● [0-9]+ *"
+        waiting = shown.first.flatMap { line in line.text.range(of: mark, options: .regularExpression).map { let n = line.text[$0].filter(\.isNumber); return "\(n) need\(n == "1" ? "s" : "") you" } }
+        spokenValue = (waiting.map { $0 + ", " } ?? "") + shown.map { line in
+            (line.icon == "mtats.down" ? "download " : line.icon == "mtats.up" ? "upload " : "") + line.text.replacingOccurrences(of: mark, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         }.joined(separator: ", ") + (severity == .normal ? "" : ", needs attention") + (spoken.isEmpty ? "" : ", " + spoken)
-        let color: NSColor = severity == .critical ? .systemRed : shown.first?.icon == "exclamationmark.circle.fill" ? .needsYou : severity == .warning ? .systemOrange : .labelColor
+        let color: NSColor = severity == .critical ? .systemRed : waiting != nil ? .labelColor : severity == .warning ? .systemOrange : .labelColor
         let points: CGFloat = shown.count > 1 ? 9 : 11
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: points, weight: .medium), .foregroundColor: color]
         // An icon as a piece of its own size; a name that cannot be drawn takes no room.
@@ -55,20 +57,28 @@ struct WidgetLabel {
         // The column of lines, or the drawing of the load, as pieces with their places inside it.
         var content: [(Piece, CGRect)] = [], inner = CGSize.zero
         if look != .text {
-            inner = CGSize(width: look == .bar ? 7 : 28, height: 15)
+            inner = CGSize(width: look == .bar ? 7 : 24, height: 15)
             content = [(.load(look, loads, color), CGRect(origin: .zero, size: inner))]
         } else {
             for line in shown {
-                let text = line.text as NSString, measured = text.size(withAttributes: attributes)
-                let lineSize = CGSize(width: max(measured.width, shown.count == 1 ? 34 : 0), height: measured.height)
+                // One figure holds the room of two digits and stands in its middle; "100%" is set narrow to fit it, so nothing beside it moves. A dash takes only its own room.
+                let one = shown.count == 1, text = (one ? line.text.trimmingCharacters(in: .whitespaces) : line.text) as NSString
+                var own = attributes
+                if one, text == "100%" { own[.font] = NSFont.systemFont(ofSize: points, weight: .medium, width: .condensed) }
+                let measured = text.size(withAttributes: own)
+                let room = one && line.text.contains(where: \.isNumber) ? ("99%" as NSString).size(withAttributes: attributes).width : 0
+                let lineSize = CGSize(width: max(measured.width, room), height: measured.height)
                 let sign = image(line.icon)
                 let row = max(lineSize.height, sign?.1.height ?? 0)
                 var x: CGFloat = 0
                 if let (piece, side) = sign {
                     content.append((piece, CGRect(x: 0, y: inner.height + (row - side.height) / 2, width: side.width, height: side.height)))
-                    x = side.width + 2
+                    x = side.width + 1
                 }
-                content.append((.text(text, attributes), CGRect(x: x + lineSize.width - measured.width, y: inner.height + (row - measured.height) / 2,
+                let styled = NSMutableAttributedString(string: text as String, attributes: own)
+                if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign); markEnd = x + styled.attributedSubstring(from: NSRange(location: 0, length: NSMaxRange(sign))).size().width }
+                if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
+                content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
                 inner = CGSize(width: max(inner.width, x + lineSize.width), height: inner.height + row)
             }
@@ -78,8 +88,9 @@ struct WidgetLabel {
         size.height = max(inner.height, lead?.1.height ?? 0)
         if let (piece, side) = lead {
             pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
-            x = side.width + (content.isEmpty ? 0 : 3)
+            x = side.width + (content.isEmpty ? 0 : 2)
         }
+        markEnd = markEnd.map { $0 + x }
         pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
         size.width = x + inner.width
     }
@@ -91,7 +102,7 @@ struct WidgetLabel {
             var rect = frame.offsetBy(dx: origin.x, dy: origin.y)
             rect.origin = CGPoint(x: snap(rect.minX), y: snap(rect.minY))
             switch piece {
-            case .text(let text, let attributes): text.draw(at: rect.origin, withAttributes: attributes)
+            case .text(let text): text.draw(at: rect.origin)
             case .symbol(let image, let color):
                 // Centred in its frame, which is narrower than the image for an arrow.
                 Self.tint(image, color, in: CGRect(x: snap(rect.midX - image.size.width / 2), y: rect.minY, width: image.size.width, height: image.size.height))
@@ -135,8 +146,7 @@ private enum BarSymbols {
     }
 }
 
-/// SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws one: a card with
-/// a fan and a mounting bracket, as a template image that takes the colour of the text around it.
+/// SF Symbols has no graphics-card glyph (`cpu` and `memorychip` exist, `gpu` doesn't), so this draws one: a card with a fan and a mounting bracket, as a template image that takes the colour of the text around it.
 private enum GPUGlyph {
     private static var made: [CGFloat: NSImage] = [:]
     static func image(side: CGFloat) -> NSImage {
@@ -150,8 +160,7 @@ private enum GPUGlyph {
             }
             func line(_ x: CGFloat, _ y: CGFloat, _ endX: CGFloat, _ endY: CGFloat) -> NSBezierPath {
                 let path = NSBezierPath()
-                path.move(to: NSPoint(x: x * u, y: y * u))
-                path.line(to: NSPoint(x: endX * u, y: endY * u))
+                path.move(to: NSPoint(x: x * u, y: y * u)); path.line(to: NSPoint(x: endX * u, y: endY * u))
                 return path
             }
             NSColor.black.set()
@@ -183,9 +192,6 @@ struct PanelFrame<Content: View>: View {
                 // The first section's divider is moved out of sight.
                 ScrollView { VStack(spacing: 0, content: content).padding(.top, -1) }.scrollBounceBehavior(.basedOnSize)
                     .onChange(of: selection?.link) { _, link in if let link { proxy.scrollTo(link) } }
-                    // After the first layout: before it there is nothing to scroll to. macOS 15 lays out the first panel later still.
-                    .onAppear { DispatchQueue.main.async { if let start = selection?.start { proxy.scrollTo(start, anchor: .top) } } }
-                    .task { try? await Task.sleep(for: .milliseconds(100)); if !Task.isCancelled, selection?.link == nil, let start = selection?.start { proxy.scrollTo(start, anchor: .top) } }
             }
             Divider()
             HStack {
@@ -321,7 +327,7 @@ private struct RowLine: View {
             if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 || row.value.count > 6 {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
-                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(tint(row.value, held)).accessibilityLabel(row.label)
                         .overlay {
                             if let mark = PanelLayout.mark(row.value) {
                                 GeometryReader { space in
@@ -339,26 +345,20 @@ private struct RowLine: View {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(minWidth: Grid.name, alignment: .leading)
                 Spacer(minLength: 0)
                 // A value in words, such as the memory pressure, may take a second line.
-                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1).contentTransition(.numericText()).animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default, value: row.label == "Token score" ? row.value : "")
             }
         }
         .help("\(row.label): \(row.value)")
     }
-}
-
-/// The state an agent's row begins with, as a mark whose shape says it without its colour.
-private struct StateMark: View {
-    let value: String
-    var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
-            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
-            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : ("circle", .secondary)
-        Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+    /// The week's bar by its pace, with the thresholds of mods/mtats/hooks/band.tsx; other bars by how full they are.
+    private func tint(_ value: String, _ held: Double) -> Color {
+        guard let mark = PanelLayout.mark(value), let used = Double(value.prefix(while: \.isNumber)) else { return Severity(fraction: held).color }
+        let ahead = used - (mark * 100).rounded()
+        return ahead >= 20 ? .red : ahead > 5 || used >= 100 ? Color(nsColor: .needsYou) : ahead < -5 ? .blue : .gray
     }
 }
 
-/// A row that opens something: a button, so that the keyboard and VoiceOver reach it. The name stands over the
-/// value, and one that needs the person has two lines for it.
+/// A row that opens something: a button, so that the keyboard and VoiceOver reach it. The name stands over the value, and one that needs the person has two lines for it.
 private struct LinkedRow: View {
     @Environment(PanelSelection.self) private var selection: PanelSelection?
     let row: Row
@@ -366,9 +366,14 @@ private struct LinkedRow: View {
     @State private var hovering = false
     var body: some View {
         let chosen = row.link != nil && selection?.link == row.link
+        // The state an agent's row begins with, as a mark whose shape says it without its colour.
+        let value = row.value
+        let (mark, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
+            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
+            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : value.hasPrefix("Safe") ? ("checkmark.circle", .green) : ("circle", .secondary)
         Button(action: act) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                StateMark(value: row.value)
+                Image(systemName: mark).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true).symbolEffect(.pulse, isActive: UserDefaults.standard.bool(forKey: "hypeMode"))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.label).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     Text(row.value).font(.system(size: 10)).foregroundStyle(row.value.hasPrefix("needs you") ? Color.primary : Color.secondary)

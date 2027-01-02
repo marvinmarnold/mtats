@@ -1,0 +1,36 @@
+{
+  "input": {
+    "volumes": [
+      {
+        "name": "Data",
+        "free": 999000000,
+        "total": 100000000000
+      }
+    ],
+    "rates": {
+      "read": 999000,
+      "written": 1000000
+    }
+  },
+  "menu_bar": [
+    "999 MB"
+  ],
+  "dropdown": [
+    [
+      "Data",
+      "999 MB free"
+    ],
+    [
+      "",
+      "99.0 GB used of 100 GB"
+    ],
+    [
+      "Read",
+      "999 KB/s"
+    ],
+    [
+      "Write",
+      "1.0 MB/s"
+    ]
+  ]
+}

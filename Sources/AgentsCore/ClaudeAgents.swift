@@ -25,10 +25,10 @@ public struct ListedAgent: Equatable, Decodable, Sendable {
 
 public enum ClaudeAgents {
     /// `claude` is started when its list may have changed, and after five minutes anyway: an opened panel always asks.
-    struct Gate {
-        var seen: [String] = [], at = Date.distantPast, waiting: Set<String> = [], hurried = Date.distantPast
+    public struct Gate {
+        var seen: [String] = [], at = Date.distantPast, waiting: Set<String> = [], hurried = Date.distantPast; public init() {}
         /// `due` is the widget's own pace. A change in who waits does not wait for it, once in 10 s. Nil: not read.
-        mutating func asks(due: Bool, waiting now: Set<String>?, stamp: @autoclosure () -> [String], at: Date, anyway: Bool) -> Bool {
+        public mutating func asks(due: Bool, waiting now: Set<String>?, stamp: @autoclosure () -> [String], at: Date, anyway: Bool) -> Bool {
             let turned = now.map { $0 != waiting } ?? false
             let early = !due && turned && at.timeIntervalSince(hurried) >= 9.5
             guard due || early, passes(stamp(), now: at, anyway: anyway || early) else { return false }
@@ -36,7 +36,7 @@ public enum ClaudeAgents {
             if early { hurried = at }
             return true
         }
-        mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
+        public mutating func passes(_ stamp: [String], now: Date, anyway: Bool) -> Bool {
             let passes = anyway || stamp != seen || now.timeIntervalSince(at) >= 299.5
             if passes { (seen, at) = (stamp, now) }
             return passes
@@ -53,7 +53,7 @@ public enum ClaudeAgents {
     /// The sessions whose own file says "waiting", with the second since 1970 from which it has, if it says. Three
     /// fields of each running `<pid>.json` are read. Claude Code does not document the file: a missing, broken or
     /// unlike one counts as not waiting.
-    static func waiting(claude: URL = Subtasks.claudeFolder(),
+    public static func waiting(claude: URL = Subtasks.claudeFolder(),
                         read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> [String: Double?] {
         var found: [String: Double?] = [:]
         func parsed(_ data: Data?) -> SessionFile? { data.flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) } }
@@ -76,7 +76,7 @@ public enum ClaudeAgents {
 
     /// What may change the list: the session files and whether their processes run, the background jobs' states
     /// and the daemon's roster. Names, sizes and times only: no file is opened.
-    static func stamp(claude: URL = Subtasks.claudeFolder()) -> [String] {
+    public static func stamp(claude: URL = Subtasks.claudeFolder()) -> [String] {
         var seen: [String] = []
         func add(_ at: Int32, _ name: String, _ more: String = "") {
             if let s = status(at, name) { seen.append("\(name) \(s.size) \(s.modified.timeIntervalSince1970) \(more)") }

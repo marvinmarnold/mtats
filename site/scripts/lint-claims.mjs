@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Usage: node site/scripts/lint-claims.mjs [<repo root>]   (after a site build)
-// Checks every built page (site/dist) and README.md against docs/claims.json. The rules and their
+// Checks every built page and llms.txt (site/dist) and README.md against docs/claims.json. The rules and their
 // reasons are in docs/CHARTER.md. This is not a part of `npm run build`: the release and the site
 // deploy run that build, and a rule about wording must never be able to stop them.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://mtats.app/';
+const LLMS = 'site/dist/llms.txt'; // Markdown, held to the README's rules
 
 // ---- A page or the README as a list of segments: { where, kind, text, title?, image? }
 //   text     what a reader sees             spoken   words in an attribute: alt, title, description
@@ -188,15 +189,16 @@ function lint(root) {
         counts.minimums++;
         if (withoutZeros(match[1] ?? match[2]) !== withoutZeros(minimum)) report('minimum-macos', where, match, `is not the minimum, which is ${minimum} (${claims.min_macos_source})`);
       }
-      if (path !== '/' && file !== 'README.md') continue;
+      const markdown = file === 'README.md' || file === LLMS;
+      if (path !== '/' && !markdown) continue;
       const memory = 'write an amount of memory as "N MB of memory"';
       for (const match of text.matchAll(SIZE)) {
-        if (file === 'README.md') report('download-size', where, match, `is a size, and the README states none; ${memory}`);
+        if (markdown) report('download-size', where, match, `is a size, and the README and llms.txt state none; ${memory}`);
         else if (`${match[1]} ${match[2]}` === size) counts.sizes++;
         else report('download-size', where, match, `is not the size of the published download (${size ?? 'none was published for this build'}); ${memory}`);
       }
     }
-    const isPage = file === 'README.md' || file.endsWith('.html'); // and not a picture or a style sheet
+    const isPage = file === 'README.md' || file === LLMS || file.endsWith('.html'); // and not a picture or a style sheet
     if (named && isPage && !segments.some((s) => s.kind === 'text' && s.text.includes(claims.independence_sentence)))
       report('independence-sentence', 'the page', named, `is named, so the page must say: ${claims.independence_sentence}`);
   }
@@ -205,6 +207,7 @@ function lint(root) {
     const path = `/${name}`.replace(/(\/index)?\.html$/, '') || '/';
     const segments = [{ where: 'its path', kind: 'address', text: path }];
     if (name.endsWith('.html')) { counts.pages++; segments.push(...readHTML(readFileSync(join(dist, name), 'utf8'))); }
+    if (`site/dist/${name}` === LLMS) { counts.pages++; segments.push(...readMarkdown(readFileSync(join(dist, name), 'utf8'))); }
     check(`site/dist/${name}`, path, segments);
   }
   check('README.md', null, readMarkdown(readFileSync(join(root, 'README.md'), 'utf8')));

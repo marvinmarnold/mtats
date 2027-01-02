@@ -42,7 +42,7 @@ instrument NPOLICY
 menubar_items 5
 F
   for n in 1 2 3 4 5 6 7 end; do echo "look $n files 90"; done
-  for w in Agents Battery CPU Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
+  for w in Agents Battery CPU Checkup Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/Contents/MacOS/${w}Widget"; done
 }
 facts >"$T/good.txt"
 # The recording of connections as nettop writes it: <samples> [<a line of the last sample>...]
@@ -88,7 +88,7 @@ has "$OUT" "| interrupt wakeups a second | 10.00 |"
 has "$OUT" "| ceiling | 15 |"
 has "$OUT" "| ticks seen / expected | 60 / 60 (from app) |"
 has "$OUT" "| network lines in 8 listings | none |"
-has "$OUT" "| loaded plugin bundles | AgentsWidget, BatteryWidget, CPUWidget, DiskWidget, GPUWidget, NetworkWidget, RAMWidget |"
+has "$OUT" "| loaded plugin bundles | AgentsWidget, BatteryWidget, CPUWidget, CheckupWidget, DiskWidget, GPUWidget, NetworkWidget, RAMWidget |"
 for line in "result interrupt_wakeups_per_s 10.00" "result cpu_ms_per_s 8.00" "result footprint_mb 18.50" "result threads 5.00" \
   "result windowserver_with_app 7.00" "result menubar_process_with_app 1.00" "result windowserver_after_quit n/a"; do
   grep -qxF "$line" "$T/facts.txt" || fail "no '$line' in the facts"
@@ -98,6 +98,14 @@ recording "$T/quit.csv" 0 20
 STATUS=0; $PY Scripts/ci/probe-check.py "$T/ten.csv" "$T/facts.txt" "$BUDGETS" "$T/quit.csv" >"$T/out" || STATUS=$?
 is "$STATUS" 0
 grep -qF '| WindowServer CPU ms/s, after quit | 7.00 |' "$T/out" || fail "no after-quit figure"
+
+# The waits are shown and handed on, and never a reason to fail, measured or not.
+passes "$T/ten.csv" '$a\
+time launch_items_ms 999999\
+untimed panel_open_ms no panel'
+has "$OUT" "| ms from process start to menu bar items | 999999 |"
+has "$OUT" "| ms from click to panel with content | not measured: no panel |"
+grep -qx "result launch_items_ms 999999" "$T/facts.txt" || fail "the wait is not in the facts"
 
 # Ticks: the app's own count, one for each firing of its clock. 80% of 60 is 48.
 passes "$T/ten.csv" 's/^ticks_reported .*/ticks_reported 48/'
@@ -256,9 +264,9 @@ has "$(start CI= RUNNING=none)" "runs in CI only"
 has "$(start CI=true RUNNING=com.mtats.probe-test)" "com.mtats.probe-test is already running here"
 is "$(start CI=true RUNNING=none)" "got to the compiler"
 
-# The workflow: the four job names, one build for both launches, no secret, may only read, actions pinned.
+# The workflow: never on a push (a release tag follows one and needs the Macs), the four job names, one build for both launches, no secret, may only read, actions pinned.
 W=.github/workflows/hosted-look.yml
-is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]' | tr -d ' ' | paste -sd' ' -)" "pull_request: push: workflow_dispatch:"
+is "$(sed -n '/^on:$/,/^[a-z]/p' "$W" | grep -E '^  [^ ]' | tr -d ' ' | paste -sd' ' -)" "pull_request: workflow_dispatch:"
 is "$(grep -cE '^  (probe-build|probe-launch|probe-lookup-quiet|intel):$' "$W")" 4
 is "$(grep -oE 'job: probe-macos-[0-9]+, image: [a-z0-9-]+' "$W" | paste -sd';' -)" \
   "job: probe-macos-15, image: macos-15;job: probe-macos-26, image: macos-26;job: probe-macos-27, image: xcode-27"

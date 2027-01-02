@@ -26,6 +26,12 @@ public enum UpdateChannel {
 final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
     private let defaults: UserDefaults
     init(defaults: UserDefaults) { self.defaults = defaults }
+    /// An update is downloaded and installs when the app quits: a restart must not be that quit.
+    private(set) static var hasStaged = false
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock: @escaping () -> Void) -> Bool {
+        Self.hasStaged = true
+        return false
+    }
     func allowedChannels(for updater: SPUUpdater) -> Set<String> { UpdateChannel.allowedChannels(defaults: defaults) }
 }
 
@@ -72,6 +78,9 @@ public final class UpdateControls: ObservableObject {
             .sink { [weak self] in self?.canCheckForUpdates = $0 }
     }
 
+    /// A check or an update is under way, one waits for the person, or one waits for the quit.
+    var isBusy: Bool { updater.sessionInProgress || reminder.updateAvailable || UpdaterDelegate.hasStaged }
+
     public func checkForUpdates() {
         NSApp.activate(ignoringOtherApps: true) // plain activate() is cooperative and loses to the frontmost app
         updater.checkForUpdates()
@@ -81,4 +90,16 @@ public final class UpdateControls: ObservableObject {
         get { updater.automaticallyChecksForUpdates }
         set { objectWillChange.send(); updater.automaticallyChecksForUpdates = newValue }
     }
+}
+
+/// The status line calls a copy of the helper that setup made, and an app update brings it along: a regular file
+/// with other bytes is replaced, none is made. Only from an Applications folder, so no test copy writes an older one.
+func updateHelper(app: URL = Bundle.main.bundleURL, home: String = NSHomeDirectory(), applications: [String]? = nil) {
+    let files = FileManager.default, installed = home + "/Library/Application Support/mtats/bin/mtats-agent", next = installed + ".new\(getpid())"
+    guard app.pathExtension == "app", (applications ?? ["/Applications", home + "/Applications"]).contains(app.deletingLastPathComponent().path),
+          (try? files.attributesOfItem(atPath: installed))?[.type] as? FileAttributeType == .typeRegular,
+          let bytes = try? Data(contentsOf: app.appendingPathComponent("Contents/Helpers/mtats-agent")), files.contents(atPath: installed) != bytes else { return }
+    if files.createFile(atPath: next, contents: bytes, attributes: [.posixPermissions: 0o755]), rename(next, installed) == 0 { return }
+    try? files.removeItem(atPath: next)
+    NSLog("mtats: the status line helper could not be updated")
 }

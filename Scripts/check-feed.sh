@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Usage: check-feed.sh [--old-beta] <appcast.xml> <version>
+# Usage: check-feed.sh <appcast.xml> <version>
 # The last check of a feed that is about to be published, with <version> as its newest release.
 # The one feed (appcast.xml): every prerelease item carries <sparkle:channel>beta</sparkle:channel>,
 # and no other item carries a channel. An item without the tag is offered to every stable install, and
 # a published item cannot be taken back.
-# The old beta feed (--old-beta) is read by installs that know no channels, so its newest item carries
-# none. Its older prerelease items are untagged by design, and nothing is asked of them.
-# Both: the newest item is <version> and is signed. The feed tool publishes an unsigned item, with only
+# The newest item is <version> and is signed. The feed tool publishes an unsigned item, with only
 # a warning, when the signing key is not the app's, and every installed copy refuses it.
 set -euo pipefail
 exec /usr/bin/python3 - "$@" <<'PY'
@@ -16,11 +14,8 @@ import xml.etree.ElementTree as ET
 
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 args = sys.argv[1:]
-old_beta = args[:1] == ["--old-beta"]
-if old_beta:
-    args = args[1:]
 if len(args) != 2:
-    sys.exit("usage: check-feed.sh [--old-beta] <appcast.xml> <version>")
+    sys.exit("usage: check-feed.sh <appcast.xml> <version>")
 path, version = args
 
 
@@ -45,8 +40,6 @@ for item in items:
     if not short or not (build or "").strip().isdigit():
         fail(f"an item has no version or no build number: {short or item.findtext('title')}")
     builds.append((int(build), short, item, enclosure))
-    if old_beta:
-        continue
     channels = [channel.text for channel in item.findall(SPARKLE + "channel")]
     # Any of the three names it: a prerelease must not pass because one of them lost the suffix.
     names = (short, item.findtext("title") or "", enclosure.get("url") or "")
@@ -65,8 +58,5 @@ if short != version:
     fail(f"the newest item is {short} (build {top}), not {version}")
 if not enclosure.get(SPARKLE + "edSignature"):
     fail(f"the newest item, {short}, is not signed")
-if old_beta and item.findall(SPARKLE + "channel"):
-    fail(f"the newest item, {short}, carries a channel, so installs of the old feed would skip it")
-kind = "old beta feed" if old_beta else "feed"
-print(f"check-feed: {kind} OK, {version} is the newest of {len(builds)} items")
+print(f"check-feed: feed OK, {version} is the newest of {len(builds)} items")
 PY

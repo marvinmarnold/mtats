@@ -72,6 +72,37 @@ final class WidgetStoreClockTests: XCTestCase {
         XCTAssertNil(fixture.store.timer)
     }
 
+    private func untilNextTick(_ fixture: StoreFixture) -> TimeInterval {
+        fixture.store.timer?.fireDate.timeIntervalSinceNow ?? .infinity
+    }
+
+    func test_switchingAWidgetOn_setsTheNextTickHalfASecondAway() {
+        let fixture = running()
+        XCTAssertLessThanOrEqual(untilNextTick(fixture), 0.5)
+        XCTAssertEqual(fixture.store.tickCount, 0)
+    }
+
+    func test_openingThePanel_setsTheNextTickSevenTenthsAway() {
+        let fixture = running()
+        fixture.settings.refreshInterval = 5
+        fixture.store.settingsChanged()
+        XCTAssertGreaterThan(untilNextTick(fixture), 1)
+        fixture.store.panel(isOpen: true)
+        XCTAssertLessThanOrEqual(untilNextTick(fixture), 0.7)
+        XCTAssertEqual(fixture.store.tickCount, 0)
+    }
+
+    func test_closing_orSwitchingNothingSampledOn_doesNotMoveTheNextTick() {
+        let fixture = running()
+        fixture.settings.refreshInterval = 5
+        fixture.store.settingsChanged()
+        let next = fixture.store.timer?.fireDate
+        fixture.store.panel(isOpen: false)
+        fixture.store.settingsChanged()
+        _ = fixture.store.add(CountingWidget("pushed", .pushed))
+        XCTAssertEqual(fixture.store.timer?.fireDate, next)
+    }
+
     func test_tickCount_risesByOneOnEachFiring_andOnNothingElse() {
         let fixture = running()
         XCTAssertEqual(fixture.store.tickCount, 0, "the call at switch-on is not a tick")

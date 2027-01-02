@@ -18,25 +18,26 @@ Scripts/build-plugin.sh|Scripts/set-rpaths.sh "$BUNDLE/@${NAME}Widget"
 Scripts/check-bundle.sh|HOST="$APP/@mtats"
 Scripts/check-widget.sh|bin="$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")"
 Scripts/check-bundle.sh|OURS+=("$b/@$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist")")
-Scripts/check-package.sh|for w in Agents CPU RAM GPU Network Disk Battery; do OURS+=("Resources/Plugins/${w}Widget.bundle/@${w}Widget"); done
+Scripts/check-package.sh|for w in Agents CPU RAM GPU Network Disk Battery Checkup; do OURS+=("Resources/Plugins/${w}Widget.bundle/@${w}Widget"); done
 Scripts/dev.sh|RUNNING="^$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$(pwd -P)")/\.build/mtats\.app/@mtats"
 Scripts/smoke-test.sh|if "$T/other.app/@mtats" --smoke-test-exit-after=1 >"$LOG" 2>&1; then fail "the smoke flag works outside a .smoke copy"; fi
 Scripts/smoke-test.sh|"$COPY/@mtats" --smoke-test-exit-after=12 >"$LOG" 2>&1 &
 Scripts/ci/look.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/compare-look.sh|EXE="$APP/@$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")"
 Scripts/ci/look-places.sh|xcrun swiftc -O "$T/markers.swift" -o "$T/Markers.app/@markers"
 Scripts/ci/look-places.sh|(cd "$APP/@" && mv "$(plist CFBundleExecutable)" "$2")
 Scripts/ci/look-places.sh|EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/look-places.sh|APP="$NEW"; EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/lookup-quiet.sh|EXE="$APP/@$(plist CFBundleExecutable)"
+Scripts/ci/restart-check.sh|EXE="$APP/@$(plist CFBundleExecutable)"
 Scripts/ci/probe-app.sh|EXE="$APP/@$NAME"
 Scripts/ci/probe-app.sh|lsof -nP -p "$PID" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -F '.bundle/@' | grep -v '^/System/' |
 Scripts/ci/probe-check.py|wanted = sorted("%s/Contents/Resources/Plugins/%s.bundle/@%s" % (app, w, w) for w in WIDGETS)
-Scripts/tests/test-probe.sh|for w in Agents Battery CPU Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/@${w}Widget"; done
+Scripts/tests/test-probe.sh|for w in Agents Battery CPU Checkup Disk GPU Network RAM; do echo "bundle $APP/Contents/Resources/Plugins/${w}Widget.bundle/@${w}Widget"; done
 Scripts/tests/test-probe.sh|bundle /Users/x/Library/Application Support/mtats/Plugins/More.bundle/@More'
-Scripts/session.sh|APP_EXEC="$APP/@mtats"
-Scripts/tests/test-session.sh|printf '#!/bin/sh\ntouch "%s/launched"\n' "$T" > "$T/mtats.app/@mtats"
-Scripts/tests/test-session.sh|chmod +x "$T/mtats.app/@mtats"
+Scripts/check-panel-memory.sh|for _ in $(seq 20); do PID=$(pgrep -f "$COPY/@mtats" | head -1) && break; sleep 0.3; done
 Scripts/tests/test-feed-step.sh|cp "$T/Dummy" "$app/@Dummy" # never run
+Scripts/film/5-checkup.json|"path": "/Applications/Xcode.app/@Xcode",
 LIST
 }
 named() ( # <repo>: "<file>|<line>" for every line that names the folder
@@ -48,6 +49,7 @@ OUT=$(unlisted "$ROOT")
 [[ -z "$OUT" ]] || fail "lines that this test does not list (start the app with open, or a smoke-copy.sh copy):"$'\n'"$OUT"
 (( $(named "$ROOT" | wc -l) >= 7 )) || fail "the search does not find the lines that are there"
 # The two lines that run something run a copy, in smoke-test.sh's temporary folder.
+# shellcheck disable=SC2016  # text of smoke-test.sh, not expanded here
 grep -qF 'T=$(mktemp -d); LOG="$T/log"; COPY="$T/mtats.app"; PID=""' "$ROOT/Scripts/smoke-test.sh" || fail "smoke-test.sh must run its copy in \$T"
 
 # A new line fails wherever it is: in a script, in a file of its own, in the Makefile, in a workflow.

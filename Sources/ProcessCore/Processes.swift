@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The process table, by public calls only. Of a command line only one thing is looked at: the script that a `node`
-// process of this user runs, to know GLM's. Nothing else of it is kept or logged. No environment is read.
+// or Python process of this user runs, to know an agent's. Nothing else of it is kept or logged. No environment is read.
 import Darwin
 import Foundation
 
@@ -28,7 +28,7 @@ public protocol ProcessSource {
     func usage(_ pid: Int32) -> ProcessUsage?
     func path(_ pid: Int32) -> String
     func workingDirectory(_ pid: Int32) -> String?
-    /// The script a `node` process runs: its first argument that is not a flag.
+    /// The script a `node` or Python process runs: its first argument that is not a flag.
     func script(_ pid: Int32) -> String?
 }
 

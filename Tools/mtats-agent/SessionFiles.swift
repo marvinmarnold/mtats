@@ -1,35 +1,26 @@
 // SPDX-License-Identifier: MIT
-// What the status line helper keeps: one small file for each session and a log of readings. Numbers, the
+// What the status line helper keeps: one small file for each session. Numbers, the
 // session id and the folder's name. Never a prompt, a reply, a transcript path or an email address: the fields
 // below are all that is ever written.
 import AgentsCore
 import Foundation
 
-/// One status line call, or (with `unmetered`) a note that a session without a status line was busy.
+/// One status line call.
 public struct UsageReading: Codable, Equatable, Sendable {
     public var at: Double
     public var sessionID: String
-    /// The process key of the session, which joins a reading to its load. One process can hold several ids.
+    /// The process key of the session. One process can hold several ids.
     public var key: String?
     public var costUSD: Double?
     public var tokens: Int?
     public var weeklyPercent: Double?
     public var resetsAt: Double?
-    public var unmetered: Bool?
     /// When the session last heard something new about the limit: 0 for never proven, nil from before this was kept.
     public var limitAt: Double?
-    public var owner: String { key ?? sessionID }
     public init(at: Double, sessionID: String, key: String? = nil, costUSD: Double? = nil, tokens: Int? = nil,
-                weeklyPercent: Double? = nil, resetsAt: Double? = nil, unmetered: Bool? = nil) {
+                weeklyPercent: Double? = nil, resetsAt: Double? = nil) {
         (self.at, self.sessionID, self.key, self.costUSD, self.tokens) = (at, sessionID, key, costUSD, tokens)
-        (self.weeklyPercent, self.resetsAt, self.unmetered) = (weeklyPercent, resetsAt, unmetered)
-    }
-
-    /// The same numbers as before add nothing: a status line that only redraws is not logged.
-    func says(sameAs other: UsageReading) -> Bool {
-        var a = self
-        (a.at, a.limitAt) = (other.at, other.limitAt)
-        return a == other
+        (self.weeklyPercent, self.resetsAt) = (weeklyPercent, resetsAt)
     }
 }
 
@@ -62,16 +53,13 @@ public enum StatusLine {
 public struct SessionStore {
     public let folder: URL
     public init(folder: URL) { self.folder = folder }
-    private var log: URL { folder.appendingPathComponent("readings.jsonl") }
-    private var loads: URL { folder.appendingPathComponent("load.json") }
 
     public func record(_ file: SessionFile) {
         let url = folder.appendingPathComponent("\(file.tool)-\(file.reading.sessionID).json")
         let old = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) }
         var new = file
-        // A limit that is absent keeps the last one seen, with no new reading of it in the log.
         new.subtasks = file.subtasks ?? old?.subtasks
-        // A redraw with the same numbers is no news of the limit, and a session seen first has proven nothing.
+        // A limit that is absent keeps the last one seen. A redraw with the same numbers is no news of the limit, and a session seen first has proven nothing.
         if new.reading.weeklyPercent == nil {
             (new.reading.weeklyPercent, new.reading.resetsAt) = (old?.reading.weeklyPercent, old?.reading.resetsAt)
             new.reading.limitAt = old?.reading.limitAt ?? 0
@@ -83,66 +71,40 @@ public struct SessionStore {
             new.reading.limitAt = 0
         }
         write(new, to: url)
-        if let old, new.reading.says(sameAs: old.reading) { return }
-        var logged = new.reading
-        (logged.weeklyPercent, logged.resetsAt) = (file.reading.weeklyPercent, file.reading.resetsAt)
-        append(logged)
+        // Only news says something of the limit: a redraw or a first sight does not.
+        if file.tool == "claude", file.reading.weeklyPercent != nil, new.reading.limitAt == file.reading.at { hear(file.reading) }
     }
 
-    public func append(_ reading: UsageReading) {
-        guard var line = try? JSONEncoder().encode(reading) else { return }
-        line.append(10)
-        prepare()
-        trim()
-        let fd = open(log.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
-        guard fd >= 0 else { return }
-        defer { close(fd) }
-        _ = line.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) } // one write, so lines never mix
+    /// The week's figure, in week.state. Within one week it never goes down: a session that resumes says an old,
+    /// lower percent with a new time. A later reset time starts over. A real correction by Anthropic is believed
+    /// once two sessions or more have said less for ten minutes with nobody saying the higher figure in between.
+    private struct Week: Codable {
+        struct Figure: Codable { var weeklyPercent, resetsAt: Double }
+        var reading: Figure
+        var lower: [String: Double] = [:]
+        var since = 0.0
     }
 
-    /// The log stays under 1 MB: at the cap the older half goes, at a line's end.
-    public static let logCap = 1 << 20
-    private func trim() {
-        let size = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.size] as? Int ?? 0
-        guard size >= Self.logCap - 512, let data = try? Data(contentsOf: log) else { return }
-        let half = data.suffix(Self.logCap / 2)
-        let from = half.firstIndex(of: 10).map { $0 + 1 } ?? half.endIndex
-        writePrivate(Data(half[from...]), to: log)
-    }
-
-    public func files() -> [SessionFile] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.filter { $0.hasSuffix(".json") && $0 != "load.json" }.compactMap {
-            (try? Data(contentsOf: folder.appendingPathComponent($0))).flatMap { try? JSONDecoder().decode(SessionFile.self, from: $0) }
-        }
-    }
-
-    public func readings() -> [UsageReading] {
-        let data = (try? Data(contentsOf: log)) ?? Data()
-        return data.split(separator: 10).compactMap { try? JSONDecoder().decode(UsageReading.self, from: $0) }
-    }
-
-    public func loadRecords() -> [String: SessionLoad] {
-        (try? Data(contentsOf: loads)).flatMap { try? JSONDecoder().decode([String: SessionLoad].self, from: $0) } ?? [:]
-    }
-
-    /// Keeps the highest figures seen for a session, so a sampler that starts again loses nothing.
-    public func record(_ snapshot: AgentSnapshot) {
-        var all = loadRecords()
-        for var s in snapshot.sessions {
-            if let old = all[s.key] {
-                s.cpuMs = max(s.cpuMs, old.cpuMs)
-                s.peakFootprint = max(s.peakFootprint, old.peakFootprint)
-                s.peakProcesses = max(s.peakProcesses, old.peakProcesses)
-                s.sessionID = s.sessionID ?? old.sessionID
+    private func hear(_ r: UsageReading) {
+        guard let percent = r.weeklyPercent, let resets = r.resetsAt else { return }
+        // One session at a time, or a late write could take the figure back down.
+        let lock = open(folder.appendingPathComponent("week.lock").path, O_CREAT | O_RDWR, 0o600)
+        defer { if lock >= 0 { close(lock) } }
+        if lock >= 0 { flock(lock, LOCK_EX) }
+        let url = folder.appendingPathComponent("week.state")
+        var week = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Week.self, from: $0) }
+            ?? Week(reading: .init(weeklyPercent: percent, resetsAt: resets))
+        if resets < week.reading.resetsAt { return }
+        if resets > week.reading.resetsAt || percent >= week.reading.weeklyPercent {
+            week = Week(reading: .init(weeklyPercent: percent, resetsAt: resets))
+        } else {
+            if week.lower.count < 2 { week.since = r.at } // the ten minutes start when a second one joins
+            week.lower[r.sessionID] = percent
+            if week.lower.count >= 2, r.at - week.since >= 600, let highest = week.lower.values.max() {
+                week = Week(reading: .init(weeklyPercent: highest, resetsAt: resets))
             }
-            all[s.key] = s
         }
-        write(all, to: loads)
-    }
-
-    private func prepare() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        write(week, to: url)
     }
 
     private func write(_ value: some Encodable, to url: URL) {

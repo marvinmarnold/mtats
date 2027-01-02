@@ -30,7 +30,10 @@ for b in "$APP"/Contents/Resources/Plugins/*.bundle; do
   sign --identifier "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$b/Contents/Info.plist")" "$b"
 done
 
-# 4. The app
+# 4. The helper, with no entitlements
+sign --identifier com.mtats.agent "$APP/Contents/Helpers/mtats-agent"
+
+# 5. The app
 sign --identifier com.mtats.app --entitlements "$ENTITLEMENTS" "$APP"
 
 codesign --verify --deep --strict "$APP"
