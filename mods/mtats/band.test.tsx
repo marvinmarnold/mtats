@@ -894,7 +894,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   }
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('1 needs you: asker, 10m · 2 working · 1 in a turn · 2 not moving')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · asker, 10m · 2 working · 1 in a turn · 2 not moving')
   // A second look gives the processor, with the list still closed: it moves too.
   await clock.advance(20_000)
   lives.w = JSON.stringify({ out: 12_400, moved: NOW + 20_000 })
@@ -1404,10 +1404,10 @@ test('Show and Hide stand first on their line, whatever the counts say after the
         : node.props?.key === 'others-line' || node.key === 'others-line' ? node : find(node.children ?? node.props?.children)
     return textOf(find(await ui.drawn()))
   }
-  expect(await line()).toMatch(/^ShowOther sessions · /)
+  expect(await line()).toMatch(/^Show(● 1 needs you)+Other sessions · /)
   await ui.press({ key: 'others' })
   await clock.advance(5000)
-  expect(await line()).toMatch(/^HideOther sessions · /)
+  expect(await line()).toMatch(/^Hide(● 1 needs you)+Other sessions · /)
 })
 
 test('day files older than 31 days are removed once a day, and nothing else is', async ($, on) => {
