@@ -86,10 +86,13 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(out(15, left: 167))
         XCTAssertTrue(out(100, left: 1))
         XCTAssertFalse(WeeklyLimit.stale.runsOut(now: now))
-        for (hours, value) in [(84.0, "84%, runs short, on track 50%"), (3.36, "84%, on track 98%")] {
-            let rows = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + hours * 3600), now: now).rows
-            XCTAssertTrue(rows.contains(Row("Claude week", value, fraction: 0.84)), value)
-        }
+        // "runs short" now includes the ETA; the exact format depends on system locale but includes the weekday
+        let rows84 = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + 84 * 3600), now: now).rows
+        let week84 = rows84.first { $0.label == "Claude week" }?.value ?? ""
+        XCTAssertTrue(week84.hasPrefix("84%, runs short "), week84)
+        XCTAssertTrue(week84.contains("on track 50%"), week84)
+        let rows3 = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + 3.36 * 3600), now: now).rows
+        XCTAssertTrue(rows3.contains(Row("Claude week", "84%, on track 98%", fraction: 0.84)))
     }
 
     func testTheLabelMarksASessionThatNeedsYou() {
