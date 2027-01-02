@@ -150,6 +150,23 @@ private struct Layout {
 /// Draws the storyboards, offscreen, from the app's own views. It does nothing unless MTATS_FILM names the folder to
 /// write into. MTATS_FILM_BOARDS, a list with commas, picks storyboards by name.
 final class FilmTests: XCTestCase {
+    /// The apps that may be named in a public picture: macOS, mtats and widely used tools. Every other row of a
+    /// busy-apps list is left out, as it can tell what the person works on.
+    private static let nameable: Set<String> = ["mtats", "Finder", "Spotlight", "Dock", "SystemUIServer", "Control Center",
+                                                        "WindowManager", "Notification Center", "Terminal", "Safari", "Web pages (WebKit)",
+                                                        "mds_stores", "mdworker_shared", "launchd", "cfprefsd", "distnoted",
+                                                        "Google Chrome", "Xcode", "Visual Studio Code"]
+
+    /// Draws as the popover does in use: with the controls of a key window.
+    private final class KeyWindow: NSWindow {
+        /// The pixels for each point that layers are drawn at, when not the display's own.
+        var factor: CGFloat?
+        override var backingScaleFactor: CGFloat { factor ?? super.backingScaleFactor }
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        override var canBecomeKey: Bool { true }
+    }
+
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../..").standardized
     private static let fps = 30.0
     private static let ink = NSColor(srgbRed: 0x15 / 255, green: 0x15 / 255, blue: 0x1A / 255, alpha: 1)
@@ -175,8 +192,8 @@ final class FilmTests: XCTestCase {
         let apps = Set(all.flatMap { $0.board.steps.compactMap(\.apps).joined().map(\.name) })
         let bundles = Set(all.flatMap { $0.board.steps.compactMap(\.processes).joined() }.filter { $0.path.contains(".app/") }
             .map { BusyApps.appName(path: $0.path, process: "") })
-        XCTAssertEqual(apps.union(bundles).subtracting(SitePicturesTests.nameable), [], "may not be named")
-        guard apps.union(bundles).isSubset(of: SitePicturesTests.nameable) else { return }
+        XCTAssertEqual(apps.union(bundles).subtracting(Self.nameable), [], "may not be named")
+        guard apps.union(bundles).isSubset(of: Self.nameable) else { return }
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["MTATS_FILM"], !path.isEmpty else { return }
         folder = URL(fileURLWithPath: path)
@@ -305,7 +322,7 @@ final class FilmTests: XCTestCase {
         let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .environment(\.colorScheme, .dark).environment(\.controlActiveState, .key))
-        let window = SitePicturesTests.KeyWindow(contentRect: NSRect(x: -20000, y: -20000, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = KeyWindow(contentRect: NSRect(x: -20000, y: -20000, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
         window.factor = scale
         window.appearance = Self.dark
         window.isOpaque = false
