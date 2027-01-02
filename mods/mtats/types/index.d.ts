@@ -84,6 +84,9 @@ export type Board = {
   share: Rows
 }
 
+/** goal.json: one sentence, the projects that serve it, and what each project's thread is toward. */
+export type Goal = { goal: string; projects: string[]; lines: Record<string, string> }
+
 export type Snap = {
   now: number
   id: string
@@ -100,6 +103,10 @@ export type Snap = {
   note: Note | null
   /** Today's points of each session that finished a turn today, by its id. */
   points?: Record<string, number>
+  /** The person's goal; empty where none is set. */
+  goal?: Goal
+  /** Sessions of today that no list holds, by project. */
+  ended?: Record<string, number>
   /** When the week resets, in seconds since 1970. */
   resetsAt?: number
 }
