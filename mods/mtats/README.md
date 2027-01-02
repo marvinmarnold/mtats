@@ -33,8 +33,8 @@ The lines stand in place of the hint line under the prompt and cover the mode la
 Everything stays on your Mac. The mod makes no network request.
 
 - From Claude Code: the session's id, working folder and repository folder, the list of its helpers and their types, whether a `git commit` in a shell command succeeded (the command and its output are looked at, not kept), the optional `MTATS_AGENT_TYPE` variable, the status line, the hint line, the permission mode, the session's title (which it changes as said above), the kind of each piece of a reply as it arrives (not kept) and token counts. When you click the session's name to rename it, the prompt box, to see that it is empty.
-- From disk: Claude Code's files on each session in `~/.claude/sessions`, its list of installed plugins and the mod's own manifest (to say when a newer version of itself is on disk), the files in `~/Library/Application Support/mtats/agents`, and `~/.config/mtats/agent.json` if you made one. The `HOME` variable, to find these; on Linux also `XDG_DATA_HOME`, and `/proc/sys/kernel/ostype` is read to tell the two apart.
-- In Ghostty, the names of the open tabs (AppleScript, read only), to find this one's.
+- From disk: Claude Code's files on each session in `~/.claude/sessions`, its list of installed plugins and the mod's own manifest (to say when a newer version of itself is on disk), the files in `~/Library/Application Support/mtats/agents`, and `~/.config/mtats/agent.json` if you made one. The `HOME` variable, to find these, and `TERM_PROGRAM`, to tell Ghostty; on Linux also `XDG_DATA_HOME`, and `/proc/sys/kernel/ostype` is read to tell the two apart.
+- In Ghostty on a Mac, the names of the open tabs (AppleScript, read only; macOS may ask you to allow it), to find this one's.
 - The running processes (`/bin/ps`). Of a command line it keeps the program's name and, for a few tools, the subcommand; never the rest, which can hold secrets.
 
 It does not open the record of your conversations and saves no prompt or answer.

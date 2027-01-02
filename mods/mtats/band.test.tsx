@@ -1462,6 +1462,8 @@ test('a tab a person named is found by the title its program set', () => {
   expect(tabOf(listed, 'mtats: Tab names')).toBe('MT')
   expect(tabOf(listed, 'Other work')).toBe(undefined)
   expect(tabOf(listed, 'Nothing')).toBe(undefined)
+  expect(tabOf('T\x1f✳ [WIP] fix\n', '[WIP] fix')).toBe('T')
+  expect(tabOf('  \x1f✳ Blank\n', 'Blank')).toBe(undefined)
 })
 
 test('the line starts with the name, which keeps its room', () => {

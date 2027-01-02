@@ -14,7 +14,7 @@ import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types
 import { BOARD_DAYS, boardOf, cardOf, columns as cols, cut, pad, dayName, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
-import { TABS, tabOf, titleFor, titleOf, type Own } from './name'
+import { TABS, tabOf, text, titleFor, titleOf, type Own } from './name'
 import { isNewer, newerThanRunning, VERSION } from './version'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
@@ -358,13 +358,16 @@ async function ownFile($: EngineInterface): Promise<Own | undefined> {
 }
 
 // The name on the line: the one a person gave the tab, else the session's title. Read when a prompt is sent or a
-// reply ends, never on a timer.
-async function nameLine($: EngineInterface, title: string) {
-  let shown = title
-  if (title && (await $.env.get('TERM_PROGRAM')) === 'ghostty') {
-    const ran = await $.process.run(TABS)
-    shown = (ran.exitCode === 0 ? tabOf(ran.stdout, title) : undefined) ?? title
-  }
+// reply ends, never on a timer. `current` is the title the tab's program has set now, by which the tab is found;
+// `next` is one about to be set.
+async function nameLine($: EngineInterface, current: string, next = current) {
+  let shown = text(next)
+  try {
+    if (current && (await $.env.get('TERM_PROGRAM')) === 'ghostty') {
+      const ran = await $.process.run(TABS, { timeoutMs: 2000 })
+      if (ran.exitCode === 0) shown = tabOf(ran.stdout, text(current)) ?? shown
+    }
+  } catch {} // no osascript, as on Linux, or no answer: the title stands
   await update($, label, () => shown)
 }
 
@@ -700,7 +703,7 @@ export const register: Register = on => {
       const own = await ownFile($)
       const root = (await $.session.repo())?.root
       const title = done.sessionTitle ? undefined : titleFor(root?.replace(/\/+$/, '').split('/').pop(), own)
-      await nameLine($, title ?? done.sessionTitle ?? titleOf(own))
+      await nameLine($, titleOf(own), title ?? done.sessionTitle ?? titleOf(own))
       if (title) return { ...done, sessionTitle: title }
     } catch {} // a prompt is never held up over its session's name
     return done
