@@ -1,0 +1,18 @@
+{
+  "input": {
+    "holds": [],
+    "background": [],
+    "processes": []
+  },
+  "menu_bar": [],
+  "dropdown": [
+    [
+      "Kept awake by",
+      "no app"
+    ],
+    [
+      "Ports",
+      "none of your programs listens"
+    ]
+  ]
+}

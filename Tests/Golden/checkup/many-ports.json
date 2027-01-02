@@ -1,0 +1,92 @@
+{
+  "input": {
+    "holds": [],
+    "background": [],
+    "processes": [
+      {
+        "program": "Postgres",
+        "tool": false,
+        "age_seconds": 259200,
+        "written": 1250000000000,
+        "folder": null,
+        "ports": [
+          {
+            "port": 3001,
+            "local": true
+          },
+          {
+            "port": 3002,
+            "local": true
+          },
+          {
+            "port": 3003,
+            "local": true
+          },
+          {
+            "port": 3004,
+            "local": true
+          },
+          {
+            "port": 3005,
+            "local": true
+          },
+          {
+            "port": 3006,
+            "local": true
+          },
+          {
+            "port": 3007,
+            "local": true
+          },
+          {
+            "port": 3008,
+            "local": true
+          }
+        ]
+      }
+    ]
+  },
+  "menu_bar": [],
+  "dropdown": [
+    [
+      "Kept awake by",
+      "no app"
+    ],
+    [
+      "Wrote most",
+      "Postgres · over 1.2 TB in 3 d"
+    ],
+    [
+      "",
+      "Ports your programs listen on"
+    ],
+    [
+      ":3001",
+      "Postgres · 3 d"
+    ],
+    [
+      ":3002",
+      "Postgres · 3 d"
+    ],
+    [
+      ":3003",
+      "Postgres · 3 d"
+    ],
+    [
+      ":3004",
+      "Postgres · 3 d"
+    ],
+    [
+      ":3005",
+      "Postgres · 3 d"
+    ],
+    [
+      ":3006",
+      "Postgres · 3 d"
+    ],
+    [
+      "and 2 more",
+      ""
+    ]
+  ]
+}

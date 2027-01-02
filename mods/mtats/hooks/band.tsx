@@ -5,7 +5,7 @@
 // list of installed plugins, the process list, its own manifest, ~/.config/mtats/agent.json if there is one, and
 // the files in the mtats agents folder. It runs four programs: /bin/ps to see what a session's commands are doing,
 // /bin/sh to write its two kinds of file there and to remove live counts a day old, /bin/rm to remove day files
-// older than 31 days, and /usr/bin/open on a click, with the link of a session. On a press it also writes the
+// older than 31 days, and /usr/bin/open (on Linux xdg-open) on a click, with the link of a session. On a press it also writes the
 // clipboard (Copy card) or puts /rename into an empty prompt box.
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
@@ -14,6 +14,7 @@ import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types
 import { BOARD_DAYS, boardOf, cardOf, columns as cols, cut, pad, dayName, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
+import { TABS, tabOf, text, titleFor, titleOf, type Own } from './name'
 import { isNewer, newerThanRunning, VERSION } from './version'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
@@ -22,6 +23,7 @@ const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
 const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy' | 'waiting' | 'idle')
 // Turns over while the week's number glows.
 const glowing = atom({ plugin: 'mtats', key: 'glowing' } as const, false)
+const label = atom({ plugin: 'mtats', key: 'label' } as const, '')
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
 // The first row shown of a list that does not fit: no wheel reaches the lines under the prompt, so a button moves it.
 const from = atom({ plugin: 'mtats', key: 'from' } as const, 0)
@@ -91,6 +93,8 @@ let drawn = ''
 // Each file as last read, by its path: one look at a folder says which of them changed.
 let cache = new Map<string, { sig: string; value: unknown }>()
 let house = ''
+// Where Linux keeps such files: '' on a Mac, undefined until looked up.
+let linuxData: string | undefined
 // What `ps` has said of the command lines in the sessions' commands.
 let known: Known = new Map()
 let kinds: { at: number; names: Record<string, string> } = { at: 0, names: {} }
@@ -210,7 +214,10 @@ const table = (columns: Column[], width: number) => {
 }
 
 // Reset times go first, then the pace, 5h, effort and the score; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false, wrote = 0): Part[] => {
+export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false, wrote = 0, name = ''): Part[] => {
+  // The session's name comes first and keeps its room: what else would not fit beside it is shortened.
+  let title = name && width >= 50 ? cut(name, Math.min(48, Math.floor(width / 3))) : ''
+  const room = width - (title ? cols(title) + 3 : 0)
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
@@ -222,7 +229,7 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     if (week) pace = week.pace
     return week?.parts ?? [p]
   })
-  const fits = () => parts.join(' · ').length <= width
+  const fits = () => parts.join(' · ').length <= room
   const shorten = () => {
     if (!fits()) parts = parts.filter(p => !p.startsWith('resets ')).map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
     if (!fits()) parts = parts.map(p => p.replace(/^(week \d+%) \/ .*$/, '$1'))
@@ -238,11 +245,15 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     shorten()
   }
   const rise = mark && gain > 0 && parts.includes(mark) ? ` +${grouped(gain)}` : ''
-  const showRise = rise !== '' && parts.join(' · ').length + rise.length <= width
+  const showRise = rise !== '' && parts.join(' · ').length + rise.length <= room
   // Why it rose that much, for as long as the gain stands; the first to go when narrow.
   const why = showRise && wrote > 0 ? ` wrote ${short(wrote)}, ${percentOfWritten(gain, wrote)}% counted` : ''
-  const showWhy = why !== '' && parts.join(' · ').length + rise.length + why.length <= width
-  return parts.flatMap((p, i): Part[] => {
+  const showWhy = why !== '' && parts.join(' · ').length + rise.length + why.length <= room
+  // Where the rest cannot get short enough, the name gives up the room, and goes when too little is left.
+  const free = width - parts.join(' · ').length - (showRise ? rise.length : 0) - (showWhy ? why.length : 0) - 3
+  if (title && cols(title) > free) title = free >= 10 ? cut(name, free) : ''
+  const head: Part[] = title ? [{ text: title, bold: true }, { text: ' · ', dim: true }] : []
+  return head.concat(parts.flatMap((p, i): Part[] => {
     const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
     if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : []), ...(showWhy ? [{ text: why, dim: true }] : [])]
@@ -252,15 +263,34 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
     if (!used) return [...lead, { text: p }]
     return [...lead, { text: used, ...level(Number(percent)) }, { text: rest, dim: true }]
-  })
+  }))
 }
 
 // What each turn cost, for the app's daily summary: one line of JSON for each turn, helpers included, appended
-// to the day's file. Only counts, the model and the project's folder name; nothing of what was said.
+// to the day's file. Only counts, the model, the project's folder name, the helper's type and whether the turn
+// made a commit; nothing of what was said.
 // One `>>` of one short line: sessions that write at the same moment do not overwrite each other.
 const APPEND = 'umask 077; mkdir -p "$1" && cat >> "$1/$2"'
 
 const two = (n: number) => String(n).padStart(2, '0')
+
+// A commit is known by git's own summary line, so one that failed or went to the background counts nothing,
+// and a pipe or a later command that fails hides nothing. A quiet commit (-q) prints none and is missed.
+const COMMITS = /\bgit(?:\s+-[cC]\s+\S+)*\s+commit(?![\w-])/
+const COMMITTED = /^\[(?:detached HEAD|[^\]\s]+)(?: \(root-commit\))? [0-9a-f]{7,40}\] /m
+// The loops, '' for the main one, that committed since their last line.
+const committed = new Set<string>()
+
+// A helper's type as the list of agents has it. The main loop has none there, only what its launcher set. Nothing
+// where it cannot be told, and only a plain name, never a path or a sentence.
+async function kindOf($: EngineInterface, agent: string | undefined): Promise<string | undefined> {
+  try {
+    const type = agent ? (await $.agent.list()).find(a => a.id === agent)?.type : await $.env.get('MTATS_AGENT_TYPE')
+    return type && /^[\w:-]{1,40}$/.test(type) ? type : undefined
+  } catch {
+    return undefined
+  }
+}
 
 // The helper decides the group, the order and the words of each session; here they are only printed.
 const groupOf = (a: Session) => a.group ?? (a.live ? Math.min(a.state, 2) : 3)
@@ -315,6 +345,32 @@ const saysPrompts = (version: unknown) => {
   const i = PROMPTS_SINCE.findIndex((n, at) => parts[at] !== n)
   return i < 0 || parts[i]! > PROMPTS_SINCE[i]!
 }
+// Claude Code's own file on this session.
+async function ownFile($: EngineInterface): Promise<Own | undefined> {
+  await settle($)
+  const folder = `${house}/.claude/sessions`
+  const id = await $.session.id()
+  for (const [file, sig] of (await listing($, folder)) ?? []) {
+    if (!/^\d+\.json$/.test(file)) continue
+    const own: any = await load($, `${folder}/${file}`, sig, JSON.parse)
+    if (own?.sessionId === id) return own
+  }
+}
+
+// The name on the line: the one a person gave the tab, else the session's title. Read when a prompt is sent or a
+// reply ends, never on a timer. `current` is the title the tab's program has set now, by which the tab is found;
+// `next` is one about to be set.
+async function nameLine($: EngineInterface, current: string, next = current) {
+  let shown = text(next)
+  try {
+    if (current && (await $.env.get('TERM_PROGRAM')) === 'ghostty') {
+      const ran = await $.process.run(TABS, { timeoutMs: 2000 })
+      if (ran.exitCode === 0) shown = tabOf(ran.stdout, text(current)) ?? shown
+    }
+  } catch {} // no osascript, as on Linux, or no answer: the title stands
+  await update($, label, () => shown)
+}
+
 async function readNew($: EngineInterface) {
   const folder = `${house}/.claude/sessions`
   const files = await listing($, folder)
@@ -337,7 +393,22 @@ const homely = (path: string) => (house && (path + '/').startsWith(house + '/') 
 
 const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
 
-const agentsFolder = () => `${house}/Library/Application Support/mtats/agents`
+const agentsFolder = () => `${linuxData || `${house}/Library/Application Support`}/mtats/agents`
+
+// A file tells Linux from a Mac, which has no /proc: no process is run for it.
+async function settle($: EngineInterface) {
+  house ||= (await $.env.get('HOME')) ?? ''
+  if (linuxData !== undefined) return
+  let found = ''
+  try {
+    if ((await $.fs.read('/proc/sys/kernel/ostype')).startsWith('Linux')) {
+      const set = await $.env.get('XDG_DATA_HOME')
+      // A relative path there counts as unset.
+      found = set?.startsWith('/') ? set : `${house}/.local/share`
+    }
+  } catch {} // no such file: a Mac
+  linuxData = found
+}
 
 // The files of a folder with a mark that changes when one does. One call, where reading each would be many.
 async function listing($: EngineInterface, folder: string): Promise<Map<string, string> | undefined> {
@@ -605,10 +676,19 @@ export const register: Register = on => {
     return result
   })
 
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny === undefined && COMMITS.test(e.command) && COMMITTED.test(ran.text ?? '')) committed.add(e.agentId ?? '')
+    return ran
+  }).catch(($, e, next) => next(e)) // a command is never held up over its count
+
   on('session.state', async ($, e, next) => {
     if (e.status === 'idle') {
       ended = await $.clock.now()
       await readNew($)
+      try {
+        await nameLine($, titleOf(await ownFile($)))
+      } catch {} // without a name the line stands as it did
     }
     const isNew = e.status === 'idle' && news.has(await $.session.id())
     await update($, doing, () => e.status)
@@ -616,6 +696,18 @@ export const register: Register = on => {
     await update($, snap, v => ({ ...v, note: isNew ? NEW : { state: 'checking', words: '' } }))
     return next(e)
   })
+
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    const done = await next(e)
+    try {
+      const own = await ownFile($)
+      const root = (await $.session.repo())?.root
+      const title = done.sessionTitle ? undefined : titleFor(root?.replace(/\/+$/, '').split('/').pop(), own)
+      await nameLine($, titleOf(own), title ?? done.sessionTitle ?? titleOf(own))
+      if (title) return { ...done, sessionTitle: title }
+    } catch {} // a prompt is never held up over its session's name
+    return done
+  }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
     const u = e.usage
@@ -628,10 +720,10 @@ export const register: Register = on => {
         const line = JSON.stringify({
           t: Math.floor(at / 1000), s: await $.session.id(), p: folder.replace(/\/+$/, '').split('/').pop(), m: u.model,
           i: u.input_tokens, o: u.output_tokens, w: u.cache_creation_input_tokens, h: u.ephemeral_1h_input_tokens ?? 0,
-          r: u.cache_read_input_tokens,
+          r: u.cache_read_input_tokens, a: await kindOf($, e.agentId), ok: committed.delete(e.agentId ?? '') ? 1 : undefined,
         })
-        const home = (await $.env.get('HOME')) ?? ''
-        await $.process.run(['/bin/sh', '-c', APPEND, 'sh', `${home}/Library/Application Support/mtats/agents`,
+        await settle($)
+        await $.process.run(['/bin/sh', '-c', APPEND, 'sh', agentsFolder(),
           `usage-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.jsonl`], { stdin: line + '\n' })
       } catch {} // a turn is never held up or lost over its count
     }
@@ -640,6 +732,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     stopRoll?.()
+    committed.clear()
     installed = { at: -LOOK_MS }
     counted = { day: '', sig: '', tally: null, total: 0, sessions: {} }
     older = null
@@ -658,6 +751,7 @@ export const register: Register = on => {
     drawn = ''
     cache = new Map()
     house = ''
+    linuxData = undefined
     known = new Map()
     kinds = { at: 0, names: {} }
     lastBeat = 0
@@ -719,7 +813,7 @@ export const register: Register = on => {
     recount = countDay
 
     const tick = async () => {
-      house ||= (await $.env.get('HOME')) ?? ''
+      await settle($)
       const folder = agentsFolder()
       await countDay()
       await clean($, dayName(new Date(await $.clock.now())))
@@ -894,7 +988,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
     const { shown, gain, wrote } = await read($, score)
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote)
+    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote, await read($, label))
     const general = (
       <Text wrap="truncate">
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}
@@ -941,7 +1035,7 @@ export const register: Register = on => {
       if (moves(a)) return { text: 'Keep open', why: 'working', color: 'error' }
       if (status === 'busy') return canClose('busy', 0, 0, null)
       // Never safe on a guess.
-      if (command?.kind === 'stuck') return { text: 'Look before closing', why: `${command.name} probably stuck ${ago(command.age * 1000)}`, color: 'warning' }
+      if (command?.kind === 'stuck') return { text: 'Look before closing', why: `background command: ${command.name}`, color: 'warning' }
       if (command) return { text: 'Keep open', why: `waiting: ${command.name}`, color: 'error' }
       if (status === 'shell') return { text: 'Look before closing', why: 'a background command is running', color: 'warning' }
       // Without Claude Code's own word, that it is at its prompt is only a guess.
@@ -993,7 +1087,7 @@ export const register: Register = on => {
       const command = l.commands[a.id]
       const isEnded = /^(idle|shell)$/.test(statusOf(a))
       if (command?.kind === 'waiting') return `waiting: ${command.name}`
-      if (command && isEnded) return `${command.name} probably stuck ${ago(command.age * 1000)}`
+      if (command && isEnded) return `${isNarrow ? 'stuck?' : 'command probably stuck'} ${ago(command.age * 1000)}`
       // The list's own word may be "running", which would say it moves: only the time of a reply is taken from it.
       if (isEnded) return news.has(a.id) ? 'new' : a.replied ? saysOf(a, s.now) : a.tool === 'claude' ? 'at its prompt' : 'not moving'
       const beat = l.others[a.id]
@@ -1054,25 +1148,27 @@ export const register: Register = on => {
     const all_ = [[working, 'working'], [inTurn, 'in a turn'], [still, 'not moving'], [quiet, 'quiet'], [safe, 'safe to close']] as const
     const joined = (gone: string[]) => all_.filter(([n, w]) => n > 0 && !gone.includes(w)).map(([n, w]) => `${n} ${w}`).join(' · ')
     let counts = joined([]) || (first ? '' : '0 working')
-    let need = first ? `${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
+    // The button that goes to the first of them, in the list's order.
+    const dot = first ? `● ${waiting.length} need${waiting.length === 1 ? 's' : ''} you` : ''
+    let need = ''
     let head = summary
     if (first && !open) {
       // A name stands whole while there are words that matter less: they go one at a time, least first.
       const LEAST = ['quiet', 'not moving', 'in a turn', 'working', 'safe to close']
       // The button and the gap stand before the words.
-      const length = (name: string) => cols([head, [`${need}: ${name}`, counts].filter(Boolean).join(' · ')].join(' · ')) + 10
+      const length = (name: string) => cols([head, [name, counts].filter(Boolean).join(' · ')].join(' · ')) + cols(dot) + 12
       let when = `, ${since(first)}`
       for (let gone = 0; length(first.name + when) > width && gone <= LEAST.length + 1; gone++) {
         if (gone < LEAST.length) counts = joined(LEAST.slice(0, gone + 1))
         else if (gone === LEAST.length) head = 'Others'
         else when = ''
       }
-      need += `: ${cut(first.name, Math.max(8, cols(first.name) - Math.max(0, length(first.name + when) - width)))}${when}`
+      need = `${cut(first.name, Math.max(8, cols(first.name) - Math.max(0, length(first.name + when) - width)))}${when}`
     }
     const tail = [need, counts].filter(Boolean).join(' · ')
     // The app brings the terminal tab of that session to the front.
     const jump = async (a: Session) => {
-      const { exitCode } = await $.process.run(['/usr/bin/open', a.link ?? 'mtats://agent/' + a.id])
+      const { exitCode } = await $.process.run([linuxData ? '/usr/bin/xdg-open' : '/usr/bin/open', a.link ?? 'mtats://agent/' + a.id])
       if (exitCode !== 0) await $.ui.toast('mtats is not running, so it cannot open that session.')
     }
     // Claude Code's own /rename names the session and writes the title of its tab, in every terminal that takes one.
@@ -1082,7 +1178,7 @@ export const register: Register = on => {
     }
     const wordStyle = (a: Session): Omit<Part, 'text'> =>
       groupOf(a) === 0 ? { color: 'warning', bold: true } : moves(a) ? glow
-        : stateOf(a).includes('probably stuck') ? { color: 'warning' } : stateOf(a).startsWith('waiting:') ? {} : { dim: true }
+        : /^(stuck\?|command probably stuck) /.test(stateOf(a)) ? { color: 'warning' } : stateOf(a).startsWith('waiting:') ? {} : { dim: true }
 
     const otherRow = (a: Session, i: number) => {
       const cells = otherRows[i]!
@@ -1150,6 +1246,11 @@ export const register: Register = on => {
             <Box key="others-button" flexShrink={0}>
               <Button key="others" label={open ? 'Hide' : 'Show'} onPress={async () => { await update($, from, () => 0); await update($, isOpen, v => !v); switched(!open) }} />
             </Box>
+            {first && (
+              <Box key="needy-button" flexShrink={0}>
+                <Button key="needy" plain label={dot} onPress={() => jump(first)}><Text color="warning" bold>{dot}</Text></Button>
+              </Box>
+            )}
             <Text wrap="truncate">{head}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}</Text>
           </Box>
         )}

@@ -2,7 +2,7 @@
 
 Update this file in every change that alters it. It holds what mtats should be; a later decision replaces an earlier one. **(wanted)** = wanted, not built yet.
 
-A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**.
+A small, plain system monitor for the Mac's menu bar that shows what every coding agent is doing, so the person only has to steer. Functional, polished, not flashy. Delight comes from live, true numbers, never decoration. Do housekeeping for the person; say each fact once; use generic words, not one person's setup. The terminal lines are a mod in `mods/`: **no release installs it (wanted)**. The status line helper that setup copied follows the app's updates by itself.
 
 ## Menu bar
 - The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.
@@ -24,10 +24,15 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 - General ends in a plain row, the version and Quit, not a box of its own.
 
 ## Agents and names
+- Agents other people use show too, as running: aider, amp, Copilot, Crush, Cursor's agent, Gemini, goose, opencode, Qwen, and any name the person writes in `~/.config/mtats/agents`, one a line. Only listed names, never a guess from what a process looks like (an editor or a pager must not show). No reporting and no fetched list.
+- A stopped Codex session is not kept: Codex documents no file that says it waits.
 - mAgents is installed by default, with its own Settings page.
 - The extras of mAgents are free for the first month, then paid; when the month ends unpaid, only the extras stop. A developer option ends the trial after one minute. **(wanted, not released)**
 - Better agent names are one of the paid extras. **(wanted, not released)**
 - Its menu bar item keeps its three numbers (agents, share of the week's tokens, token score) and the coloured percent while a session waits: only a short yellow mark with the count, "● 1", goes in front. "1 needs you" is said in the panel, the tooltip and VoiceOver.
+- One click goes to the most pressing agent, the first in the lists' own order: a press on that yellow mark in the menu bar (the rest of the item opens the panel), and a `● 2 need you` button in the terminal lines, not counting this session. Both show only while one needs you.
+- The panel says what the last two weeks tell about cost by model, by helper role (worker, scout, etc.), and how many turns committing sessions took: each figure with how much it stands on and never a "you should". At list prices, from the mod's own day files, no network and no model call.
+- When the week runs short at the current pace, the panel says when: "runs short Wed 3pm".
 - The panel says "Safe to close" in place of "idle", with the terminal's verdict as the mod wrote it; the app works out none of its own, and a verdict older than 150 s is not shown.
 - Names made from folder, project and task, in mtats only **(wanted)**. Choices at setup: on-device (Apple Intelligence; gets folder, session name, recent context) or your own key or model (gets only path and session name). A fallback where Apple's model is missing, as in a VM. Ask once, at setup, before spending someone's tokens.
 - Never rename a terminal tab unasked. A discreet button renames it, in the common Mac terminals (few tried).

@@ -80,6 +80,7 @@ final class ReopenDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 }
+if !isSmokeTest && !printsTicks { DispatchQueue.global(qos: .utility).async { updateHelper() } }
 let reopenDelegate = ReopenDelegate()
 app.delegate = reopenDelegate
 
