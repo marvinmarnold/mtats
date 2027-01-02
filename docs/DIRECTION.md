@@ -7,12 +7,13 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 ## Menu bar
 - The agents item is three numbers: agents, week's limit used, token score. The score should keep visibly climbing and reward using tokens well, not just a lot.
 - One colour code with the terminal: red limit or danger, yellow waits for you, green at work, blue room to spare, gray normal **(wanted in the app)**.
-- Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over. The app has the yellow; the rest is **(wanted)**.
+- Colour the week's figure by pace, not a fixed percent: gray on pace, blue under, yellow over, glowing red far over. The panel's week bar has all four; the menu bar has the yellow, the rest there is **(wanted)**.
 - Within one week the used percent never goes down: a resumed session repeats an old one. It goes down only when two sessions or more have said less for ten minutes (a correction), or the reset time has moved on.
 - Little space inside and between items. Ours is only what keeps a number from moving its neighbours: a figure has the room of two digits ("100%" is set narrow), a dash only its own. macOS puts 8 pt on each side of every item, which no app can change.
 - What iStat Menus has and what we take of it: `docs/ISTAT.md`.
 
 ## Panel
+- Two looks (user, 2027-01-01). Scannable by default: agents under headings by state, the week coloured by pace and said in words, the token score rolling as it changes (not with Reduce Motion). "Hype mode" is a switch, off by default, that adds emojis, our own captions (no brands or known memes) and pulsing state marks.
 - A click shows only what was clicked: agents do not bring CPU and the rest.
 - A click on an agent opens its session. Same order and names as in the terminal **(wanted)**.
 - Checkup: what people wonder about and common monitors do not show together, such as why a Mac is awake. It has no item and stands below CPU.
@@ -60,6 +61,7 @@ A small, plain system monitor for the Mac's menu bar that shows what every codin
 
 ## Where wishes met
 - Fun Settings and rising numbers vs a utilitarian look: both, through live data and polish.
+- Hype vs utilitarian: plain unless the person turns Hype mode on.
 - Colour above a fixed percent vs by pace: pace.
 - Plugin added from a library vs installed by default: default.
 - Remove idle sessions vs lose no information: fold those with a tab; drop finished ones and idle ones without a tab.

@@ -97,7 +97,7 @@ public final class AgentsWidget: MTatsWidget {
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
                         board: ScoreBoard? = nil, waiting: [String: Double?] = [:], others: [OtherLimit] = [],
                         safe: Set<String> = [], yesterday: [DailySummary.Project] = [],
-                        insights: [Insight] = [], now: Date = Date()) -> Reading {
+                        insights: [Insight] = [], now: Date = Date(), hype: Bool = UserDefaults.standard.bool(forKey: "hypeMode")) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -121,10 +121,20 @@ public final class AgentsWidget: MTatsWidget {
         let safe = Set(summary.agents.filter { $0.live && $0.state == .idle && safe.contains($0.id) }.map(\.id))
         // Said in the head only where it stays one line of the panel.
         if !safe.isEmpty, top.count <= 24 { top += " · \(safe.count) safe to close" }
-        var rows = [Row("", top)]
+        // Hype mode (a Settings switch): an emoji and a caption of our own after the words. Off, the words stay as they are.
+        func say(_ words: String, _ extra: String) -> String { hype ? words + " " + extra : words }
+        var rows = [Row("", say(top, "🔥 the robots are clocked in"))]
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
-        rows += shown.filter(\.live).map { a in
+        // A heading where the state changes, in the list's own order, so one over each group.
+        let headings = [("Needs you", "🙋 your cue"), ("Working", "🛠️ tiny hands, big plans"), ("Running", "🏃 somewhere, presumably"), ("Idle", "🛋️ couch committee")]
+        var above: AgentState?
+        for a in shown where a.live {
+            if a.state != above {
+                let (words, extra) = headings[a.state.rawValue]
+                rows.append(Row("", say(words, extra)))
+                above = a.state
+            }
             var parts = [safe.contains(a.id) ? "Safe to close" : a.words]
             // How long it has waited, where its file says; else, as for the others, how long it has run.
             let since = a.state == .needsYou ? waiting[a.id] ?? nil : nil
@@ -134,7 +144,7 @@ public final class AgentsWidget: MTatsWidget {
             parts.append(a.folder)
             if since == nil, let started = a.started { parts.append(age(now.timeIntervalSince1970 - started)) }
             if let by = a.startedBy { parts.append("started by " + by) }
-            return Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id))
+            rows.append(Row(a.name, parts.joined(separator: " · "), link: AgentLink.url(a.id)))
         }
         // These wait, but not for the person now: a group of their own, never counted in the bar.
         let stopped = shown.filter { !$0.live }
@@ -155,12 +165,17 @@ public final class AgentsWidget: MTatsWidget {
                 // The host colours the percent in the bar by "runs short".
                 used += ", runs short " + exhausts.formatted(.dateTime.weekday(.abbreviated).hour())
             }
-            // The host draws a tick on the bar where these words say (PanelLayout.mark).
-            if let mark = onTrack(resets, now: now) { used += String(format: ", on track %.0f%%", mark * 100) }
+            // The host draws a tick on the bar where these words say (PanelLayout.mark), and colours it by the pace.
+            var pace: [Row] = []
+            if let mark = onTrack(resets, now: now) {
+                used += String(format: ", on track %.0f%%", mark * 100)
+                pace = [Row("", say(String(format: "%.0f%% used, %.0f%% of the week gone", percent, mark * 100), "🧮 the week is doing math"))]
+            }
             rows.append(Row("Claude week", used, fraction: percent / 100))
-            rows.append(Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
+            rows += pace + [Row("Resets", resets.formatted(.dateTime.weekday(.abbreviated).hour().minute()))]
         }
-        rows += OtherLimit.rows(others, now: now) + (board?.rows ?? [])
+        let scores = (board?.rows ?? []).map { $0.label == "Token score" ? Row($0.label, say($0.value, "🌱 points are sprouting")) : $0 }
+        rows += OtherLimit.rows(others, now: now) + scores
         // A headed list: its note ends it, and needs the full stop to be read as a note.
         if !yesterday.isEmpty {
             rows.append(Row("", "Yesterday by project"))
