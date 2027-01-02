@@ -40,7 +40,7 @@ final class CloseVerdictTests: XCTestCase {
         let agents = [AgentEntry(id: "a", name: "tide", state: .idle), AgentEntry(id: "b", name: "dune", state: .working)]
         let rows = AgentsWidget.reading(AgentSummary(agents: agents), weekly: .notSetUp, safe: ["a", "b"]).rows
         XCTAssertEqual(rows[0].value, "2 agents · 1 idle · 1 safe to close")
-        XCTAssertTrue(rows[1].value.hasPrefix("Safe to close · "), rows[1].value)
-        XCTAssertTrue(rows[2].value.hasPrefix("working · "), "only an idle one: \(rows[2].value)")
+        XCTAssertTrue(rows[2].value.hasPrefix("Safe to close · "), rows[2].value)
+        XCTAssertTrue(rows[4].value.hasPrefix("working · "), "only an idle one: \(rows[4].value)")
     }
 }

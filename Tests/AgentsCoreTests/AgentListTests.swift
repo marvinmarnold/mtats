@@ -99,7 +99,7 @@ final class AgentListTests: XCTestCase {
         XCTAssertTrue(strip.hasSuffix("  +2 stopped"), strip)
         let live = agents.filter(\.live).map(\.name)
         XCTAssertEqual(live, ["tide", "moth", "kite"])
-        XCTAssertEqual(rows.dropFirst().prefix(3).map(\.label), live)
+        XCTAssertEqual(rows.filter { !$0.label.isEmpty }.prefix(3).map(\.label), live)
         let places = live.compactMap { strip.range(of: $0)?.lowerBound }
         XCTAssertEqual(places.count, 3)
         XCTAssertEqual(places, places.sorted())

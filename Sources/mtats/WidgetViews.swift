@@ -160,8 +160,7 @@ private enum GPUGlyph {
             }
             func line(_ x: CGFloat, _ y: CGFloat, _ endX: CGFloat, _ endY: CGFloat) -> NSBezierPath {
                 let path = NSBezierPath()
-                path.move(to: NSPoint(x: x * u, y: y * u))
-                path.line(to: NSPoint(x: endX * u, y: endY * u))
+                path.move(to: NSPoint(x: x * u, y: y * u)); path.line(to: NSPoint(x: endX * u, y: endY * u))
                 return path
             }
             NSColor.black.set()
@@ -328,7 +327,7 @@ private struct RowLine: View {
             if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 || row.value.count > 6 {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
-                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(tint(row.value, held)).accessibilityLabel(row.label)
                         .overlay {
                             if let mark = PanelLayout.mark(row.value) {
                                 GeometryReader { space in
@@ -346,10 +345,16 @@ private struct RowLine: View {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(minWidth: Grid.name, alignment: .leading)
                 Spacer(minLength: 0)
                 // A value in words, such as the memory pressure, may take a second line.
-                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1).contentTransition(.numericText()).animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default, value: row.label == "Token score" ? row.value : "")
             }
         }
         .help("\(row.label): \(row.value)")
+    }
+    /// The week's bar by its pace, with the thresholds of mods/mtats/hooks/band.tsx; other bars by how full they are.
+    private func tint(_ value: String, _ held: Double) -> Color {
+        guard let mark = PanelLayout.mark(value), let used = Double(value.prefix(while: \.isNumber)) else { return Severity(fraction: held).color }
+        let ahead = used - (mark * 100).rounded()
+        return ahead >= 20 ? .red : ahead > 5 || used >= 100 ? Color(nsColor: .needsYou) : ahead < -5 ? .blue : .gray
     }
 }
 
@@ -360,7 +365,7 @@ private struct StateMark: View {
         let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
             : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
             : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : value.hasPrefix("Safe") ? ("checkmark.circle", .green) : ("circle", .secondary)
-        Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+        Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true).symbolEffect(.pulse, isActive: UserDefaults.standard.bool(forKey: "hypeMode"))
     }
 }
 
