@@ -82,12 +82,9 @@ public final class SettingsStore: ObservableObject {
         set { save(newValue, "publicIPLookupEnabled") }
     }
 
-    /// One item for all (true), one for each (false), or no choice: `BarLayout.isCompact` then decides. Falls back to the key rc.1/rc.2 used.
+    /// One item for all (true), one for each (false), or no choice: `BarLayout.isCompact` then decides.
     public var compactMenuBar: Bool? {
-        get { (defaults.object(forKey: "compactMenuBar") ?? defaults.object(forKey: "combineMenuBarItems")) as? Bool }
-        set {
-            defaults.removeObject(forKey: "combineMenuBarItems")
-            save(newValue, "compactMenuBar")
-        }
+        get { defaults.object(forKey: "compactMenuBar") as? Bool }
+        set { save(newValue, "compactMenuBar") }
     }
 }

@@ -86,10 +86,13 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(out(15, left: 167))
         XCTAssertTrue(out(100, left: 1))
         XCTAssertFalse(WeeklyLimit.stale.runsOut(now: now))
-        for (hours, value) in [(84.0, "84%, runs short, on track 50%"), (3.36, "84%, on track 98%")] {
-            let rows = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + hours * 3600), now: now).rows
-            XCTAssertTrue(rows.contains(Row("Claude week", value, fraction: 0.84)), value)
-        }
+        // "runs short" now includes the ETA; the exact format depends on system locale but includes the weekday
+        let rows84 = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + 84 * 3600), now: now).rows
+        let week84 = rows84.first { $0.label == "Claude week" }?.value ?? ""
+        XCTAssertTrue(week84.hasPrefix("84%, runs short "), week84)
+        XCTAssertTrue(week84.contains("on track 50%"), week84)
+        let rows3 = AgentsWidget.reading(AgentSummary(agents: []), weekly: .at(percent: 84, resets: now + 3.36 * 3600), now: now).rows
+        XCTAssertTrue(rows3.contains(Row("Claude week", "84%, on track 98%", fraction: 0.84)))
     }
 
     func testTheLabelMarksASessionThatNeedsYou() {
@@ -100,7 +103,8 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(reading.lines, [Line("● 1  1 · 37%")])
         XCTAssertEqual(reading.severity, .warning)
         XCTAssertEqual(reading.rows.first?.value, "1 agent · 1 needs you")
-        XCTAssertEqual(reading.rows[1], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
+        XCTAssertEqual(reading.rows[1], Row("", "Needs you"))
+        XCTAssertEqual(reading.rows[2], Row("tide", "needs you: input needed · Claude Code · 2 subtasks · hill · 2h"))
         let none = AgentsWidget.reading(AgentSummary(agents: []), weekly: .notSetUp)
         XCTAssertEqual(none.lines, [])
         XCTAssertFalse(none.rows.contains { $0.value.contains("%") })
@@ -227,7 +231,7 @@ final class AgentsTests: XCTestCase {
         (waiting.cwd, waiting.waitingFor, waiting.started) = ("/a/hill", "input needed", 100)
         func row(_ since: [String: Double?]) -> String {
             AgentsWidget.reading(AgentSummary(agents: [waiting]), weekly: .notSetUp, waiting: since,
-                                 now: Date(timeIntervalSince1970: 7300)).rows[1].value
+                                 now: Date(timeIntervalSince1970: 7300)).rows[2].value
         }
         XCTAssertEqual(row(["a": 7060]), "needs you: input needed · waiting 4m · Claude Code · hill")
         XCTAssertEqual(row(["a": nil]), "needs you: input needed · Claude Code · hill · 2h")
@@ -263,6 +267,28 @@ final class AgentsTests: XCTestCase {
         XCTAssertFalse(ClaudeAgents.isProgram("/usr/bin"))
         XCTAssertTrue(ClaudeAgents.isProgram("/bin/sh"))
         XCTAssertTrue(SystemProcesses().table().contains { $0.pid == getpid() })
+    }
+
+    func testHeadingsStandOverTheGroupsAndHypeModeOnlyAddsWords() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let agents = AgentList.sorted([AgentEntry(id: "a", name: "tide", state: .idle), AgentEntry(id: "b", name: "dune", state: .working),
+                                       AgentEntry(id: "c", name: "moth", state: .running), AgentEntry(id: "d", name: "kite", state: .needsYou),
+                                       AgentEntry(id: "e", name: "fern", state: .working)])
+        func rows(_ hype: Bool) -> [Row] {
+            AgentsWidget.reading(AgentSummary(agents: agents), weekly: .at(percent: 42, resets: now + 7 * 86400 * 0.7), now: now, hype: hype).rows
+        }
+        let plain = rows(false), hyped = rows(true)
+        XCTAssertEqual(plain.filter { $0.link == nil && $0.label.isEmpty }.map(\.value).dropFirst(),
+                       ["Needs you", "Working", "Idle", "Running", "42% used, 30% of the week gone"])
+        XCTAssertEqual(plain.count, hyped.count)
+        for (off, on) in zip(plain, hyped) {
+            XCTAssertEqual(off.label, on.label)
+            XCTAssertTrue(on.value.hasPrefix(off.value), on.value)
+            if off.link != nil || off.fraction != nil { XCTAssertEqual(off, on) }
+        }
+        for heading in hyped[1...].filter({ $0.label.isEmpty && !$0.value.contains("%") }) {
+            XCTAssertTrue(heading.value.count <= 48 && !heading.value.contains { $0.isNumber || ".…".contains($0) }, heading.value)
+        }
     }
 
     func testWorkStartsOnlyFromACallAndItsResultIsPostedAsItLands() {

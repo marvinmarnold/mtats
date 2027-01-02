@@ -7,7 +7,7 @@ final class BarLookTests: XCTestCase {
     func test_settingsFromBeforeTheChoice_keepTextAndThePluginsOrder() {
         let defaults = temporaryDefaults()
         defaults.set(false, forKey: "widget.ram.enabled")
-        defaults.set(true, forKey: "combineMenuBarItems")
+        defaults.set(true, forKey: "compactMenuBar")
         let settings = SettingsStore(defaults: defaults)
         XCTAssertEqual(settings.look(widgetID: "cpu"), .text)
         XCTAssertEqual(settings.ordered(["a", "b", "c"]) { $0 }, ["a", "b", "c"])

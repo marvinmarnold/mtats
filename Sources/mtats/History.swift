@@ -7,18 +7,13 @@ struct Sample: Equatable, Codable { let time: Date; let value: Double }
 /// The last loads of one widget, in memory only (docs/budgets.md row 6): the oldest makes room for the newest.
 struct History {
     static let capacity = 300
-    private var held: [Sample] = []
-    private var oldest = 0
+    /// Oldest first.
+    private(set) var samples: [Sample] = []
 
     mutating func append(_ value: Double, at time: Date) {
-        let sample = Sample(time: time, value: min(max(value, 0), 1))
-        guard held.count == Self.capacity else { return held.append(sample) }
-        held[oldest] = sample
-        oldest = (oldest + 1) % Self.capacity
+        samples.append(Sample(time: time, value: min(max(value, 0), 1)))
+        if samples.count > Self.capacity { samples.removeFirst() }
     }
-
-    /// Oldest first.
-    var samples: [Sample] { Array(held[oldest...] + held[..<oldest]) }
 }
 
 /// Where a sample stands in the graph. The scale is always 0 to 100%, and each sample has a column of its own with

@@ -71,7 +71,7 @@ grep -q rung <<<"$OUT" && fail "there is no rung before 0.2.0: $OUT"
 refuses "rung for 0.2: 1900, product code 2000: a stable 0.2.999 needs both" --release 0.2.999
 refuses "rung for 0.3: 1608" --release 0.3.999
 passes "rung for 0.2: 1900, product code 2000: 100 lines over, this candidate cannot become the stable release as it is" --release 0.2.999-rc.1
-passes "rung for 0.4: 3636, product code 2000: within the rung" --release 0.4.999
+passes "rung for 0.4: 3715, product code 2000: within the rung" --release 0.4.999
 passes "rung for 9.9: 3500, product code 2000: within the rung" --release 9.9.999
 # Within the rung means the code and the number.
 rm Sources/Core1/Big*; product_tree 1900
@@ -101,4 +101,13 @@ echo 309 >Scripts/line-ceiling-checkup.txt
 passes "checkup plugin: 309 lines, ceiling 309, room 0"
 passes "product code: 1900 lines, ceiling 1900, room 0"
 echo more >>Sources/CheckupCore/A.swift; refuses "1 lines too many for Scripts/line-ceiling-checkup.txt"
+echo 310 >Scripts/line-ceiling-checkup.txt
+
+# The helper and the mod have their own numbers too; tests and fixtures do not count.
+mkdir -p Tools/helper mods/m/fixtures; seq 40 >Tools/helper/main.swift; seq 20 >mods/m/a.tsx; seq 99 >mods/m/a.test.tsx; seq 99 >mods/m/fixtures/f.ts
+echo 40 >Scripts/line-ceiling-helper.txt; echo 20 >Scripts/line-ceiling-mod.txt
+passes "helper: 40 lines, ceiling 40, room 0"
+passes "mod: 20 lines, ceiling 20, room 0"
+echo more >>Tools/helper/main.swift; refuses "Tools is 1 lines too many for Scripts/line-ceiling-helper.txt"
+rm Scripts/line-ceiling-helper.txt; refuses "line-ceiling-helper.txt"
 exit 0

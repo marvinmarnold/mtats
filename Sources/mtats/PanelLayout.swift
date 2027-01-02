@@ -17,10 +17,7 @@ enum PanelLayout {
 
     static func parts(_ rows: [Row]) -> [PanelPart] {
         var parts: [PanelPart] = [], run: [Row] = []
-        func endRun() {
-            parts += run.count < columnsFrom ? run.map(PanelPart.row) : [.columns(run)]
-            run = []
-        }
+        func endRun() { parts += run.count < columnsFrom ? run.map(PanelPart.row) : [.columns(run)]; run = [] }
         let stopped = rows.filter(isStopped)
         for (index, row) in rows.enumerated() {
             if let stem = numberedStem(row) {
@@ -46,8 +43,8 @@ enum PanelLayout {
         if let at = parts.firstIndex(where: { if case .columns = $0 { return true } else { return false } }), at > 1 {
             parts.insert(parts.remove(at: at), at: 1)
         }
-        // A headed list ends with its note and goes last, so that no other figure reads as one of its entries.
-        if let from = parts.firstIndex(where: { if case .heading = $0 { return true } else { return false } }),
+        // A headed list ends with its note and goes last, so that no other figure reads as one of its entries. A heading over linked rows (the agents') is none: they stay on top.
+        if let from = parts.indices.first(where: { if case .heading = parts[$0], case .row(let next) = parts[min($0 + 1, parts.count - 1)] { return next.link == nil } else { return false } }),
            let to = parts[from...].firstIndex(where: { if case .row(let row) = $0 { return row.label.isEmpty } else { return false } }) {
             let list = parts[from...to]
             parts.removeSubrange(from...to)

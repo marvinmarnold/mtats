@@ -33,6 +33,7 @@ struct WidgetLabel {
     private(set) var size = CGSize.zero
     /// What VoiceOver says after the widget's name.
     let spokenValue: String, waiting: String? // waiting: a first line's mark "● 2" in words, for the tooltip and VoiceOver
+    private(set) var markEnd: CGFloat? // where that mark ends: a press up to here is a press on it
 
     init(icon: String?, lines: [Line], severity: Severity, spoken: String = "", look: BarLook = .text, loads: [Double] = [], runsOut: Bool = false) {
         let shown = Array(lines.prefix(2))
@@ -75,7 +76,7 @@ struct WidgetLabel {
                     x = side.width + 1
                 }
                 let styled = NSMutableAttributedString(string: text as String, attributes: own)
-                if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign) }
+                if waiting != nil, severity != .critical, case let sign = text.range(of: "^● [0-9]+", options: .regularExpression), sign.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: sign); markEnd = x + styled.attributedSubstring(from: NSRange(location: 0, length: NSMaxRange(sign))).size().width }
                 if runsOut, case let number = text.range(of: "[0-9]+%", options: .regularExpression), number.location != NSNotFound { styled.addAttribute(.foregroundColor, value: NSColor.needsYou, range: number) }
                 content.append((.text(styled), CGRect(x: x + (lineSize.width - measured.width) / (one ? 2 : 1), y: inner.height + (row - measured.height) / 2,
                                                                width: measured.width, height: measured.height)))
@@ -89,6 +90,7 @@ struct WidgetLabel {
             pieces.append((piece, CGRect(x: 0, y: (size.height - side.height) / 2, width: side.width, height: side.height)))
             x = side.width + (content.isEmpty ? 0 : 2)
         }
+        markEnd = markEnd.map { $0 + x }
         pieces += content.map { ($0.0, $0.1.offsetBy(dx: x, dy: (size.height - inner.height) / 2)) }
         size.width = x + inner.width
     }
@@ -158,8 +160,7 @@ private enum GPUGlyph {
             }
             func line(_ x: CGFloat, _ y: CGFloat, _ endX: CGFloat, _ endY: CGFloat) -> NSBezierPath {
                 let path = NSBezierPath()
-                path.move(to: NSPoint(x: x * u, y: y * u))
-                path.line(to: NSPoint(x: endX * u, y: endY * u))
+                path.move(to: NSPoint(x: x * u, y: y * u)); path.line(to: NSPoint(x: endX * u, y: endY * u))
                 return path
             }
             NSColor.black.set()
@@ -326,7 +327,7 @@ private struct RowLine: View {
             if let held = row.fraction.map({ min(max($0, 0), 1) }), row.label.count > 12 || row.value.count > 6 {
                 VStack(spacing: 0) {
                     HStack { Text(row.label).lineLimit(1).truncationMode(.middle); Spacer(); Text(row.value) }
-                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(Severity(fraction: held).color).accessibilityLabel(row.label)
+                    ProgressView(value: held).controlSize(.small).frame(height: 10).tint(tint(row.value, held)).accessibilityLabel(row.label)
                         .overlay {
                             if let mark = PanelLayout.mark(row.value) {
                                 GeometryReader { space in
@@ -344,21 +345,16 @@ private struct RowLine: View {
                 Text(row.label).lineLimit(1).truncationMode(.middle).frame(minWidth: Grid.name, alignment: .leading)
                 Spacer(minLength: 0)
                 // A value in words, such as the memory pressure, may take a second line.
-                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                Text(row.value).lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).layoutPriority(1).contentTransition(.numericText()).animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default, value: row.label == "Token score" ? row.value : "")
             }
         }
         .help("\(row.label): \(row.value)")
     }
-}
-
-/// The state an agent's row begins with, as a mark whose shape says it without its colour.
-private struct StateMark: View {
-    let value: String
-    var body: some View {
-        let (name, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
-            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
-            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : value.hasPrefix("Safe") ? ("checkmark.circle", .green) : ("circle", .secondary)
-        Image(systemName: name).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+    /// The week's bar by its pace, with the thresholds of mods/mtats/hooks/band.tsx; other bars by how full they are.
+    private func tint(_ value: String, _ held: Double) -> Color {
+        guard let mark = PanelLayout.mark(value), let used = Double(value.prefix(while: \.isNumber)) else { return Severity(fraction: held).color }
+        let ahead = used - (mark * 100).rounded()
+        return ahead >= 20 ? .red : ahead > 5 || used >= 100 ? Color(nsColor: .needsYou) : ahead < -5 ? .blue : .gray
     }
 }
 
@@ -370,9 +366,14 @@ private struct LinkedRow: View {
     @State private var hovering = false
     var body: some View {
         let chosen = row.link != nil && selection?.link == row.link
+        // The state an agent's row begins with, as a mark whose shape says it without its colour.
+        let value = row.value
+        let (mark, color): (String, Color) = value.hasPrefix("needs you") ? ("exclamationmark.triangle.fill", Color(nsColor: .needsYou))
+            : value.hasPrefix("working") ? ("circle.fill", .green) : value.hasPrefix("idle") ? ("pause.circle", .secondary)
+            : value.hasPrefix("stopped") ? ("stop.fill", .secondary) : value.hasPrefix("Safe") ? ("checkmark.circle", .green) : ("circle", .secondary)
         Button(action: act) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                StateMark(value: row.value)
+                Image(systemName: mark).font(.system(size: 9)).foregroundStyle(color).frame(width: 12).accessibilityHidden(true).symbolEffect(.pulse, isActive: UserDefaults.standard.bool(forKey: "hypeMode"))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.label).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     Text(row.value).font(.system(size: 10)).foregroundStyle(row.value.hasPrefix("needs you") ? Color.primary : Color.secondary)

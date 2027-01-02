@@ -1,0 +1,23 @@
+{
+  "input": {
+    "volumes": [],
+    "rates": null
+  },
+  "menu_bar": [
+    "  — "
+  ],
+  "dropdown": [
+    [
+      "",
+      "Waiting for data…"
+    ],
+    [
+      "Read",
+      "—"
+    ],
+    [
+      "Write",
+      "—"
+    ]
+  ]
+}

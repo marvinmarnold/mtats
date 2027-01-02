@@ -156,8 +156,6 @@ final class WidgetStore {
         if label != state.label { state.label = label }
     }
 
-    func hasLoad(_ id: String) -> Bool { states.contains { $0.widget.id == id && $0.held?.reading.load != nil } }
-
     private func soon(_ seconds: TimeInterval) { timer?.fireDate = Date(timeIntervalSinceNow: seconds) }
 
     /// The timer exists only with something to sample on a display that is awake, at 5 s in Low Power Mode.

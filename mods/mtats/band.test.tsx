@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
+import { tabOf, titleFor } from './hooks/name'
 import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 import { isNewer, newerThanRunning, VERSION } from './hooks/version'
@@ -57,6 +58,8 @@ let clipboard: 'takes' | 'refuses' | 'throws' = 'takes'
 let isOld = false
 let isUnplaced = false
 
+// The environment of a Linux machine, or undefined on a Mac.
+let linux: Record<string, string> | undefined
 function engine(on: any, helpers: number, cache: string | null, list?: object[], notes?: object, days: Days = {}, at = NOW) {
   const clock = mock.clock(on, { now: at })
   own = ''
@@ -65,6 +68,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   lives = {}
   reads = []
   rows = {}
+  const isLinux = !!linux
   const dayOf = (path: string) => days[/usage-(.*)\.jsonl$/.exec(path)?.[1] ?? '']
   on('fs.stat', (_: any, e: any) => {
     const name = e.path.slice(e.path.lastIndexOf('/') + 1)
@@ -89,7 +93,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
     })
     return { value: [...listed.value, ...others.map(o => ({ ...o, size: 0, mtimeMs: 0 }))] }
   })
-  mock.env(on, { HOME: '/h' })
+  mock.env(on, { HOME: '/h', ...(linux ?? {}) })
   panes = []
   copies = []
   clipboard = 'takes'
@@ -117,6 +121,7 @@ function engine(on: any, helpers: number, cache: string | null, list?: object[],
   on('state.get', (_: any, e: any, next: any) => (e.key === 'mode' ? { value: { value: 'bypassPermissions', version: 1 } } : next(e)))
   on('fs.read', (_: any, e: any) => {
     reads.push(e.path)
+    if (isLinux && e.path === '/proc/sys/kernel/ostype') return { value: 'Linux\n' }
     if (e.path.endsWith('/.claude-plugin/plugin.json')) return manifest ? { value: manifest } : { deny: 'ENOENT' }
     const pid = /\.claude\/sessions\/(\d+)\.json$/.exec(e.path)?.[1]
     if (pid) return { value: files[pid] ?? '' }
@@ -167,7 +172,7 @@ for (const width of [45, 60, 76, 100, 200]) {
     const seen = await words(ui)
     expect(seen.includes('shift+tab')).toBe(false)
     expect(textOf(await ui.drawn())).toContain(`${width < 64 ? '' : 'This session · '}${width < 100 ? '~/code…bsite' : '~/code/website'} · ● Keep open: 3 helpers at work`)
-    expect(textOf(await ui.drawn())).toContain(`${width < 64 ? 'Others' : 'Other sessions'} · 1 needs you`)
+    expect(textOf(await ui.drawn())).toContain('● 1 needs you')
     expect(seen).toContain('Helper number 0')
     await ui.press({ key: 'others' })
     await ui.press({ key: 'quiet' })
@@ -297,9 +302,18 @@ test('the closed line drops words before it cuts the name', async ($, on) => {
   const list = JSON.parse(CACHE).agents
   list[1] = { ...list[1], name }
   engine(on, 0, JSON.stringify({ agents: list.slice(0, 3) }))
+  const ran: unknown[] = []
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
   await start($)
   const ui = await $.ui.mount(hint(76))
-  expect(textOf(await ui.drawn())).toContain(`1 needs you: ${name}`)
+  expect(textOf(await ui.drawn())).toContain('● 1 needs you')
+  expect(textOf(await ui.drawn())).toContain(`· ${name}, `)
+  // The button goes to the one that needs you first, shut or open.
+  await ui.press({ key: 'needy' })
+  expect(JSON.stringify(ran)).toBe(JSON.stringify([['/usr/bin/open', list[1].link ?? 'mtats://agent/' + list[1].id]]))
   await ui.unmount()
 })
 
@@ -513,11 +527,59 @@ test('each turn that reports its use adds one line, a helper\'s too, under the r
   expect(line).toEqual({ t: NOW / 1000, s: 'me', p: 'website', m: 'claude-sonnet-5-6', i: 1, o: 2, w: 3, h: 2, r: 4 })
 })
 
+test('a line names the helper\'s type and says whether its turn committed, and nothing of the command', async ($, on) => {
+  engine(on, 1, null)
+  const lines: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.init?.stdin) lines.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('session.repo', () => ({ value: { root: '/h/code/website', remote: null, isKnown: false } }))
+  on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
+  let said = ''
+  on('tool.call', () => ({ result: {}, text: said }))
+  const usage = {
+    model: 'claude-sonnet-5-6', input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3,
+    cache_read_input_tokens: 4, ephemeral_5m_input_tokens: 1, ephemeral_1h_input_tokens: 2,
+  }
+  const turn = { answer: '', durationMs: 1, isAborted: false, reason: 'answer' as const, usage }
+  const bash = async (command: string, output: string, agentId?: string) => {
+    said = output
+    await $.tool.call({ tool: 'Bash', command, agentId } as any)
+  }
+  const done = async (turnId: string, agentId?: string) => {
+    await $.turn.complete({ ...turn, turnId, agentId })
+    return lines[lines.length - 1]
+  }
+
+  // Neither a failed commit, another command with such output, nor a look-alike command counts.
+  await bash('git commit -m secret', 'nothing to commit, working tree clean')
+  await bash('git log', '[main 1a2b3c4] secret')
+  await bash('git commit-graph write', '[main 1a2b3c4] secret')
+  expect('ok' in await done('a')).toBe(false)
+
+  await bash('git add a && git -C /h/x commit -m secret | tail -2', '[main 1a2b3c4] secret\n 1 file changed', 'h0')
+  // The helper's commit is not the main loop's, and it is said once.
+  const main = await done('b')
+  expect('ok' in main).toBe(false)
+  expect('a' in main).toBe(false)
+  const helper = await done('c', 'h0')
+  expect(helper.a).toBe('general-purpose')
+  expect(helper.ok).toBe(1)
+  expect(JSON.stringify(helper)).not.toContain('secret')
+  expect('ok' in await done('d', 'h0')).toBe(false)
+  // A helper the list does not have gets no type.
+  expect('a' in await done('e', 'gone')).toBe(false)
+
+  await bash('git commit -m x', '[detached HEAD 1a2b3c4] x')
+  expect((await done('f')).ok).toBe(1)
+})
+
 test('the same cache as the panel: its groups, order and words, and the counts agree', async ($, on) => {
   engine(on, 0, JSON.stringify(SCENE))
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('Other sessions · 1 needs you: tide, 6m · 1 in a turn · 2 quiet')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · tide, 6m · 1 in a turn · 2 quiet')
   // With this session, which is at work, these are the panel's 1 needs you, 2 working and 2 quiet.
   const others = SCENE.agents.filter(a => a.id !== 'me')
   expect([0, 1, 2, 3].map(g => others.filter(a => a.group === g).length)).toEqual([1, 1, 2, 1])
@@ -832,7 +894,7 @@ test('each row says what moves: tokens, processor, neither, an old mod, and a de
   }
   await start($)
   const ui = await $.ui.mount(hint(160))
-  expect(textOf(await ui.drawn())).toContain('1 needs you: asker, 10m · 2 working · 1 in a turn · 2 not moving')
+  expect(textOf(await ui.drawn())).toContain('Other sessions · asker, 10m · 2 working · 1 in a turn · 2 not moving')
   // A second look gives the processor, with the list still closed: it moves too.
   await clock.advance(20_000)
   lives.w = JSON.stringify({ out: 12_400, moved: NOW + 20_000 })
@@ -982,8 +1044,10 @@ test('each row says whether its tab can be closed, and only a note for the last 
   const seen = textOf(await ui.drawn())
   expect(seen).toMatch(/replied 2h ago +Safe to close [^\n]*?finished/)
   expect(seen).toMatch(/Can be closed +10m +- +open ask +still open: your comments/)
-  expect(seen).toMatch(/ls probably stuck 23h +Look before closing/)
+  // A program's bare name tells nobody what it is: the words say a command, its name stands behind them.
+  expect(seen).toMatch(/command probably stuck 23h +Look before closing [^\n]*background command: ls/)
   expect(seen).toMatch(/waiting: gh pr checks +Keep open/)
+  expect(textOf(await (await $.ui.mount(hint(55))).drawn())).toMatch(/stuck\? 23h/)
   expect(seen).toContain('1 safe to close')
   // A note older than the last reply says nothing, so those two stay folded.
   expect(seen).toContain('2 quiet')
@@ -1340,10 +1404,10 @@ test('Show and Hide stand first on their line, whatever the counts say after the
         : node.props?.key === 'others-line' || node.key === 'others-line' ? node : find(node.children ?? node.props?.children)
     return textOf(find(await ui.drawn()))
   }
-  expect(await line()).toMatch(/^ShowOther sessions · /)
+  expect(await line()).toMatch(/^Show(● 1 needs you)+Other sessions · /)
   await ui.press({ key: 'others' })
   await clock.advance(5000)
-  expect(await line()).toMatch(/^HideOther sessions · /)
+  expect(await line()).toMatch(/^Hide(● 1 needs you)+Other sessions · /)
 })
 
 test('day files older than 31 days are removed once a day, and nothing else is', async ($, on) => {
@@ -1379,4 +1443,43 @@ test('day files older than 31 days are removed once a day, and nothing else is',
   expect(removed.length).toBe(2)
   expect(removed[1]).toContain(`${folder}/${name(31)}`)
   expect(removed[1]).not.toContain(`${folder}/${name(30)}`)
+})
+
+for (const [set, folder] of [[undefined, '/h/.local/share'], ['/d', '/d'], ['relative', '/h/.local/share']] as const) {
+  test(`Linux keeps the files under ${folder} with XDG_DATA_HOME ${set}`, async ($, on) => {
+    linux = set === undefined ? {} : { XDG_DATA_HOME: set }
+    engine(on, 0, CACHE)
+    linux = undefined
+    await start($)
+    expect(reads).toContain(`${folder}/mtats/agents`)
+    expect(reads.some(p => p.includes('/Library/'))).toBe(false)
+  })
+}
+
+test('the project goes in front of the title Claude Code wrote', () => {
+  const auto = (name: string) => ({ name, nameSource: 'auto' })
+  expect(titleFor('mtats', auto('Tab names'))).toBe('mtats: Tab names')
+  expect(titleFor('banger-bench', auto('Bangerbench song voting'))).toBe(undefined)
+  expect(titleFor('mtats', auto('mtats: Tab names'))).toBe(undefined)
+  expect(titleFor('mtats', { name: 'MT', nameSource: 'user' })).toBe(undefined)
+  expect(titleFor('mtats', { name: 'mtats-14', nameSource: 'derived' })).toBe(undefined)
+  expect(titleFor(undefined, auto('Single tab workflow'))).toBe(undefined)
+})
+
+test('a tab a person named is found by the title its program set', () => {
+  const listed = 'MT\x1f◐ mtats: Tab names\n✳ Other work\x1f✳ Other work\n'
+  expect(tabOf(listed, 'mtats: Tab names')).toBe('MT')
+  expect(tabOf(listed, 'Other work')).toBe(undefined)
+  expect(tabOf(listed, 'Nothing')).toBe(undefined)
+  expect(tabOf('T\x1f✳ [WIP] fix\n', '[WIP] fix')).toBe('T')
+  expect(tabOf('  \x1f✳ Blank\n', 'Blank')).toBe(undefined)
+})
+
+test('the line starts with the name, which keeps its room', () => {
+  const shown = (width: number, name: string) =>
+    topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 0, undefined, false, 0, name).map(p => p.text).join('')
+  expect(shown(200, 'mtats: Tab names').startsWith('mtats: Tab names · Opus 5.6 high · ')).toBe(true)
+  expect(shown(80, 'mtats: a title far longer than a third of the line').length <= 80).toBe(true)
+  expect(shown(45, 'mtats: Tab names').startsWith('mtats')).toBe(false)
+  expect(shown(64, 'mtats: Tab names').length <= 64).toBe(true)
 })

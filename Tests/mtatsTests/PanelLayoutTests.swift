@@ -31,6 +31,15 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertEqual(PanelLayout.links([("agents", [live])], folded: ["agents"], showsStopped: true), [])
     }
 
+    func test_headingsOverAgents_stayInPlace_andAHeadedListStillGoesLast() {
+        let head = Row("", "2 agents"), a = Row("a", "working", link: "mtats://agent/1"), b = Row("b", "idle", link: "mtats://agent/2")
+        let week = Row("Claude week", "9%", fraction: 0.09), app = Row("Xcode", "4%")
+        XCTAssertEqual(PanelLayout.parts([head, Row("", "Working"), a, Row("", "Idle"), b, week]),
+                       [.row(head), .heading("Working"), .row(a), .heading("Idle"), .row(b), .row(week)])
+        XCTAssertEqual(PanelLayout.parts([head, Row("", "Idle"), b, Row("", "Busiest apps"), app, Row("", "Your own apps only."), week]),
+                       [.row(head), .heading("Idle"), .row(b), .row(week), .heading("Busiest apps"), .row(app), .row(Row("", "Your own apps only."))])
+    }
+
     func test_aFoldedSection_saysThatAnAgentNeedsThePerson_orThatItWarns() {
         let waiting = Row("a", "needs you: input needed", link: "mtats://agent/1")
         XCTAssertEqual(PanelLayout.attention([waiting], severity: .normal), "needs you")

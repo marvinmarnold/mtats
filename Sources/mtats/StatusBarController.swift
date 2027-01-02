@@ -3,6 +3,9 @@ import AppKit
 import SwiftUI
 import MTatsPluginKit
 
+/// The built-in agents widget: only a press on it, on a row or on its mark, counts as the person's own.
+extension MTatsWidget { var isOwnAgents: Bool { id == "agents" && Bundle(for: type(of: self)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/") } }
+
 /// Which items stand in the menu bar, and what they, the panel and Settings show. One list drives all three: the store's widgets in their order, less those that are switched off.
 public final class StatusBarController {
     /// The items that stand in the menu bar, by their saved names. None is ever hidden: a change removes them all and makes them again.
@@ -32,6 +35,7 @@ public final class StatusBarController {
         })
         panel.onKey = { [unowned self] in key($0) }
         panel.onPress = { [unowned self] in openAt($0, $1) }
+        panel.onJump = { [unowned self] in opener.open($0, inApp: true) }
         selection.save = { [settings] in settings.foldedSections = $0 }
         return panel
     }()
@@ -94,7 +98,6 @@ public final class StatusBarController {
         if let mine = places[keys[0]], let theirs = places[keys[1]] { (places[keys[0]], places[keys[1]]) = (theirs, mine) }
     }
 
-    /// Both layouts in one path.
     private func layOut() {
         guard !isLeaving else { return }
         let compact = BarLayout.isCompact(asked: settings.compactMenuBar, notches: NSScreen.screens.map { $0.safeAreaInsets.top > 0 })
@@ -176,12 +179,10 @@ public final class StatusBarController {
                                   openSettings: closing { [weak self] in self?.openSettings() }, quit: closing { NSApp.terminate(nil) },
                                   selection: selection) {
             ForEach(self.inPanel, id: \.widget.id) { state in
-                // Only a press on a row of the built-in agents widget counts as the person's own.
-                let own = state.widget.id == "agents" && Bundle(for: type(of: state.widget)).bundlePath.hasPrefix(Bundle.main.bundlePath + "/")
                 Observed { PanelSection(title: state.widget.displayName, icon: state.widget.icon, rows: state.rows, graph: state.graph, id: state.widget.id, severity: state.label.severity) }
                     .environment(\.openURL, OpenURLAction { [weak self] url in
                         self?.panel.close()
-                        self?.opener.open(url, inApp: own)
+                        self?.opener.open(url, inApp: state.widget.isOwnAgents)
                         return .handled
                     })
             }

@@ -1,0 +1,91 @@
+{
+  "input": {
+    "holds": [],
+    "background": [],
+    "processes": [
+      {
+        "program": "node",
+        "tool": true,
+        "age_seconds": 10800,
+        "written": 999000000,
+        "folder": "site",
+        "ports": [
+          {
+            "port": 3000,
+            "local": false
+          }
+        ]
+      },
+      {
+        "program": "node",
+        "tool": true,
+        "age_seconds": 60,
+        "written": 0,
+        "folder": "other",
+        "ports": [
+          {
+            "port": 3000,
+            "local": true
+          }
+        ]
+      },
+      {
+        "program": "Figma",
+        "tool": false,
+        "age_seconds": 7200,
+        "written": 0,
+        "folder": null,
+        "ports": [
+          {
+            "port": 3845,
+            "local": true
+          },
+          {
+            "port": 50000,
+            "local": true
+          }
+        ]
+      },
+      {
+        "program": "python",
+        "tool": true,
+        "age_seconds": 120,
+        "written": 0,
+        "folder": "api",
+        "ports": [
+          {
+            "port": 8000,
+            "local": true
+          }
+        ]
+      }
+    ]
+  },
+  "menu_bar": [],
+  "dropdown": [
+    [
+      "Kept awake by",
+      "no app"
+    ],
+    [
+      "",
+      "Ports your programs listen on"
+    ],
+    [
+      ":3000",
+      "node · site · 3 h · on the network"
+    ],
+    [
+      ":3845",
+      "Figma · 2 h"
+    ],
+    [
+      ":8000",
+      "python · api · 2 min"
+    ],
+    [
+      "and 1 more",
+      ""
+    ]
+  ]
+}

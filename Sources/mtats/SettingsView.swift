@@ -15,17 +15,16 @@ public struct SettingsView: View {
     @State var page = "" // "" is Menu Bar, "general" is General, "agents" is that plugin's
     @AppStorage("agentsDailySummary") private var dailySummary = true // DailySummary reads it
     @State private var notificationsDenied = false
+    @AppStorage("hypeMode") private var hype = false // the agents plugin and StateMark read it
 
     private var ordered: [WidgetState] { settings.ordered(store.states) { $0.widget.id } }
 
     /// A setting that the items have to hear of.
     private func applied<Value>(_ key: ReferenceWritableKeyPath<SettingsStore, Value>) -> Binding<Value> {
-        Binding(get: { settings[keyPath: key] }, set: { settings[keyPath: key] = $0; onToggle() })
-    }
+        Binding(get: { settings[keyPath: key] }, set: { settings[keyPath: key] = $0; onToggle() }) }
 
     private func enabled(_ id: String) -> Binding<Bool> {
-        Binding(get: { settings.isEnabled(widgetID: id) }, set: { settings.setEnabled($0, widgetID: id); onToggle() })
-    }
+        Binding(get: { settings.isEnabled(widgetID: id) }, set: { settings.setEnabled($0, widgetID: id); onToggle() }) }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -43,7 +42,12 @@ public struct SettingsView: View {
             }.formStyle(.grouped).controlSize(.small).scrollBounceBehavior(.basedOnSize) // no margins of our own: less than its own shows a scroll bar
             if page == "general" {
                 // With no Dock icon and no app menu, this is a person's usual way to quit.
-                HStack { VersionLabel(); Spacer(); Button("Quit mtats") { NSApp.terminate(nil) } }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
+                let info = Bundle.main.infoDictionary
+                HStack {
+                    Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quit mtats") { NSApp.terminate(nil) }
+                }.controlSize(.small).padding(.horizontal, 30).padding(.top, -10).padding(.bottom, 20) // as far from the box as boxes are from each other
             }
         }.frame(width: 500).fixedSize(horizontal: false, vertical: true)
     }
@@ -69,7 +73,7 @@ public struct SettingsView: View {
         Section {
             ForEach(Array(ordered.enumerated()), id: \.element.widget.id) { index, state in
                 let id = state.widget.id
-                WidgetRow(state: state, store: store, place: "\(index + 1) of \(store.states.count)", on: enabled(id),
+                WidgetRow(state: state, place:"\(index + 1) of \(store.states.count)", on: enabled(id),
                           look: Binding(get: { settings.look(widgetID: id) }, set: { settings.setLook($0, widgetID: id); onToggle() }),
                           move: { onMove(id, $0) })
                     .dropDestination(for: String.self) { dropped, _ in drop(dropped.first, on: id) }
@@ -121,6 +125,7 @@ public struct SettingsView: View {
                      : "A notification at 9:00: which projects used the most tokens yesterday.")
             }
             .task { if Bundle.main.bundleURL.pathExtension == "app" { notificationsDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied } }
+            Toggle("Hype mode", isOn: $hype)
         }
     }
 
@@ -155,7 +160,6 @@ private struct PreviewLabel: View {
 /// One widget: its place, its look and its switch.
 private struct WidgetRow: View {
     let state: WidgetState
-    let store: WidgetStore
     let place: String
     @Binding var on: Bool
     @Binding var look: BarLook
@@ -177,7 +181,7 @@ private struct WidgetRow: View {
             }.foregroundStyle(on ? .primary : .secondary).accessibilityHidden(true) // the switch has the name
             Spacer()
             // A load comes with a reading, so the label is watched until there is one.
-            if on, store.hasLoad(state.widget.id) || state.label.look != .text {
+            if on, state.held?.reading.load != nil || state.label.look != .text {
                 Picker("\(name) in the menu bar", selection: $look) {
                     ForEach(BarLook.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -192,9 +196,7 @@ struct UpdateRow: View {
     @ObservedObject var reminder: UpdateReminder
     let show: () -> Void
     var body: some View {
-        if reminder.updateAvailable {
-            Button("Update available", action: show).buttonStyle(.link)
-        }
+        if reminder.updateAvailable { Button("Update available", action: show).buttonStyle(.link) }
     }
 }
 
@@ -210,13 +212,5 @@ private struct UpdatesSection: View {
             Button("Check for Updates…") { controls.checkForUpdates() }
                 .disabled(!controls.canCheckForUpdates)
         }
-    }
-}
-
-private struct VersionLabel: View {
-    var body: some View {
-        let info = Bundle.main.infoDictionary
-        Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")
-            .foregroundStyle(.secondary)
     }
 }

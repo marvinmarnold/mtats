@@ -108,12 +108,10 @@ final class CompactMenuBarSettingTests: XCTestCase {
         }
     }
 
-    // Beta testers who turned on rc.1/rc.2's "Combine" toggle keep their choice.
-    func test_compactMenuBar_honoursTheEarlierCombineSetting_untilAutomaticIsChosen() {
+    func test_compactMenuBar_goesBackToNoChoiceWhenAutomaticIsChosen() {
         let defaults = temporaryDefaults()
-        defaults.set(true, forKey: "combineMenuBarItems")
         let store = SettingsStore(defaults: defaults)
-        XCTAssertEqual(store.compactMenuBar, true)
+        store.compactMenuBar = true
         store.compactMenuBar = nil
         XCTAssertNil(SettingsStore(defaults: defaults).compactMenuBar)
     }

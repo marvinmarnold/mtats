@@ -1,0 +1,46 @@
+{
+  "input": {
+    "volumes": [
+      {
+        "name": "Macintosh HD",
+        "free": 42300000000,
+        "total": 500000000000
+      },
+      {
+        "name": "Backup",
+        "free": 512000000,
+        "total": 2000000000000
+      }
+    ],
+    "rates": null
+  },
+  "menu_bar": [
+    "42.3 GB"
+  ],
+  "dropdown": [
+    [
+      "Macintosh HD",
+      "42.3 GB free"
+    ],
+    [
+      "",
+      "458 GB used of 500 GB"
+    ],
+    [
+      "Backup",
+      "512 MB free"
+    ],
+    [
+      "",
+      "2.00 TB used of 2.00 TB"
+    ],
+    [
+      "Read",
+      "—"
+    ],
+    [
+      "Write",
+      "—"
+    ]
+  ]
+}
