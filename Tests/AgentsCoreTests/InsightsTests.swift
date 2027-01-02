@@ -30,6 +30,16 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(read.map(\.committed), [false, true])
     }
 
+    func testAboveItsRole() {
+        let dear = turns((0..<60).map { line($0, model: "claude-opus-5-6", more: $0 < 20 ? #","a":"scout""# : "") })
+        let said = Insights.of(dear, now: now, roles: ["scout": "claude-haiku-5-5"]).last
+        XCTAssertEqual(said?.label, "Above its role's model")
+        XCTAssertEqual(said?.value.hasPrefix("scout on Opus 5.6, 20 turns, est. $"), true)
+        for roles in [["scout": "claude-opus-5-6"], ["scout": "unknown"], [:]] {
+            XCTAssertNotEqual(Insights.of(dear, now: now, roles: roles).last?.label, "Above its role's model")
+        }
+    }
+
     func testTooLittleSaysNothing() {
         XCTAssertEqual(Insights.of(turns((0..<29).map { line($0) }), now: now), [])
     }
