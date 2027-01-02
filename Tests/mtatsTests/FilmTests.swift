@@ -374,7 +374,7 @@ final class FilmTests: XCTestCase {
     private func section(_ board: Board, scale: CGFloat) throws -> CGImage {
         let step = try XCTUnwrap(states(board).last)
         let reading = agents(step)
-        let rows = Array(reading.rows.prefix(1 + (step.sessions?.count ?? 0)))
+        let rows = Array(reading.rows.prefix(through: reading.rows.lastIndex { $0.link != nil } ?? 0))
         return try bitmap(VStack(spacing: 0) {
             PanelSection(title: AgentsWidget().displayName, icon: AgentsWidget().icon, rows: rows, id: "agents", severity: reading.severity)
         }.padding(.top, -1).clipped().frame(width: Grid.width).monospacedDigit().environment(PanelSelection()), scale: scale).image
