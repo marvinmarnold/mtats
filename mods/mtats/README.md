@@ -6,6 +6,7 @@ A small addition to your coding agent's terminal, for the Mac. It draws a few li
 - its helpers: each one's name, kind, model and whether tokens are moving;
 - which session this is: the line starts with its name. From the second prompt the mod puts the project's name in front of the title Claude Code wrote (`mtats: tab names`), so the terminal tab and every list start with it. A title you chose yourself is left as it is. In Ghostty, a name you gave the tab shows instead;
 - a token score for today. `/mtats score`, or `score?` beside this session's line, opens a pane that explains it: sessions today, projects of the last 7 days, days of the last 30, and what cost the most;
+- your goal: `/mtats goal <sentence>`. It stands first on the general line; the opened list and the app's panel show what to do next and one thread for each project, marking those outside the goal. `/mtats goal focus <project>…` says which projects serve it (`all` for every one), `/mtats goal here <sentence>` what this project is toward, `/mtats goal clear` removes it. No model is asked;
 - `Copy card` in that pane puts the day's numbers on the clipboard, without any name of a session, project or folder.
 
 It runs in Claude Code, version 2.1.333 or later, in the terminal on a Mac.
@@ -43,6 +44,7 @@ It does not open the record of your conversations and saves no prompt or answer.
 
 All in `~/Library/Application Support/mtats/agents`, in files readable by your account alone (on Linux in `$XDG_DATA_HOME/mtats/agents`, by default `~/.local/share/mtats/agents`):
 
+- `goal.json`: your goal, the names of its projects and the sentence for each thread. Written when you change them.
 - `usage-<date>.jsonl`: one line for each turn of a Claude model (time, session id, the project folder's name, the model's name, token counts, and where known the helper's type and that the turn made a commit). A file dated more than 31 days back is removed the next time the mod, or the app, runs.
 - `live/<session id>`: the token count of the running turn, when tokens last moved, and whether the session can be closed (the words of its line, without the reason, and since when). It is written again once a minute while the session runs. A file more than a day old is removed when a session next starts.
 

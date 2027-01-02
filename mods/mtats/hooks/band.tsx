@@ -13,6 +13,7 @@ import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types'
 import { BOARD_DAYS, boardOf, cardOf, columns as cols, cut, pad, dayName, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
+import * as Goals from './goal'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
 import { TABS, tabOf, text, titleFor, titleOf, type Own } from './name'
 import { isNewer, newerThanRunning, VERSION } from './version'
@@ -304,12 +305,12 @@ const saysOf = (a: Session, now: number) => {
 export type Verdict = { text: string; why: string; color?: string }
 export const canClose = (doing: string, helpers: number, tasks: number, note: Note | null, held = 0): Verdict => {
   const keep = (why: string) => ({ text: 'Keep open', why, color: 'error' })
-  if (doing === 'waiting') return keep('waiting for your answer')
-  if (helpers > 0) return keep(`${helpers} helper${helpers === 1 ? '' : 's'} at work`)
-  if (doing === 'busy') return keep('in a turn')
-  if (held > 0) return keep(`${held} finished helper${held === 1 ? ' has a job' : 's have jobs'} running`)
-  if (tasks > 0) return keep(`${tasks} background task${tasks === 1 ? '' : 's'} running`)
-  if (note?.state === 'watching') return keep('timer, ' + note.words)
+  if (doing === 'waiting') return keep('waiting for your answer, reply to it')
+  if (helpers > 0) return keep(`${helpers} helper${helpers === 1 ? '' : 's'} at work, let ${helpers === 1 ? 'it' : 'them'} finish`)
+  if (doing === 'busy') return keep('in a turn, let it finish')
+  if (held > 0) return keep(`${held} finished helper${held === 1 ? ' has a job' : 's have jobs'} running, leave it`)
+  if (tasks > 0) return keep(`${tasks} background task${tasks === 1 ? '' : 's'} running, leave it`)
+  if (note?.state === 'watching') return keep('timer, ' + note.words + ', it comes back by itself')
   if (note?.state === 'waiting') return keep('waiting for ' + note.words)
   if (note?.state === 'open') return { text: 'Can be closed', why: 'still open: ' + note.words, color: 'warning' }
   if (note?.state === 'done') return { text: 'Safe to close', why: '', color: 'success' }
@@ -394,6 +395,23 @@ const homely = (path: string) => (house && (path + '/').startsWith(house + '/') 
 const pointsText = (n = 0) => (n > 0 ? `${count(n)} pts` : '')
 
 const agentsFolder = () => `${linuxData || `${house}/Library/Application Support`}/mtats/agents`
+
+async function readGoal($: EngineInterface): Promise<Goals.Goal> {
+  const path = `${agentsFolder()}/goal.json`
+  return (await load($, path, await mark($, path), Goals.parseGoal)) ?? Goals.parseGoal('')
+}
+
+// Sessions of today's turns that no list holds any more, by project.
+const endedToday = (today: Tally | null, listed: Session[] | null) => {
+  const open = new Set((listed ?? []).filter(a => a.live).map(a => a.id))
+  const gone: Record<string, number> = {}
+  if (listed) for (const [id, s] of Object.entries(today?.sessions ?? {})) if (!open.has(id)) gone[s.p] = (Object.hasOwn(gone, s.p) ? gone[s.p]! : 0) + 1
+  return gone
+}
+
+const membersOf = (sessions: Session[] | null) => (sessions ?? []).filter(a => a.live).map(a => ({
+  folder: Goals.folderOf(a.cwd), name: a.name, waits: groupOf(a) === 0, working: groupOf(a) === 1,
+}))
 
 // A file tells Linux from a Mac, which has no /proc: no process is run for it.
 async function settle($: EngineInterface) {
@@ -539,6 +557,21 @@ async function toggleScore($: EngineInterface): Promise<string> {
   isScoreOpen = true
   await fillBoard($)
   return 'The score pane is open.'
+}
+
+async function setGoal($: EngineInterface, args: string): Promise<string> {
+  await settle($)
+  const { next, say } = Goals.command(await readGoal($), args, Goals.folderOf(await $.session.cwd()))
+  if (!next) return say
+  try {
+    const ran = await $.process.run(['/bin/sh', '-c', PUBLISH, 'sh', agentsFolder(), 'goal.json', ''], { stdin: JSON.stringify(next) + '\n' })
+    if (ran.exitCode !== 0) return 'The goal could not be saved.'
+  } catch {
+    return 'The goal could not be saved.'
+  }
+  cache.delete(`${agentsFolder()}/goal.json`)
+  await update($, snap, v => ({ ...v, goal: next }))
+  return say
 }
 
 // At most once a second, and only after something changed.
@@ -866,6 +899,8 @@ export const register: Register = on => {
         points: counted.sessions,
         resetsAt,
         note: news.has(id) ? NEW : noteFor(notes, id, sessions?.find(a => a.id === id)?.replied, ended, now),
+        goal: await readGoal($),
+        ended: endedToday(counted.tally, sessions),
       }
       // The words alone: the why can quote a note.
       const verdict = ownVerdict(await read($, doing), sessions?.find(a => a.id === id), helpers, value.note).text
@@ -946,7 +981,7 @@ export const register: Register = on => {
     $.clock.every(5000, tick)
     wake()
     try {
-      await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', argumentHint: '[score]', immediate: true })
+      await $.command.register({ name: 'mtats', description: 'Show or hide your other sessions under the prompt', argumentHint: '[score | goal <sentence>]', immediate: true })
     } catch {} // the name is taken: Show and Hide still take a click
     return next(e)
   })
@@ -954,6 +989,8 @@ export const register: Register = on => {
   // The keyboard's way to what a click on Show or Hide does.
   on('command.run', { command: 'mtats' }, async ($, e) => {
     if (e.args?.trim() === 'score') return { text: await toggleScore($) }
+    const asked = /^\s*goal(\s|$)/.exec(e.args ?? '')
+    if (asked) return { text: await setGoal($, e.args!.slice(asked[0].length)) }
     await update($, from, () => 0)
     await update($, isOpen, v => !v)
     switched(await read($, isOpen))
@@ -988,9 +1025,12 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
     const { shown, gain, wrote } = await read($, score)
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote, await read($, label))
+    // The goal stands first and keeps its room, up to a third of the line.
+    const goal = s.goal?.goal && e.props.columns >= 60 ? cut(s.goal.goal, Math.min(40, Math.floor(e.props.columns / 3))) : ''
+    const top = topLine(line, mode, e.props.columns - 1 - (goal ? cols(goal) + 3 : 0), s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote, await read($, label))
     const general = (
       <Text wrap="truncate">
+        {goal && <Text bold>{goal}</Text>}{goal && <Text dimColor> · </Text>}
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}
       </Text>
     )
@@ -1052,7 +1092,13 @@ export const register: Register = on => {
     const since = (a: Session) => (a.started ? age(s.now - a.started * 1000) : '-')
     // Claude Code gives the lines under the prompt less than half the window and cuts the rest without a word.
     const newer = isNewer(s.newer, VERSION) ? s.newer : undefined
-    const room = Math.max(1, Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - (newer ? 1 : 0) - Math.min(s.helpers.length, MAX_HELPERS + 1))
+    const spare = Math.floor((e.viewport?.rows ?? 40) / 2) - 8 - (newer ? 1 : 0) - Math.min(s.helpers.length, MAX_HELPERS + 1)
+    // The goal, what to do next and the threads, over the opened list; they leave it half of the room.
+    const members = membersOf(s.sessions)
+    const next = s.goal?.goal ? Goals.nextText(s.goal, members) : ''
+    const goalRows = !open || !s.goal?.goal ? [] : [`  Goal: ${s.goal.goal}`, ...(next ? [`  Next: ${next}`] : []),
+      ...Goals.threadsOf(s.goal, members, s.ended).map(t => `    ${cut(t.folder, 20)}  ${Goals.threadText(t)}`)].slice(0, Math.max(2, Math.floor(spare / 2)))
+    const room = Math.max(1, spare - goalRows.length)
     const open_ = [...active, ...closable]
     const fold = quiet > 0 ? 1 : 0
     const rest_ = quietOpen ? live.filter(a => !open_.includes(a)) : []
@@ -1123,7 +1169,7 @@ export const register: Register = on => {
       // Why, where the state does not already say it.
       { drop: 2, cells: listed.map((a, i) => {
         const why = verdicts[i]?.why ?? ''
-        return groupOf(a) === 0 || stateOf(a).includes(why) || why === 'working' || why === 'in a turn' ? '' : cut(why, 40)
+        return groupOf(a) === 0 || stateOf(a).includes(why) || why === 'working' || why.startsWith('in a turn') ? '' : cut(why, 40)
       }) },
       // The processor goes before the live number does, which never goes; the day's points go first.
       { drop: 2, cells: listed.map(a => (percent(a) >= 1 ? `${percent(a)}% cpu` : '')) },
@@ -1254,6 +1300,7 @@ export const register: Register = on => {
             <Text wrap="truncate">{head}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}</Text>
           </Box>
         )}
+        {goalRows.map((row, i) => <Text key={'goal-' + i} dimColor={i > 1} bold={i === 0} wrap="truncate">{row}</Text>)}
         {open && listed.slice(0, busy).map(otherRow)}
         {open && quiet > 0 && !isTight && (
           <Box gap={2}>

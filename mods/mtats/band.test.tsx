@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
+import { command, nextText, parseGoal, threadsOf, threadText } from './hooks/goal'
 import { tabOf, titleFor } from './hooks/name'
 import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
@@ -667,11 +668,11 @@ test('off the terminal a row is Claude Code\'s', async ($, on) => {
 test('red while something would stop, yellow while something is open, green only by a note', () => {
   const note = (state: string, words = '') => ({ state, words })
   const look = (...a: Parameters<typeof canClose>) => { const v = canClose(...a); return `${v.color} ${v.text}${v.why && ': ' + v.why}` }
-  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: in a turn')
-  expect(look('busy', 1, 0, null)).toBe('error Keep open: 1 helper at work')
-  expect(look('waiting', 0, 0, note('done'))).toBe('error Keep open: waiting for your answer')
-  expect(look('idle', 0, 2, note('done'))).toBe('error Keep open: 2 background tasks running')
-  expect(look('idle', 0, 0, note('watching', 'next 21:07'))).toBe('error Keep open: timer, next 21:07')
+  expect(look('busy', 0, 0, note('done'))).toBe('error Keep open: in a turn, let it finish')
+  expect(look('busy', 1, 0, null)).toBe('error Keep open: 1 helper at work, let it finish')
+  expect(look('waiting', 0, 0, note('done'))).toBe('error Keep open: waiting for your answer, reply to it')
+  expect(look('idle', 0, 2, note('done'))).toBe('error Keep open: 2 background tasks running, leave it')
+  expect(look('idle', 0, 0, note('watching', 'next 21:07'))).toBe('error Keep open: timer, next 21:07, it comes back by itself')
   expect(look('idle', 0, 0, note('waiting', 'a monitor'))).toBe('error Keep open: waiting for a monitor')
   expect(look('idle', 0, 0, note('open', 'your comments'))).toBe('warning Can be closed: still open: your comments')
   expect(look('idle', 0, 0, note('done'))).toBe('success Safe to close')
@@ -681,7 +682,7 @@ test('red while something would stop, yellow while something is open, green only
 })
 
 test('two finished helpers with jobs are named in the plural', () => {
-  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running')
+  expect(canClose('idle', 0, 0, null, 2).why).toBe('2 finished helpers have jobs running, leave it')
 })
 
 test('a note counts only for the reply it was written for', () => {
@@ -1482,4 +1483,63 @@ test('the line starts with the name, which keeps its room', () => {
   expect(shown(80, 'mtats: a title far longer than a third of the line').length <= 80).toBe(true)
   expect(shown(45, 'mtats: Tab names').startsWith('mtats')).toBe(false)
   expect(shown(64, 'mtats: Tab names').length <= 64).toBe(true)
+})
+
+const GOALED = parseGoal(JSON.stringify({ goal: 'Ship the beta', projects: ['demo-app'], lines: { 'demo-app': 'the sign-up flow' } }))
+const member = (folder: string, name: string, waits = false, working = false) => ({ folder, name, waits, working })
+
+test('a goal file that is missing or wrong means no goal', () => {
+  for (const text of ['', 'no', '[]', '{"goal":7,"projects":"a","lines":null}']) {
+    expect(parseGoal(text).goal).toBe('')
+    expect(parseGoal(text).projects).toEqual([])
+  }
+  expect(parseGoal('{"goal":"a\\u001b\\u202eb"}').goal).toBe('a  b')
+  expect(parseGoal(JSON.stringify({ goal: 'x'.repeat(200) })).goal.length).toBe(120)
+})
+
+test('the next thing is a waiting session of the goal first, and says when it is not one', () => {
+  const blog = member('blog', 'post', true), app = member('demo-app', 'checkout', true)
+  expect(nextText(GOALED, [blog, app])).toBe('checkout in demo-app needs you')
+  expect(nextText(GOALED, [blog])).toBe('post in blog needs you (off goal)')
+  expect(nextText(GOALED, [member('blog', 'post')])).toBe('')
+})
+
+test('threads: those of the goal first, with their line, counts and what ended today', () => {
+  const threads = threadsOf(GOALED, [member('blog', 'post draft'), member('demo-app', 'a', true), member('demo-app', 'b', false, true)], { 'demo-app': 2 })
+  expect(threads.map(t => t.folder)).toEqual(['demo-app', 'blog'])
+  expect(threadText(threads[0]!)).toBe('the sign-up flow · 1 waits · 1 working · 2 ended today')
+  expect(threadText(threads[1]!)).toBe('off goal · post draft · 1 idle')
+  expect(threadsOf(GOALED, Array.from({ length: 9 }, (_, i) => member('p' + i, 'x'))).length).toBe(6)
+})
+
+test('the goal command sets, narrows, names a thread and removes', () => {
+  const none = parseGoal('')
+  expect(command(none, '', 'demo-app').next).toBe(undefined)
+  const set = command(none, 'Ship the beta', 'demo-app').next!
+  expect(set.projects).toEqual(['demo-app'])
+  expect(command(set, 'Ship it', 'blog').next!.projects).toEqual(['demo-app'])
+  expect(command(set, 'focus demo-app blog', 'x').next!.projects).toEqual(['demo-app', 'blog'])
+  expect(command(set, 'focus all', 'x').next!.projects).toEqual([])
+  expect(command(set, 'focus', 'x').next).toBe(undefined)
+  const named = command(set, 'here the sign-up flow', 'demo-app').next!
+  expect(named.lines['demo-app']).toBe('the sign-up flow')
+  expect(command(named, 'here', 'demo-app').next!.lines['demo-app']).toBe(undefined)
+  const gone = command(named, 'clear', 'x').next!
+  expect([gone.goal, gone.lines['demo-app']]).toEqual(['', 'the sign-up flow'])
+  expect(command(set, 'clear the backlog', 'x').next!.goal).toBe('clear the backlog')
+})
+
+test('a goal set by the command is written and stands first on the status line', async ($, on) => {
+  engine(on, 0, CACHE)
+  const written: any[] = []
+  on('process.run', (_: any, e: any) => {
+    if (e.argv.includes('goal.json')) written.push(JSON.parse(e.init.stdin))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  await $.command.run({ command: 'mtats', args: 'goal Ship the beta' } as any)
+  expect(written.at(-1)).toEqual({ goal: 'Ship the beta', projects: ['website'], lines: {} })
+  const ui = await $.ui.mount(line(STATUS))
+  expect(await words(ui)).toContain('Ship the beta')
+  await ui.unmount()
 })
