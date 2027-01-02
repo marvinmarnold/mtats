@@ -27,7 +27,8 @@ public enum Insights {
             (hour, committed) = (min(count("h"), written), count("ok") == 1)
         }
 
-        var cost: Double? {
+        var cost: Double? { cost(as: model) }
+        func cost(as model: String) -> Double? {
             ModelPrice.of(model, prompt: input + written + read).map { p in
                 (input * p.input + output * p.output + read * p.cacheRead + (written - hour) * p.cacheWrite + hour * p.cacheWrite1h) / 1e6
             }
@@ -40,18 +41,20 @@ public enum Insights {
         public init() {}
     }
 
-    public static func read(folder: URL, cache: inout Cache, now: Date) -> [Insight] {
+    /// `roles` is the person's own file, if any: `{"roles": {"<helper type>": "<model ID>"}}`.
+    public static func read(folder: URL, cache: inout Cache, now: Date,
+                            roles: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/mtats/roles.json")) -> [Insight] {
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { $0.wholeMatch(of: #/usage-[0-9]{4}-[0-9]{2}-[0-9]{2}\.jsonl/#) != nil }.sorted().suffix(15)
         // Only ordinary files of a sane size: opening a pipe would never return.
-        let files = names.compactMap { name -> (URL, String)? in
-            let url = folder.appendingPathComponent(name)
+        func file(_ url: URL) -> (URL, String)? {
             guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]),
                   v.isRegularFile == true, let size = v.fileSize, size <= 1 << 22 else { return nil }
-            return (url, "\(name) \(size) \(v.contentModificationDate?.timeIntervalSince1970 ?? 0)")
+            return (url, "\(url.lastPathComponent) \(size) \(v.contentModificationDate?.timeIntervalSince1970 ?? 0)")
         }
+        let files = names.compactMap { file(folder.appendingPathComponent($0)) }, table = file(roles)
         // The hour too: the windows move even where no file does.
-        let stamp = "\(Int(now.timeIntervalSince1970 / 3600))\n" + files.map(\.1).joined(separator: "\n")
+        let stamp = "\(Int(now.timeIntervalSince1970 / 3600))\n" + (files + [table].compactMap { $0 }).map(\.1).joined(separator: "\n")
         if stamp == cache.stamp { return cache.items }
         var turns: [Turn] = []
         for (url, _) in files {
@@ -60,15 +63,17 @@ public enum Insights {
             }
         }
         cache = Cache()
-        (cache.stamp, cache.items) = (stamp, of(turns, now: now.timeIntervalSince1970))
+        let object = table.flatMap { try? JSONSerialization.jsonObject(with: Data(contentsOf: $0.0)) } as? [String: Any]
+        (cache.stamp, cache.items) = (stamp, of(turns, now: now.timeIntervalSince1970, roles: object?["roles"] as? [String: String] ?? [:]))
         return cache.items
     }
 
     /// Nothing at all where fewer than two things can be said.
-    static func of(_ all: [Turn], now: Double) -> [Insight] {
+    static func of(_ all: [Turn], now: Double, roles: [String: String] = [:]) -> [Insight] {
         let turns = all.filter { $0.at > now - 14 * 86400 && $0.at <= now }
         let items = [cacheShare(turns), sessionCost(turns), roleCost(turns), kinds(turns), commits(turns),
-                     turnsPerCommit(turns), trend(turns, now: now)].compactMap { $0 }
+                     turnsPerCommit(turns), trend(turns, now: now),
+                     offRole(turns, roles: roles)].compactMap { $0 }
         return items.count < 2 ? [] : items
     }
 
@@ -145,6 +150,19 @@ public enum Insights {
         let total = top.reduce(0) { $0 + $1.value }
         return Insight(label: "Est. cost by role", value: top.map { String(format: "%@ $%.2f", $0.key, $0.value) }.joined(separator: ", ")
                        + String(format: " of $%.2f", total))
+    }
+
+    /// Helper turns on a dearer model than the role file names, from 15 on: the type and model with the most to save.
+    private static func offRole(_ turns: [Turn], roles: [String: String]) -> Insight? {
+        var found: [String: (turns: Int, over: Double)] = [:]
+        for turn in turns {
+            guard let kind = turn.kind, let named = roles[kind], let was = turn.cost, let would = turn.cost(as: named), was > would else { continue }
+            let key = "\(kind) on \(name(turn.model))"
+            found[key] = ((found[key]?.turns ?? 0) + 1, (found[key]?.over ?? 0) + was - would)
+        }
+        return found.filter { $0.value.turns >= 15 && $0.value.over >= 0.01 }.max { ($0.value.over, $1.key) < ($1.value.over, $0.key) }.map {
+            Insight(label: "Above its role's model", value: String(format: "%@, %d turns, est. $%.2f over", $0.key, $0.value.turns, $0.value.over))
+        }
     }
 
     /// Average turns in sessions that made a commit, showing review loop depth.
