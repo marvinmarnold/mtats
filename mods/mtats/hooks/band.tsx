@@ -14,6 +14,7 @@ import type { Board, Helper, Moving, Note, Session, Snap, Tally } from '../types
 import { BOARD_DAYS, boardOf, cardOf, columns as cols, cut, pad, dayName, daysBefore, grouped, percentOfWritten, scoreFrom, short, tally, type Score } from './score'
 import { drawBoard, PANE, type Copied } from './board'
 import { beatOf, isMoving, percentOf, processesOf, RUNNING_CPU, since as ago, steady, commandOf, tokensText, toward, unread, learn, forget, WORTH_ASKING, type Beat, type Command, type Known, type Processes } from './live'
+import { TABS, tabOf, text, titleFor, titleOf, type Own } from './name'
 import { isNewer, newerThanRunning, VERSION } from './version'
 
 const EMPTY: Snap = { now: 0, id: '', top: '', helpers: [], tasks: 0, sessions: null, note: null }
@@ -22,6 +23,7 @@ const isOpen = atom({ plugin: 'mtats', key: 'isOpen' } as const, false)
 const doing = atom({ plugin: 'mtats', key: 'doing' } as const, '' as '' | 'busy' | 'waiting' | 'idle')
 // Turns over while the week's number glows.
 const glowing = atom({ plugin: 'mtats', key: 'glowing' } as const, false)
+const label = atom({ plugin: 'mtats', key: 'label' } as const, '')
 const isQuietOpen = atom({ plugin: 'mtats', key: 'isQuietOpen' } as const, false)
 // The first row shown of a list that does not fit: no wheel reaches the lines under the prompt, so a button moves it.
 const from = atom({ plugin: 'mtats', key: 'from' } as const, 0)
@@ -212,7 +214,10 @@ const table = (columns: Column[], width: number) => {
 }
 
 // Reset times go first, then the pace, 5h, effort and the score; never mode, context or week.
-export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false, wrote = 0): Part[] => {
+export const topLine = (line: string, mode: string, width: number, tasks = 0, score?: number, gain = 0, weekLeft?: number, isBright = false, wrote = 0, name = ''): Part[] => {
+  // The session's name comes first and keeps its room: what else would not fit beside it is shortened.
+  let title = name && width >= 50 ? cut(name, Math.min(48, Math.floor(width / 3))) : ''
+  const room = width - (title ? cols(title) + 3 : 0)
   let parts = isOurs(line) ? line.split(' | ').map(p => p.replace('Claude week', 'week')) : []
   parts = parts.filter(p => !/^(All sessions|This session)/.test(p))
   const label = MODES[mode] ?? mode
@@ -224,7 +229,7 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     if (week) pace = week.pace
     return week?.parts ?? [p]
   })
-  const fits = () => parts.join(' · ').length <= width
+  const fits = () => parts.join(' · ').length <= room
   const shorten = () => {
     if (!fits()) parts = parts.filter(p => !p.startsWith('resets ')).map(p => p.replace(/ (resets )?\d+[dhm]\w*$/, ''))
     if (!fits()) parts = parts.map(p => p.replace(/^(week \d+%) \/ .*$/, '$1'))
@@ -240,11 +245,15 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     shorten()
   }
   const rise = mark && gain > 0 && parts.includes(mark) ? ` +${grouped(gain)}` : ''
-  const showRise = rise !== '' && parts.join(' · ').length + rise.length <= width
+  const showRise = rise !== '' && parts.join(' · ').length + rise.length <= room
   // Why it rose that much, for as long as the gain stands; the first to go when narrow.
   const why = showRise && wrote > 0 ? ` wrote ${short(wrote)}, ${percentOfWritten(gain, wrote)}% counted` : ''
-  const showWhy = why !== '' && parts.join(' · ').length + rise.length + why.length <= width
-  return parts.flatMap((p, i): Part[] => {
+  const showWhy = why !== '' && parts.join(' · ').length + rise.length + why.length <= room
+  // Where the rest cannot get short enough, the name gives up the room, and goes when too little is left.
+  const free = width - parts.join(' · ').length - (showRise ? rise.length : 0) - (showWhy ? why.length : 0) - 3
+  if (title && cols(title) > free) title = free >= 10 ? cut(name, free) : ''
+  const head: Part[] = title ? [{ text: title, bold: true }, { text: ' · ', dim: true }] : []
+  return head.concat(parts.flatMap((p, i): Part[] => {
     const lead: Part[] = i ? [{ text: ' · ', dim: true }] : []
     if (i === at) return [...lead, { text: p, color: mode === 'bypassPermissions' ? 'error' : undefined }]
     if (p === mark) return [...lead, { text: p, bold: true }, ...(showRise ? [{ text: rise, color: 'success' }] : []), ...(showWhy ? [{ text: why, dim: true }] : [])]
@@ -254,7 +263,7 @@ export const topLine = (line: string, mode: string, width: number, tasks = 0, sc
     const [, used, percent, rest = ''] = /^(.*?(\d+)%)(.*)$/.exec(p) ?? []
     if (!used) return [...lead, { text: p }]
     return [...lead, { text: used, ...level(Number(percent)) }, { text: rest, dim: true }]
-  })
+  }))
 }
 
 // What each turn cost, for the app's daily summary: one line of JSON for each turn, helpers included, appended
@@ -336,6 +345,32 @@ const saysPrompts = (version: unknown) => {
   const i = PROMPTS_SINCE.findIndex((n, at) => parts[at] !== n)
   return i < 0 || parts[i]! > PROMPTS_SINCE[i]!
 }
+// Claude Code's own file on this session.
+async function ownFile($: EngineInterface): Promise<Own | undefined> {
+  await settle($)
+  const folder = `${house}/.claude/sessions`
+  const id = await $.session.id()
+  for (const [file, sig] of (await listing($, folder)) ?? []) {
+    if (!/^\d+\.json$/.test(file)) continue
+    const own: any = await load($, `${folder}/${file}`, sig, JSON.parse)
+    if (own?.sessionId === id) return own
+  }
+}
+
+// The name on the line: the one a person gave the tab, else the session's title. Read when a prompt is sent or a
+// reply ends, never on a timer. `current` is the title the tab's program has set now, by which the tab is found;
+// `next` is one about to be set.
+async function nameLine($: EngineInterface, current: string, next = current) {
+  let shown = text(next)
+  try {
+    if (current && (await $.env.get('TERM_PROGRAM')) === 'ghostty') {
+      const ran = await $.process.run(TABS, { timeoutMs: 2000 })
+      if (ran.exitCode === 0) shown = tabOf(ran.stdout, text(current)) ?? shown
+    }
+  } catch {} // no osascript, as on Linux, or no answer: the title stands
+  await update($, label, () => shown)
+}
+
 async function readNew($: EngineInterface) {
   const folder = `${house}/.claude/sessions`
   const files = await listing($, folder)
@@ -651,6 +686,9 @@ export const register: Register = on => {
     if (e.status === 'idle') {
       ended = await $.clock.now()
       await readNew($)
+      try {
+        await nameLine($, titleOf(await ownFile($)))
+      } catch {} // without a name the line stands as it did
     }
     const isNew = e.status === 'idle' && news.has(await $.session.id())
     await update($, doing, () => e.status)
@@ -658,6 +696,18 @@ export const register: Register = on => {
     await update($, snap, v => ({ ...v, note: isNew ? NEW : { state: 'checking', words: '' } }))
     return next(e)
   })
+
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    const done = await next(e)
+    try {
+      const own = await ownFile($)
+      const root = (await $.session.repo())?.root
+      const title = done.sessionTitle ? undefined : titleFor(root?.replace(/\/+$/, '').split('/').pop(), own)
+      await nameLine($, titleOf(own), title ?? done.sessionTitle ?? titleOf(own))
+      if (title) return { ...done, sessionTitle: title }
+    } catch {} // a prompt is never held up over its session's name
+    return done
+  }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
     const u = e.usage
@@ -938,7 +988,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const line = status ? firstLine(status) : s.top
     const { shown, gain, wrote } = await read($, score)
-    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote)
+    const top = topLine(line, mode, e.props.columns - 1, s.tasks, shown, gain, leftOf(s.resetsAt, s.now), await read($, glowing), wrote, await read($, label))
     const general = (
       <Text wrap="truncate">
         {top.map((p, i) => <Text key={String(i)} color={p.color} bold={p.bold} dimColor={p.dim}>{p.text}</Text>)}

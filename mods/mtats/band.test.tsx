@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import SCENE from './fixtures/agents.cache'
 import BOARDS from './fixtures/score'
 import { canClose, noteFor, topLine } from './hooks/band'
+import { tabOf, titleFor } from './hooks/name'
 import { boardOf, cardOf, daysBefore, pointsOf, scoreOf, short, tally, columns, cut } from './hooks/score'
 import { beatOf, commandOf, isMoving, percentOf, processesOf, steady, toward } from './hooks/live'
 import { isNewer, newerThanRunning, VERSION } from './hooks/version'
@@ -1445,3 +1446,31 @@ for (const [set, folder] of [[undefined, '/h/.local/share'], ['/d', '/d'], ['rel
     expect(reads.some(p => p.includes('/Library/'))).toBe(false)
   })
 }
+
+test('the project goes in front of the title Claude Code wrote', () => {
+  const auto = (name: string) => ({ name, nameSource: 'auto' })
+  expect(titleFor('mtats', auto('Tab names'))).toBe('mtats: Tab names')
+  expect(titleFor('banger-bench', auto('Bangerbench song voting'))).toBe(undefined)
+  expect(titleFor('mtats', auto('mtats: Tab names'))).toBe(undefined)
+  expect(titleFor('mtats', { name: 'MT', nameSource: 'user' })).toBe(undefined)
+  expect(titleFor('mtats', { name: 'mtats-14', nameSource: 'derived' })).toBe(undefined)
+  expect(titleFor(undefined, auto('Single tab workflow'))).toBe(undefined)
+})
+
+test('a tab a person named is found by the title its program set', () => {
+  const listed = 'MT\x1f◐ mtats: Tab names\n✳ Other work\x1f✳ Other work\n'
+  expect(tabOf(listed, 'mtats: Tab names')).toBe('MT')
+  expect(tabOf(listed, 'Other work')).toBe(undefined)
+  expect(tabOf(listed, 'Nothing')).toBe(undefined)
+  expect(tabOf('T\x1f✳ [WIP] fix\n', '[WIP] fix')).toBe('T')
+  expect(tabOf('  \x1f✳ Blank\n', 'Blank')).toBe(undefined)
+})
+
+test('the line starts with the name, which keeps its room', () => {
+  const shown = (width: number, name: string) =>
+    topLine(STATUS.split('\n')[0]!, 'bypassPermissions', width, 0, 1_234_567, 0, undefined, false, 0, name).map(p => p.text).join('')
+  expect(shown(200, 'mtats: Tab names').startsWith('mtats: Tab names · Opus 5.6 high · ')).toBe(true)
+  expect(shown(80, 'mtats: a title far longer than a third of the line').length <= 80).toBe(true)
+  expect(shown(45, 'mtats: Tab names').startsWith('mtats')).toBe(false)
+  expect(shown(64, 'mtats: Tab names').length <= 64).toBe(true)
+})

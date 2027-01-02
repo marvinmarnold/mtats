@@ -106,6 +106,6 @@ export type Snap = {
 
 declare module 'claude-code' {
   interface PluginState {
-    mtats: { moving: Moving; snap: Snap; isOpen: boolean; isQuietOpen: boolean; glowing: boolean; from: number; score: { shown: number; gain: number; wrote?: number }; board: { view: Board; copied: { isCopied: boolean; card: string } | null } | null; doing: '' | 'busy' | 'waiting' | 'idle' }
+    mtats: { moving: Moving; snap: Snap; isOpen: boolean; isQuietOpen: boolean; label: string; glowing: boolean; from: number; score: { shown: number; gain: number; wrote?: number }; board: { view: Board; copied: { isCopied: boolean; card: string } | null } | null; doing: '' | 'busy' | 'waiting' | 'idle' }
   }
 }
