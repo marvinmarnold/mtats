@@ -35,6 +35,7 @@ public final class AgentsWidget: MTatsWidget {
         var others: [OtherLimit] = []
         var gate = ClaudeAgents.Gate()
         var daily = DailySummary()
+        var history = Insights.Cache(), insights: [Insight] = []
         self.init(gather: { ask, context in
             // Other tools' limits show in the panel alone, so their files are read only then.
             if context.panelOpen || context.reason == .panelOpened { others = OtherLimit.read(cache: &files) }
@@ -48,12 +49,14 @@ public final class AgentsWidget: MTatsWidget {
             let notes = summary.agents.filter { !$0.live }.compactMap { a in a.job.flatMap { job in JobNote.read(job: job).map { (a.id, $0) } } }
             let names = Dictionary(summary.agents.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             let today = TokenScore.count(cache: &score, context: context, names: listed == nil ? nil : names, now: Date())
+            // The older files are read as the panel opens, and not again while it stays open.
+            if context.reason == .panelOpened { insights = Insights.read(folder: WeeklyLimit.folder, cache: &history, now: context.now) }
             let shownIDs = context.panelOpen || context.reason == .panelOpened ? summary.agents.map(\.id) : []
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
                                         score: today.score, board: today.board, waiting: waiting ?? [:], others: others,
                                         safe: Set(shownIDs.filter { CloseVerdict.isSafe($0, now: Date()) }),
-                                        yesterday: daily.check(now: Date(), notify: AgentsWidget.post))
+                                        yesterday: daily.check(now: Date(), notify: AgentsWidget.post), insights: insights)
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -93,7 +96,8 @@ public final class AgentsWidget: MTatsWidget {
 
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
                         board: ScoreBoard? = nil, waiting: [String: Double?] = [:], others: [OtherLimit] = [],
-                        safe: Set<String> = [], yesterday: [DailySummary.Project] = [], now: Date = Date()) -> Reading {
+                        safe: Set<String> = [], yesterday: [DailySummary.Project] = [],
+                        insights: [Insight] = [], now: Date = Date()) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -159,6 +163,11 @@ public final class AgentsWidget: MTatsWidget {
             rows.append(Row("", "Yesterday by project"))
             rows += yesterday.prefix(5).map { Row($0.name, "\(DailySummary.percent($0.share)) · \(DailySummary.count($0.tokens)) tokens") }
             rows.append(Row("", "A cached token weighs less. Claude Code only."))
+        }
+        if !insights.isEmpty {
+            rows.append(Row("", "Insights"))
+            rows += insights.map { Row($0.label, $0.value) }
+            rows.append(Row("", "Last 14 days of Claude Code. Costs are estimates at list prices, not a bill; harder work may just cost more."))
         }
         return Reading(lines: lines, severity: totals.waiting > 0 ? .warning : .normal, rows: rows)
     }
