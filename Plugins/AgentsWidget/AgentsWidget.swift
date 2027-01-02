@@ -52,11 +52,15 @@ public final class AgentsWidget: MTatsWidget {
             // The older files are read as the panel opens, and not again while it stays open.
             if context.reason == .panelOpened { insights = Insights.read(folder: WeeklyLimit.folder, cache: &history, now: context.now) }
             let shownIDs = context.panelOpen || context.reason == .panelOpened ? summary.agents.map(\.id) : []
+            // Sessions of today's turns that no list holds any more, by project.
+            let open = Set(summary.agents.filter(\.live).map(\.id))
+            let ended = Dictionary(score.tally.sessions.filter { !open.contains($0.key) }.map { ($0.value.project, 1) }, uniquingKeysWith: +)
             return AgentsWidget.reading(summary, weekly: WeeklyLimit.read(cache: &weekly, now: Date()),
                                         notes: Dictionary(notes, uniquingKeysWith: { a, _ in a }),
                                         score: today.score, board: today.board, waiting: waiting ?? [:], others: others,
                                         safe: Set(shownIDs.filter { CloseVerdict.isSafe($0, now: Date()) }),
-                                        yesterday: daily.check(now: Date(), notify: AgentsWidget.post), insights: insights)
+                                        yesterday: daily.check(now: Date(), notify: AgentsWidget.post), insights: insights,
+                                        goal: Goal.read(), ended: ended)
         }, start: { job in queue.async(execute: job) })
     }
 
@@ -97,7 +101,8 @@ public final class AgentsWidget: MTatsWidget {
     static func reading(_ summary: AgentSummary, weekly: WeeklyLimit, notes: [String: JobNote] = [:], score: Int? = nil,
                         board: ScoreBoard? = nil, waiting: [String: Double?] = [:], others: [OtherLimit] = [],
                         safe: Set<String> = [], yesterday: [DailySummary.Project] = [],
-                        insights: [Insight] = [], now: Date = Date(), hype: Bool = UserDefaults.standard.bool(forKey: "hypeMode")) -> Reading {
+                        insights: [Insight] = [], now: Date = Date(), hype: Bool = UserDefaults.standard.bool(forKey: "hypeMode"),
+                        goal: Goal? = nil, ended: [String: Int] = [:]) -> Reading {
         let totals = AgentList.totals(summary.agents)
         var lines: [Line] = []
         // With nothing to count the item keeps its symbol alone: no item of the app is ever hidden.
@@ -124,6 +129,15 @@ public final class AgentsWidget: MTatsWidget {
         // Hype mode (a Settings switch): an emoji and a caption of our own after the words. Off, the words stay as they are.
         func say(_ words: String, _ extra: String) -> String { hype ? words + " " + extra : words }
         var rows = [Row("", say(top, totals.live > 0 ? "🔥 the robots are clocked in" : "💤 the robots are napping"))]
+        // The goal stands first, then what to do next and a line for each thread. With none set, one quiet row.
+        if let goal {
+            if goal.goal.isEmpty {
+                rows.append(Row("Goal", "none. In Claude Code: /mtats goal <sentence>"))
+            } else {
+                let next = goal.next(summary.agents).map { [Row("Next", $0)] } ?? []
+                rows.insert(contentsOf: [Row("Goal", goal.goal)] + next + goal.threads(summary.agents, ended: ended).map { Row($0.folder, $0.words) }, at: 0)
+            }
+        }
         // The host draws 64 rows at most; the lines about the week must be among them.
         let shown = summary.agents.prefix(40)
         // A heading where the state changes, in the list's own order, so one over each group.

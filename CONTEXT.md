@@ -4,6 +4,12 @@ A native macOS menu bar system monitor, built around a real dynamic plugin syste
 
 ## Language
 
+**Goal**:
+The one sentence the person set for what they are working toward, with the projects that serve it (`goal.json`).
+
+**Thread**:
+The live sessions of one project folder, with one line saying what they are toward.
+
 **Host**:
 The `mtats.app` process. Owns the status bar items, discovers and loads Plugins, schedules polling, and draws each Widget's label and the one Panel.
 _Avoid_: App, main app, core

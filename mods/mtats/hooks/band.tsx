@@ -1300,7 +1300,7 @@ export const register: Register = on => {
             <Text wrap="truncate">{head}{tail ? ' · ' : ''}<Text color="warning" bold>{need}</Text>{need && counts ? ' · ' : ''}{counts}</Text>
           </Box>
         )}
-        {goalRows.map((row, i) => <Text key={'goal-' + i} dimColor={i > 1} bold={i === 0} wrap="truncate">{row}</Text>)}
+        {goalRows.map((row, i) => <Text key={'goal-' + i} dimColor={row.startsWith('    ')} bold={i === 0} wrap="truncate">{row}</Text>)}
         {open && listed.slice(0, busy).map(otherRow)}
         {open && quiet > 0 && !isTight && (
           <Box gap={2}>
